@@ -149,6 +149,9 @@ public partial class MainWindow
     /// <summary>Report a problem (2026-11-13): builds the report off the UI thread, copies it, opens the Discord invite.</summary>
     async void ReportProblem_Click(object sender, RoutedEventArgs e)
     {
+#if SBG_DEBUGSEND
+        if (OpenDebugReport()) return;
+#endif
         try
         {
             string ver = _edition != null && !_packMode ? _edition.Version : AppVersionText();

@@ -416,6 +416,9 @@ public partial class MainWindow
 
     async Task RunPerfAsync()
     {
+#if SBG_DEBUGSEND
+        if (await DebugReportPerfAsync()) return;   // PERF_ONLY=report
+#endif
         try
         {
             if (Environment.GetEnvironmentVariable("PERF_ONLY") == "shell")   // only the window shell (revamp batch A, 11-18)

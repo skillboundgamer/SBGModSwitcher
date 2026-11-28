@@ -74,6 +74,9 @@ public partial class MainWindow
 
     void CopyBugReport_Click(object sender, RoutedEventArgs e)
     {
+#if SBG_DEBUGSEND
+        if (OpenDebugReport()) return;   // DebugSend/DebugApp.cs: one report window for every report button
+#endif
         var sb = new StringBuilder();
         var v = Assembly.GetExecutingAssembly().GetName().Version;
         sb.AppendLine((_edition?.Title ?? "SBG Mod Switcher") + " bug report");

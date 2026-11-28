@@ -24,14 +24,18 @@ public partial class MainWindow
         return status;
     }
 
-#if SBG_NEXUS
+#if SBG_NEXUS || SBG_DEBUGSEND
     void BuildUpdateCard()
     {
         var card = new Border { Style = (Style)FindResource("CardBox"), Width = 460 };
         var sp = new StackPanel();
         card.Child = sp;
         _updStatus = UpdateCardHead(sp);
+#if SBG_DEBUGSEND
+        _updStatus.Text = "Debug build. New versions come from SkillBoundGamer.";
+#else
         _updStatus.Text = "New version: see the GitHub page or the Nexus page of the Mod Switcher. This build does not go online.";
+#endif
         sp.Children.Add(_updStatus);
         ViewSettings.Children.Add(card);
     }

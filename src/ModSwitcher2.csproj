@@ -35,6 +35,23 @@
     <Compile Remove="Updater.cs;UpdateHelper.cs;UpdateCli.cs" />
   </ItemGroup>
 
+  <!-- The debug build (2026-11-29, crash send): `-p:SbgDebugSend=true` = the public app plus the better problem report,
+       for the few players who report bugs often; never the Nexus build, never on the release page. DebugSend\ is compiled
+       only with this flag. It never installs an update (that would put the main release in its place), so the update
+       code is left out too. -->
+  <PropertyGroup Condition="'$(SbgDebugSend)' == 'true'">
+    <DefineConstants>$(DefineConstants);SBG_DEBUGSEND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SbgDebugSend)' == 'true'">
+    <Compile Remove="Updater.cs;UpdateHelper.cs;UpdateCli.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SbgDebugSend)' != 'true'">
+    <Compile Remove="DebugSend\**\*.cs" />
+  </ItemGroup>
+  <Target Name="SbgNoNexusDebug" BeforeTargets="CoreCompile" Condition="'$(SbgNexus)' == 'true' And '$(SbgDebugSend)' == 'true'">
+    <Error Text="The debug build is never a Nexus build: set SbgNexus or SbgDebugSend, not both." />
+  </Target>
+
   <!-- One exe, no clrgc.dll (2.0.6): the default GC kept ~895 MB after a status check only because the check held whole
        90 MB wads in arrays. Mods.UnpackedSha and Mods.VoiceCount now read them as a stream (~166 MB after a check). -->
 

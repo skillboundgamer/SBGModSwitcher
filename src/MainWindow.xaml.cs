@@ -125,6 +125,9 @@ public partial class MainWindow : Window
     async Task StartAsync()
     {
         VersionValue.Text = "v" + (_edition != null && !_packMode ? _edition.Version : AppVersionText());
+#if SBG_DEBUGSEND
+        DebugChrome();
+#endif
 
         BuildModCards();
         BuildSetupCard();

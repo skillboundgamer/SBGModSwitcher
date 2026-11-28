@@ -13,7 +13,7 @@ namespace ModSwitcher2;
 /// (100+ GB): only the root files, the <c>mod\</c> tree (the MIO dump and the VOTG backup are counted, not listed)
 /// and the <c>exec\</c> files this app has a backup of. Read only; call it off the UI thread.
 /// </summary>
-public sealed class FileOwners
+public sealed partial class FileOwners
 {
     public const string Ours = "OURS", VotgTag = "VOTG", Mio = "MIO", Game = "GAME", Unknown = "UNKNOWN";
 

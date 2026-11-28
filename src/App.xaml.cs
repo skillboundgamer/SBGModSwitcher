@@ -61,6 +61,9 @@ public partial class App : Application
     {
         string? Opt(string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
         if (Opt("--appdata") is { } appdata) AppSettings.DirOverride = appdata;   // tests: backups / lab copies in a sandbox
+#if SBG_DEBUGSEND
+        if (DebugCli.Run(a, o) is { } debugExit) return debugExit;   // DebugSend/DebugApp.cs
+#endif
 
         switch (a[0])
         {
@@ -385,7 +388,7 @@ public partial class App : Application
                     foreach (var w in kv.Value) o.WriteLine($"{kv.Key}\t{w}");
                 return 0;
             }
-#if !SBG_NEXUS
+#if !SBG_NEXUS && !SBG_DEBUGSEND
             case "--update-check":      // the update modes (UpdateCli.cs); the Nexus build has none of them
             case "--update-prepare":
             case "--update-apply":
@@ -393,7 +396,9 @@ public partial class App : Application
                 return UpdateCli.Run(a, o);
 #endif
             case "--build-kind":   // --build-kind : "github" (Update button) or "nexus" (no network code at all), tests
-#if SBG_NEXUS
+#if SBG_DEBUGSEND
+                o.WriteLine("debug");
+#elif SBG_NEXUS
                 o.WriteLine("nexus");
 #else
                 o.WriteLine("github");

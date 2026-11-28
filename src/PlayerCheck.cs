@@ -64,7 +64,7 @@ public partial class MainWindow
                     case "wait": break;
                     case "refresh": Refresh_Click(this, new RoutedEventArgs()); break;
                     case "loader-remove": StageLoaderRemove(); break;
-#if !SBG_NEXUS
+#if !SBG_NEXUS && !SBG_DEBUGSEND
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
 #endif

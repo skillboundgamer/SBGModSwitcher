@@ -17,7 +17,7 @@ namespace ModSwitcher2;
 /// Scrubbed with <see cref="ReportText.Scrub"/>, capped at ~200 KB. No network code: the button copies the text.
 /// Pure reads; build it off the UI thread.
 /// </summary>
-public static class ReportV2
+public static partial class ReportV2
 {
     public const int Cap = 200_000, LineCap = 300;
     const int ActivityTail = ReportText.ActivityTail, MioTail = ReportText.MioTail, LoaderTail = 40, CrashLines = 30;
