@@ -21,6 +21,9 @@ public static class ReportV3
     public const int LoaderLinesMax = 150, ModLinesMax = 100, NoteChars = 500, NoteLines = 10;
     const int NoteReserve = 700, HeadReserve = 600, ActivityTailBytes = 4 << 20;
     const string Nl = "\r\n", CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    // how the app logs the end of an apply: a mod or tweak that was written, left as it was or failed (" failed:" also
+    // takes the other failed actions, such as a pack install), and the Kratos loadout's own success line
+    static readonly string[] ApplyResults = { ": done", ": no change", " failed:", "Kratos loadout: written" };
 
     static ReportV3() => CrashInfo.KnownAddresses[0xE8DC25] = "known address: D3D Device Crash box, does not name the cause";
 
@@ -100,7 +103,7 @@ public static class ReportV3
         Add("Versions", Versions(i, game, found));
         var failed = act.Where(l => ReportText.FailWords.Any(w => l.Contains(w, StringComparison.OrdinalIgnoreCase))).TakeLast(15).ToList();
         Add("What failed (from the Activity log)", failed.Count > 0 ? failed : new() { "(no failed line in activity.log)" });
-        var apply = act.Where(l => l.Contains("Apply", StringComparison.OrdinalIgnoreCase) || l.Contains("applied", StringComparison.OrdinalIgnoreCase)).TakeLast(8).ToList();
+        var apply = act.Where(l => ApplyResults.Any(w => l.Contains(w, StringComparison.OrdinalIgnoreCase))).TakeLast(8).ToList();
         Add("Last Apply", apply.Count > 0 ? apply : new() { "(no Apply in activity.log)" });
         if (found)
         {
