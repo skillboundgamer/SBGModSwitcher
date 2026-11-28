@@ -33,20 +33,19 @@ public partial class MainWindow
         VersionValue.Text += " " + DebugBuild.Label;
     }
 
+    ReportView? _reportView;
+
     /// <summary>All report buttons and the search entry open this window. Always true: the caller stops there.</summary>
     bool OpenDebugReport()
     {
-        try
-        {
-            var w = NewReportWindow();
-            w.ShowDialog();
-        }
+        try { ShowReport(); }
         catch (Exception ex) { ShowToast("Could not make the report: " + ex.Message, "Bad"); Log("Could not make the report: " + ex.Message, "Bad"); }
         return true;
     }
 
-    ReportWindow NewReportWindow()
+    ReportView ShowReport()
     {
+        if (_reportView != null) return _reportView;
         // a snapshot of what the window shows: plain fields only, no file work on the click
         var input = new ReportV3.Input(DebugBuild.Version, _activity.ToString(), _settings.GamePath, null,
                                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName,
@@ -55,14 +54,20 @@ public partial class MainWindow
             EditionLine = _edition != null && !_packMode ? $"{_edition.Title} {_edition.Version}" : null,
             ModState = ReportState(),
         };
-        var w = new ReportWindow(() => ReportV3.Build(input with { DataRoot = DataRoot.Find() }), CopyReport);
-        if (IsVisible) w.Owner = this;
-        w.SourceInitialized += (_, _) =>
-        {
-            int on = 1;
-            _ = DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(w).Handle, 20, ref on, sizeof(int));
-        };
-        return w;
+        var view = new ReportView(() => ReportV3.Build(input with { DataRoot = DataRoot.Find() }), CopyReport, CloseReport);
+        System.Windows.Controls.Grid.SetColumnSpan(view, 2);
+        System.Windows.Controls.Panel.SetZIndex(view, 39);   // over the rail, under the toast and the questions
+        // the app behind stays as it is (disabling it re-drew every control: 40-60 ms); the dark layer takes the
+        // clicks and ReportView keeps the keys
+        ((System.Windows.Controls.Grid)Content).Children.Add(view);
+        return _reportView = view;
+    }
+
+    void CloseReport()
+    {
+        if (_reportView == null) return;
+        ((System.Windows.Controls.Grid)Content).Children.Remove(_reportView);
+        _reportView = null;
     }
 
     void CopyReport(string text)
@@ -108,27 +113,26 @@ public partial class MainWindow
         {
             await Task.Delay(3000);   // the start-up checks (mods, VOTG, loader) finish first
             await Idle();
-            for (int round = 1; round <= 2; round++)
+            for (int round = 1; round <= 3; round++)
             {
                 var sw = Stopwatch.StartNew();
-                var w = NewReportWindow();
-                w.WindowStartupLocation = WindowStartupLocation.Manual;
-                w.Left = -30000; w.Top = 0; w.ShowActivated = false;
-                w.Show();
+                var view = ShowReport();
+                double made = sw.Elapsed.TotalMilliseconds;
+                UpdateLayout();
                 double open = sw.Elapsed.TotalMilliseconds;
-                await w.Ready;
+                await view.Ready;
                 double ready = sw.Elapsed.TotalMilliseconds;
                 await Idle();
-                if (w.Report == null) { _perf.Add("ERROR " + w.Preview.Text); break; }
-                _perf.Add($"report window #{round}: open (UI thread) {open:0.0} ms | text into preview (UI thread) {w.ShowTextMs:0.0} ms | ready after {ready:0} ms"
-                          + $" | {w.Preview.Text.Length:N0} chars, hashed {w.Report.HashedFiles} files {w.Report.HashedBytes >> 20} MB");
+                if (view.Report == null) { _perf.Add("ERROR " + view.Preview.Text); break; }
+                _perf.Add($"report window #{round}: open (UI thread) {open:0.0} ms (built {made:0.0}) | text into preview (UI thread) {view.ShowTextMs:0.0} ms"
+                          + $" | ready after {ready:0} ms | {view.Preview.Text.Length:N0} chars, hashed {view.Report.HashedFiles} files {view.Report.HashedBytes >> 20} MB");
                 const string typed = "The game closed when I opened the map.\nSecond line for JANES-RIG.";
-                await PerfCase("type one letter in the note", 20, k => () => w.Note.Text = typed + new string('a', k + 1));
-                _perf.Add("  preview equals the report after typing: " + (w.Preview.Text == w.Report.Text(w.Note.Text) ? "OK" : "FAIL"));
-                w.Preview.ScrollToHome();
+                await PerfCase("type one letter in the note", 20, k => () => view.Note.Text = typed + new string('a', k + 1));
+                _perf.Add("  preview equals the report after typing: " + (view.Preview.Text == view.Report.Text(view.Note.Text) ? "OK" : "FAIL"));
+                view.Preview.ScrollToHome();
                 await Idle();
-                if (round == 1) Picture((FrameworkElement)w.Content, PerfOut + ".report.png");
-                w.Close();
+                if (round == 1) Picture((FrameworkElement)Content, PerfOut + ".report.png");
+                await PerfCase("close the report window", 1, _ => CloseReport);
             }
         }
         catch (Exception ex) { _perf.Add("ERROR " + ex); }
@@ -139,12 +143,12 @@ public partial class MainWindow
 
     void Picture(FrameworkElement e, string path)
     {
-        double w = e.ActualWidth + 36, h = e.ActualHeight + 36;
+        double w = e.ActualWidth, h = e.ActualHeight;
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(Brush("Bg"), null, new Rect(0, 0, w, h));
-            dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None }, null, new Rect(18, 18, e.ActualWidth, e.ActualHeight));
+            dc.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None }, null, new Rect(0, 0, w, h));
         }
         var bmp = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(dv);
