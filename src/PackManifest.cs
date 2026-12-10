@@ -160,6 +160,7 @@ public sealed class PackManifest
     {
         ["put"] = (3, new[] { 2 }, new[] { 1 }), ["putrestart"] = (3, new[] { 2 }, new[] { 1 }),
         ["recipe"] = (3, new[] { 2 }, new[] { 1 }), ["reciperestart"] = (3, new[] { 2 }, new[] { 1 }),
+        ["recipe2018"] = (3, new[] { 2 }, new[] { 1 }),
         ["rm"] = (2, new[] { 1 }, Array.Empty<int>()),
         ["restore"] = (2, new[] { 1 }, Array.Empty<int>()), ["restorerestart"] = (2, new[] { 1 }, Array.Empty<int>()),
         ["kingvo"] = (3, new[] { 1 }, Array.Empty<int>()),

@@ -40,6 +40,8 @@ public sealed record FillResult(DumpTarget Target, FillStatus Status, string? Sh
 public static class DumpFill
 {
     const string VsDir = @"mod\int9\gameart\visualscripts\valhalla\levels\valhalla\";
+    const string ValkArenaScript =
+        @"mod\int9\gameart\visualscripts\levels\muspelheim\valkyriequeen\msp_valk100_main\msp_valk100_main_enc.visualscript";
 
     /// <summary>The MIO dump of the game library core.color (the carrier of the VOTG colour hook).</summary>
     public const string ColorDump = @"mod\dump\int9\gameart\scripts\libraries\core\color.lua";
@@ -60,6 +62,10 @@ public static class DumpFill
         // the game library core.color: Kratos' script requires it, the VOTG colour hook loads these bytes
         // (research/vanquisher/votg_switcher_only_plan.md sections 3 and 10; r_perm.wad +0x42d6609, 2026-11-18)
         new("r_perm", ColorDump, "5fe49ff34902ef82431fcdab783d9a83b2ffcf23196b7dec1d4bbb82596d5b83", 681, true, "core.color"),
+        // the Muspelheim valkyrie arena script: orig of the Gna + Sigrun pack's arena recipe (same bytes in the stock wad
+        // and in the pack's voice-patched wad, 2026-12-11)
+        new("msp_valk100_main", Recipe.DumpPath(ValkArenaScript),
+            "0957a13b2be80eb3cee48c9b622f67a4505ab3bf9a3ba621f99d06353582b938", 148032, false),
     };
 
     // a wad that did not give the right bytes is not decoded again in this run (same size + time = same file)

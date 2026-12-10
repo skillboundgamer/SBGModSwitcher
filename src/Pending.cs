@@ -243,5 +243,6 @@ public partial class MainWindow
         ShowToast(failed > 0 ? $"Applied {ok}, {failed} failed (still listed; see Activity)"
                              : $"Applied {ok} change{(ok == 1 ? "" : "s")}" + (full ? ": restart the game" : ""),
                   failed > 0 ? "Bad" : "Ok");
+        ShowApplyNotes();
     }
 }
