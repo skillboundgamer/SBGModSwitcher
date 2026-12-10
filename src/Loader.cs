@@ -72,7 +72,9 @@ public static partial class Loader
         },
         [Live.Game] = new[]
         {
-            "85482088849012265e01c06fc4d4a20aaf4309320d9edf1263b1283492ad3b7b",   // public live.lua, 2026-11-17
+            "646e767f0f427ad92f730902ea22d006d84a1dccaa94c8a3b2104288f7e3e3fd",   // public live.lua, 2026-12-10 (Gna + Sigrun)
+            "3a817d70c52863afd4ea7cf644727ae11341633706d6bd8ec831abcb19dd3123",   // 2026-11-22 (axe hide, 2.0.8)
+            "85482088849012265e01c06fc4d4a20aaf4309320d9edf1263b1283492ad3b7b",   // 2026-11-17
             "f73b433e3debf781b47ab6b7e9912167a58855483ab0aa73ed9b0cc11357b5ac",   // 2026-11-11 (v2: twogna)
             "276efaa57eab6843647175dc9aa59e1f92c12fde33ffb7a309361c16b1a4a78a",   // 2026-10-21 (third)
             "bbab8cecb35820b50cf120c00edaba3960d8a41336383823e1d6828d10937904",   // 2026-10-21 (second)
