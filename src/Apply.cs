@@ -281,7 +281,8 @@ public sealed class ModApplier
     void PutRecipe(string recipeRel, string rel, ApplyResult r)
     {
         var bytes = RecipeBytes(recipeRel, rel);
-        if (rel.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase)) EnsureBackup(rel);
+        // a new file ("base" recipe) has no original to keep: off removes it
+        if (IsExec(rel) && _m.RecipeOf(recipeRel).Base.Length == 0) EnsureBackup(rel);
         var dst = Game(rel);
         SaveReplaced(rel, r);
         Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
@@ -297,11 +298,12 @@ public sealed class ModApplier
         if (!string.Equals(rec.Target, rel, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"recipe {recipeRel} is for {rec.Target}, not {rel}");
         string OwnOriginal(string target) => File.Exists(Orig(target)) ? Orig(target) : Game(target);
-        string basePath = rec.Source == "dump" ? Game(Recipe.DumpPath(rel)) : OwnOriginal(rel);
+        var from = rec.Base.Length > 0 ? rec.Base : rel;
+        string basePath = rec.Source == "dump" ? Game(Recipe.DumpPath(from)) : OwnOriginal(from);
         if (!File.Exists(basePath))
             throw new FileNotFoundException(rec.Source == "dump"
-                ? $"the MIO dump of {Path.GetFileName(rel)} is missing ({Recipe.DumpPath(rel)}): turn on the dump in GoWR MIO and start the game once"
-                : "missing game file " + rel);
+                ? $"the MIO dump of {Path.GetFileName(from)} is missing ({Recipe.DumpPath(from)}): turn on the dump in GoWR MIO and start the game once"
+                : "missing game file " + from);
         return rec.Build(File.ReadAllBytes(basePath), d => File.ReadAllBytes(d == Recipe.Donor2018 ? File2018(rec) : OwnOriginal(d)));
         static string File2018(Recipe x) => Gow2018.Find(x.File2018) is { } dir
             ? Path.Combine(dir, x.File2018)
@@ -384,7 +386,8 @@ public sealed class ModApplier
                 case "put" or "putrestart" when IsExec(s[2]) && !_m.SameFile(Src(s[1]), Game(s[2])):
                     RequireOriginal(s[2]); break;
                 case "recipe" or "reciperestart" when IsExec(s[2]) && !_m.RecipeMatches(s[1], s[2]):
-                    RequireOriginal(s[2]); break;
+                    var from = _m.RecipeOf(s[1]).Base; // a new file: the file it is made from must be the original
+                    RequireOriginal(from.Length > 0 ? from : s[2]); break;
                 case "recipe2018" when IsExec(s[2]) && _m.Pending2018(s[1], s[2]):
                     RequireOriginal(s[2]); break;
                 // slot / kingvo can also write when only the wad header or some voice lines differ: always checked

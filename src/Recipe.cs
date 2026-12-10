@@ -16,6 +16,10 @@ public sealed class Recipe
     public readonly List<(string Op, int Off, int Len, string Donor, int DonorOff, string Sha)> Edits = new();
     public readonly List<(int Off, byte[] Data)> Patches = new();
 
+    /// <summary>"base file": the target is a NEW game file, made from this other file of the player's game (a pack adds
+    /// a creature of its own this way, without shipping it). Empty = the recipe changes the target itself.</summary>
+    public string Base = "";
+
     /// <summary>"needs2018 file sha256": a file of the player's God of War (2018) the recipe takes bytes from.</summary>
     public string File2018 = "", Sha2018 = "";
     public const string Donor2018 = "2018";
@@ -41,7 +45,8 @@ public sealed class Recipe
                 case "insert": r.Edits.Add(("insert", Hex(f[1]), int.Parse(f[4]), f[2], Hex(f[3]), f[5])); break;
                 case "delete" or "zero": r.Edits.Add((f[0], Hex(f[1]), int.Parse(f[2]), "", 0, "")); break;
                 case "patch": r.Patches.Add((Hex(f[1]), Convert.FromHexString(f[2]))); break;
-                case "needs2018": r.File2018 = Safe2018(f[1], path); r.Sha2018 = f[2]; break;
+                case "base": r.Base = SafeExec(f[1], path); break;
+                case "needs2018": r.File2018 = SafeExec(f[1], path); r.Sha2018 = f[2]; break;
                 case "say-built": r.SayBuilt = line[f[0].Length..].Trim(); break;
                 case "say-missing": r.SayMissing = line[f[0].Length..].Trim(); break;
                 case "say-other": r.SayOther = line[f[0].Length..].Trim(); break;
@@ -56,8 +61,9 @@ public sealed class Recipe
         static int Hex(string s) => Convert.ToInt32(s, 16);
     }
 
-    /// <summary>A recipe comes from a downloaded pack: the 2018 file may only be a data file under that game's exec\.</summary>
-    static string Safe2018(string rel, string recipe)
+    /// <summary>A recipe comes from a downloaded pack: a file it reads (base, 2018) may only be a data file under that
+    /// game's exec\.</summary>
+    static string SafeExec(string rel, string recipe)
     {
         var n = rel.Replace('/', '\\');
         if (!n.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase) || n.Contains(':') || n.Split('\\').Any(x => x is ".." or "." or ""))
