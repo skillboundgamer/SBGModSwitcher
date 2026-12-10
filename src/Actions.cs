@@ -37,6 +37,7 @@ public partial class MainWindow
         await _io.WaitAsync();
         try
         {
+            await Ask2018Async(p, m);
             ApplyResult r;
             try { r = await Task.Run(() => applier.Apply(p)); }
             catch (VotgClashException vc)   // B2: nothing was written; ask once (UI thread, after the await)
@@ -49,6 +50,8 @@ public partial class MainWindow
                 r = await Task.Run(() => applier.Apply(p));
             }
             foreach (var line in r.Log) Log($"  {line}");
+            foreach (var note in r.Notes) Log($"  {note}");
+            _applyNotes.AddRange(r.Notes);
             bool full = r.FullRestart || (!r.NoChange && g.Reload == "full");
             Log($"{g.Name} -> {p.Label}: " + (r.NoChange ? "no change" : full ? "done, full game restart needed" : "done, " + ReloadBadge(g.Reload).Tip), "Ok");
             if (full) AddRestartPending(g.Name);

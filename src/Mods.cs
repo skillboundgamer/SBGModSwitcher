@@ -124,6 +124,7 @@ public sealed class ModMatcher
                 "put" or "putrestart" => SameFile(Path.Combine(_data, s[1]), Path.Combine(_game, s[2])),
                 "rm" => !File.Exists(Path.Combine(_game, s[1])),
                 "recipe" or "reciperestart" => RecipeMatches(s[1], s[2]),
+                "recipe2018" => !Pending2018(s[1], s[2]),   // optional: without 2018 the mod counts as on
                 "restore" or "restorerestart" => RestoreMatches(s[1]),
                 "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
                 "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
@@ -151,6 +152,18 @@ public sealed class ModMatcher
         var f = new FileInfo(Path.Combine(_game, dest));
         return f.Exists && UnpackedSha(f) == r.Result;
     }
+
+    /// <summary>Is the player's God of War (2018) there, with the file the recipe was made from?</summary>
+    internal Gow2018State State2018(Recipe r)
+    {
+        if (Gow2018.Find(r.File2018) is not { } dir) return Gow2018State.NotFound;
+        var f = new FileInfo(Path.Combine(dir, r.File2018));
+        return Hash(f).Equals(r.Sha2018, StringComparison.OrdinalIgnoreCase) ? Gow2018State.Ready : Gow2018State.OtherFile;
+    }
+
+    /// <summary>A "recipe2018" step still to do: not built yet, and it can be built.</summary>
+    internal bool Pending2018(string recipeRel, string dest) =>
+        !RecipeMatches(recipeRel, dest) && State2018(RecipeOf(recipeRel)) == Gow2018State.Ready;
 
     internal string UnpackedSha(FileInfo f) =>
         Cached(f, () => new UnpackedHash(Recipe.UnpackedShaOf(f.FullName))).Value;

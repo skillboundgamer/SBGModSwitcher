@@ -42,7 +42,7 @@ public static class Votg
         if (s.Length == 0) return null;
         var dest = s[0] switch
         {
-            "recipe" or "reciperestart" or "put" or "putrestart" or "slot" => s.Length > 2 ? s[2] : null,
+            "recipe" or "reciperestart" or "recipe2018" or "put"or "putrestart" or "slot" => s.Length > 2 ? s[2] : null,
             "restore" or "restorerestart" or "rm" or "kingvo" => s.Length > 1 ? s[1] : null,
             _ => null,
         };

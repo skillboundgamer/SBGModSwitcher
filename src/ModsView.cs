@@ -125,7 +125,7 @@ public partial class MainWindow
         if (g.Root.Length > 0)
             for (int i = 0; i < g.Presets.Count; i++)
                 foreach (var st in g.Presets[i].Steps)
-                    if (st.Length > 1 && st[0] is "put" or "putrestart" or "recipe" or "reciperestart" && !System.IO.File.Exists(System.IO.Path.Combine(g.Root, st[1])))
+                    if (st.Length > 1 && st[0] is "put" or "putrestart" or "recipe" or "reciperestart" or "recipe2018" &&!System.IO.File.Exists(System.IO.Path.Combine(g.Root, st[1])))
                     { card.Missing[i] = st[1]; break; }
 
         var row = new WrapPanel();

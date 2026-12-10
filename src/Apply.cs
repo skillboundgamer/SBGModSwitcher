@@ -16,6 +16,8 @@ public sealed class VotgClashException : InvalidOperationException
 public sealed class ApplyResult
 {
     public readonly List<string> Log = new();
+    /// <summary>Plain sentences the player should read after this apply (what a "recipe2018" step did or skipped).</summary>
+    public readonly List<string> Notes = new();
     /// <summary>A file the game reads at start changed (wad, load table, size table): full game restart.</summary>
     public bool FullRestart;
     /// <summary>Nothing on the disk changed (the preset was already there).</summary>
@@ -130,6 +132,9 @@ public sealed class ModApplier
                         if (s[0] == "reciperestart") r.FullRestart = true;
                     }
                     break;
+                case "recipe2018":
+                    Step2018(s[1], s[2], r);
+                    break;
                 case "restore":
                 case "restorerestart":
                     if (!_m.RestoreMatches(s[1]))
@@ -156,6 +161,28 @@ public sealed class ModApplier
     }
 
     static void Changed(ApplyResult r, string line) { r.Log.Add(line); r.NoChange = false; }
+
+    /// <summary>
+    /// The optional step: build a file from the player's Ragnarok original and their own God of War (2018). No 2018,
+    /// or another version of its file: nothing is written, the game's own file stays, the rest of the preset goes on.
+    /// </summary>
+    void Step2018(string recipeRel, string rel, ApplyResult r)
+    {
+        var rec = _m.RecipeOf(recipeRel);
+        if (_m.RecipeMatches(recipeRel, rel)) return;
+        var state = _m.State2018(rec);
+        if (state != Gow2018State.Ready)
+        {
+            r.Notes.Add(state == Gow2018State.NotFound ? rec.SayMissing : rec.SayOther);
+            r.Log.Add($"skipped {rel}: {Gow2018.Title} {(state == Gow2018State.NotFound ? "was not found" : "has another version of " + Path.GetFileName(rec.File2018))}");
+            return;
+        }
+        if (_gameRunning()) throw new InvalidOperationException($"Close the game first: {Path.GetFileName(rel)} is read at game start");
+        PutRecipe(recipeRel, rel, r);
+        Changed(r, $"built from recipe and your {Gow2018.Title}: {rel}");
+        r.Notes.Add(rec.SayBuilt);
+        r.FullRestart = true;
+    }
 
     // ---------- Lab (experimental) ----------
 
@@ -234,6 +261,7 @@ public sealed class ModApplier
                 "put" or "putrestart" => s[2].EndsWith(".wad", StringComparison.OrdinalIgnoreCase) && !_m.SameFile(Src(s[1]), Game(s[2])),
                 "recipe" => s[2].EndsWith(".wad", StringComparison.OrdinalIgnoreCase) && !_m.RecipeMatches(s[1], s[2]),
                 "reciperestart" => !_m.RecipeMatches(s[1], s[2]),   // checked before step 1: never half-applied
+                "recipe2018" => _m.Pending2018(s[1], s[2]),
                 "restore" => s[1].EndsWith(".wad", StringComparison.OrdinalIgnoreCase) && !_m.RestoreMatches(s[1]),
                 "restorerestart" => !_m.RestoreMatches(s[1]),
                 _ => false,
@@ -274,7 +302,10 @@ public sealed class ModApplier
             throw new FileNotFoundException(rec.Source == "dump"
                 ? $"the MIO dump of {Path.GetFileName(rel)} is missing ({Recipe.DumpPath(rel)}): turn on the dump in GoWR MIO and start the game once"
                 : "missing game file " + rel);
-        return rec.Build(File.ReadAllBytes(basePath), d => File.ReadAllBytes(OwnOriginal(d)));
+        return rec.Build(File.ReadAllBytes(basePath), d => File.ReadAllBytes(d == Recipe.Donor2018 ? File2018(rec) : OwnOriginal(d)));
+        static string File2018(Recipe x) => Gow2018.Find(x.File2018) is { } dir
+            ? Path.Combine(dir, x.File2018)
+            : throw new FileNotFoundException(Gow2018.Title + " was not found");
     }
 
     void PutFile(string src, string rel, ApplyResult r)
@@ -353,6 +384,8 @@ public sealed class ModApplier
                 case "put" or "putrestart" when IsExec(s[2]) && !_m.SameFile(Src(s[1]), Game(s[2])):
                     RequireOriginal(s[2]); break;
                 case "recipe" or "reciperestart" when IsExec(s[2]) && !_m.RecipeMatches(s[1], s[2]):
+                    RequireOriginal(s[2]); break;
+                case "recipe2018" when IsExec(s[2]) && _m.Pending2018(s[1], s[2]):
                     RequireOriginal(s[2]); break;
                 // slot / kingvo can also write when only the wad header or some voice lines differ: always checked
                 // (cheap once: the hash is cached, and a file with a backup returns at once)

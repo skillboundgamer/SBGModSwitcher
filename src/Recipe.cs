@@ -11,8 +11,16 @@ public sealed class Recipe
 {
     public string Target = "", Source = "", Pack = "none", Orig = "", Result = "";
     public int Size;
-    public readonly List<(int Off, string Donor, int DonorOff, int Len, string Sha)> Inserts = new();
+    /// <summary>Size changes, in file order, each offset in the file as it is at that point: "insert" (bytes of a donor
+    /// file; Donor is a game path, or "2018" = the file of the needs2018 line), "delete" and "zero" (zero bytes added).</summary>
+    public readonly List<(string Op, int Off, int Len, string Donor, int DonorOff, string Sha)> Edits = new();
     public readonly List<(int Off, byte[] Data)> Patches = new();
+
+    /// <summary>"needs2018 file sha256": a file of the player's God of War (2018) the recipe takes bytes from.</summary>
+    public string File2018 = "", Sha2018 = "";
+    public const string Donor2018 = "2018";
+    /// <summary>What the player reads after the apply: "say-built", "say-missing", "say-other" lines.</summary>
+    public string SayBuilt = "", SayMissing = "", SayOther = "";
 
     public static Recipe Parse(string path)
     {
@@ -30,15 +38,31 @@ public sealed class Recipe
                 case "orig": r.Orig = f[1]; break;
                 case "result": r.Result = f[1]; break;
                 case "size": r.Size = int.Parse(f[1]); break;
-                case "insert": r.Inserts.Add((Hex(f[1]), f[2], Hex(f[3]), int.Parse(f[4]), f[5])); break;
+                case "insert": r.Edits.Add(("insert", Hex(f[1]), int.Parse(f[4]), f[2], Hex(f[3]), f[5])); break;
+                case "delete" or "zero": r.Edits.Add((f[0], Hex(f[1]), int.Parse(f[2]), "", 0, "")); break;
                 case "patch": r.Patches.Add((Hex(f[1]), Convert.FromHexString(f[2]))); break;
+                case "needs2018": r.File2018 = Safe2018(f[1], path); r.Sha2018 = f[2]; break;
+                case "say-built": r.SayBuilt = line[f[0].Length..].Trim(); break;
+                case "say-missing": r.SayMissing = line[f[0].Length..].Trim(); break;
+                case "say-other": r.SayOther = line[f[0].Length..].Trim(); break;
                 default: throw new InvalidDataException($"{Path.GetFileName(path)}: unknown line '{f[0]}'");
             }
         }
         if (r.Target.Length == 0 || r.Orig.Length != 64 || r.Result.Length != 64)
             throw new InvalidDataException($"{Path.GetFileName(path)}: not a complete recipe");
+        if (r.File2018.Length == 0 && r.Edits.Any(e => e.Donor == Donor2018))
+            throw new InvalidDataException($"{Path.GetFileName(path)}: not a complete recipe (no needs2018 line)");
         return r;
         static int Hex(string s) => Convert.ToInt32(s, 16);
+    }
+
+    /// <summary>A recipe comes from a downloaded pack: the 2018 file may only be a data file under that game's exec\.</summary>
+    static string Safe2018(string rel, string recipe)
+    {
+        var n = rel.Replace('/', '\\');
+        if (!n.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase) || n.Contains(':') || n.Split('\\').Any(x => x is ".." or "." or ""))
+            throw new InvalidDataException($"{Path.GetFileName(recipe)}: unsafe path {rel}");
+        return n;
     }
 
     public static readonly byte[] Lz4Magic = { 0x04, 0x22, 0x4d, 0x18 };
@@ -73,12 +97,18 @@ public sealed class Recipe
         if (Sha(o) != Orig)
             throw new InvalidDataException($"{Path.GetFileName(Target)}: the original on this PC does not match the recipe (another game version, or the file was changed by another mod). Steam -> Verify integrity of game files, then try again.");
         var b = new List<byte>(o);
-        foreach (var (off, d, doff, len, sha) in Inserts)
+        var read = new Dictionary<string, byte[]>(); // each donor file read once (a recipe may take 100+ blocks of one)
+        foreach (var (op, off, len, d, doff, sha) in Edits)
         {
-            var src = Unpack(donor(d));
-            if (doff + len > src.Length) throw new InvalidDataException($"donor {Path.GetFileName(d)} is too short");
+            if (off < 0 || len < 0 || off > b.Count || (op == "delete" && off + len > b.Count))
+                throw new InvalidDataException("recipe step past the end of the file");
+            if (op == "delete") { b.RemoveRange(off, len); continue; }
+            if (op == "zero") { b.InsertRange(off, new byte[len]); continue; }
+            var name = d == Donor2018 ? Path.GetFileName(File2018) : Path.GetFileName(d);
+            if (!read.TryGetValue(d, out var src)) read[d] = src = Unpack(donor(d));
+            if (doff + len > src.Length) throw new InvalidDataException($"donor {name} is too short");
             var blk = src.AsSpan(doff, len).ToArray();
-            if (Sha(blk) != sha) throw new InvalidDataException($"donor {Path.GetFileName(d)} does not match the recipe");
+            if (Sha(blk) != sha) throw new InvalidDataException($"donor {name} does not match the recipe");
             b.InsertRange(off, blk);
         }
         var arr = b.ToArray();

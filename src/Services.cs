@@ -10,6 +10,8 @@ namespace ModSwitcher2;
 public sealed class AppSettings
 {
     public string? GamePath { get; set; }
+    /// <summary>The God of War (2018) folder the player chose, when Steam's libraries do not have it (Gow2018.cs).</summary>
+    public string? Gow2018Path { get; set; }
     /// <summary>Version of the disclaimer text the player accepted (0 = never).</summary>
     public int DisclaimerAccepted { get; set; }
     /// <summary>The first-start guide of pack mode was finished or skipped (GuideView.cs).</summary>
@@ -115,7 +117,7 @@ public static class GameLocator
         return null;
     }
 
-    static IEnumerable<string> SteamLibraries()
+    internal static IEnumerable<string> SteamLibraries()
     {
         var steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
                     ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string;

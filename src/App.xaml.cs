@@ -98,6 +98,7 @@ public partial class App : Application
                 var grp = cat.Groups.FirstOrDefault(g => g.Id == a[1]) ?? throw new ArgumentException("no group " + a[1]);
                 var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowVotgClash = a.Contains("--force-votg") }.Apply(grp.Presets[int.Parse(a[2])]);
                 foreach (var line in r.Log) o.WriteLine(line);
+                foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
                 return 0;
             case "--loadout-read":
