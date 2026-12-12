@@ -102,7 +102,7 @@ public static partial class CleanState
             if (Directory.Exists(dump) && !Directory.EnumerateFiles(dump, "*", SearchOption.AllDirectories).Any())
                 hints.Add("GoWR MIO's dump folder is empty: start the game once and load a save, so MIO saves the game's scripts.");
         });
-        if (Loader.AnyGameRunning() || GameLocator.IsGameRunningIn(game)) hints.Add("The game is running: close it before Repair.");
+        if (Loader.GameRunning() || GameLocator.IsGameRunningIn(game)) hints.Add("The game is running: close it before Repair.");
 
         stale.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
         foreign.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));

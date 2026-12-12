@@ -140,7 +140,7 @@ public static class Votg
     public static List<string> Repair(string gameRoot, string? dataRoot)
     {
         var log = new List<string>();
-        if (!Loader.VotgActive(gameRoot) || dataRoot == null || Loader.Mine(gameRoot).Count == 0 || Loader.GameRunning(gameRoot)) return log;
+        if (!Loader.VotgActive(gameRoot) || dataRoot == null || Loader.Mine(gameRoot).Count == 0 || Loader.GameRunning()) return log;
         var info = VotgReceipt.Read(gameRoot);
         if (info is { OwnsColor: true }) { log.Add("VOTG now ships the file our hook uses: our Kratos mods stay off. " + info.Text(false)); return log; }
         var hook = Path.Combine(gameRoot, Loader.Files.First(f => f.Ours == "SBG hook").Game);

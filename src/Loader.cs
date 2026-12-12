@@ -113,10 +113,11 @@ public static partial class Loader
     public static LoaderFile[] FilesFor(string gameRoot) =>
         StubWanted(gameRoot) ? Files : Files.Where(f => f != Stub).ToArray();
     /// <summary>The game started from this folder is running: no file of the chain is written there. Only this folder counts
-    /// (2026-12-12): a game run from another copy does not hold these files.</summary>
-    public static bool GameRunning(string gameRoot) { try { return GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return false; } }
-    /// <summary>Any GoWR process on this PC, from any folder (Clean Repair keeps this meaning).</summary>
-    public static bool AnyGameRunning() { try { return System.Diagnostics.Process.GetProcessesByName("GoWR").Length > 0; } catch (InvalidOperationException) { return false; } }
+    /// (2026-12-12): a game run from another copy does not hold these files. A failed process query counts as running
+    /// (the safe side: nothing is written).</summary>
+    public static bool GameRunning(string gameRoot) { try { return GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
+    /// <summary>Any GoWR process on this PC, from any folder (Clean Repair keeps this meaning); a failed query = running.</summary>
+    public static bool AnyGameRunning() { try { return GameLocator.IsGameRunning(); } catch (InvalidOperationException) { return true; } }
     static readonly byte[] LuaR = { 0x1b, (byte)'L', (byte)'u', (byte)'a', (byte)'R' };
 
     static string Dir => Path.Combine(AppSettings.Dir, "loader");
