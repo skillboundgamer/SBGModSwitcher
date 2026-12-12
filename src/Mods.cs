@@ -88,7 +88,7 @@ public sealed class ModCatalog
 /// Same rules as PresetMatches in switcher/ModSwitcher.ps1: a preset is active when every step already holds.
 /// Reads only. Expensive results (sha256, LZ4 reads) are cached by path + size + last write time.
 /// </summary>
-public sealed class ModMatcher
+public sealed partial class ModMatcher
 {
     readonly string _game, _data;
     readonly ConcurrentDictionary<string, (long Len, long Ticks, object Value)> _cache = new();
@@ -128,6 +128,7 @@ public sealed class ModMatcher
                 "restore" or "restorerestart" => RestoreMatches(s[1]),
                 "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
                 "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
+                "waistpatch" => WaistMatches(s[1], s[2]),
                 _ => throw new InvalidDataException("unknown step kind " + s[0]),
             };
             if (!ok) return false;

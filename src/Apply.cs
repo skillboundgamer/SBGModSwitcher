@@ -33,7 +33,7 @@ public sealed class ApplyResult
 ///    {data}\originals\game_files\, shared with the old app; in a release %LOCALAPPDATA%\SBGModSwitcher\originals);
 ///  - every copy is read back and compared; removed files go to a recycle folder, never deleted.
 /// </summary>
-public sealed class ModApplier
+public sealed partial class ModApplier
 {
     readonly string _game, _data, _recycle;
     readonly ModMatcher _m;
@@ -152,6 +152,9 @@ public sealed class ModApplier
                     int n = KingVoiceSet(s[1], s[2] == "on");
                     if (n > 0) { Changed(r, $"{n} King voice lines changed in {Path.GetFileName(s[1])}"); r.FullRestart = true; }
                     break;
+                case "waistpatch":
+                    StepWaist(s[1], s[2], r);
+                    break;
                 default:
                     throw new InvalidDataException("unknown step kind " + s[0]);
             }
@@ -264,6 +267,7 @@ public sealed class ModApplier
                 "recipe2018" => _m.Pending2018(s[1], s[2]),
                 "restore" => s[1].EndsWith(".wad", StringComparison.OrdinalIgnoreCase) && !_m.RestoreMatches(s[1]),
                 "restorerestart" => !_m.RestoreMatches(s[1]),
+                "waistpatch" => !_m.WaistMatches(s[1], s[2]),
                 _ => false,
             };
             if (pending) return true;
