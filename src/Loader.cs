@@ -112,8 +112,12 @@ public static partial class Loader
     /// <summary>The files this chain writes in this game folder (the hook is also skipped when core.color has no dump, see Install).</summary>
     public static LoaderFile[] FilesFor(string gameRoot) =>
         StubWanted(gameRoot) ? Files : Files.Where(f => f != Stub).ToArray();
-    /// <summary>The game is running: no file of the chain is written.</summary>
-    public static bool GameRunning() { try { return System.Diagnostics.Process.GetProcessesByName("GoWR").Length > 0; } catch (InvalidOperationException) { return false; } }
+    /// <summary>The game started from this folder is running: no file of the chain is written there. Only this folder counts
+    /// (2026-12-12): a game run from another copy does not hold these files. A failed process query counts as running
+    /// (the safe side: nothing is written).</summary>
+    public static bool GameRunning(string gameRoot) { try { return GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
+    /// <summary>Any GoWR process on this PC, from any folder (Clean Repair keeps this meaning); a failed query = running.</summary>
+    public static bool AnyGameRunning() { try { return GameLocator.IsGameRunning(); } catch (InvalidOperationException) { return true; } }
     static readonly byte[] LuaR = { 0x1b, (byte)'L', (byte)'u', (byte)'a', (byte)'R' };
 
     static string Dir => Path.Combine(AppSettings.Dir, "loader");
@@ -237,7 +241,7 @@ public static partial class Loader
     {
         var log = new List<string>();
         // a running game blocks only a real change: with the whole chain already in, the loadout can still be written live (review 2026-11-19)
-        if (GameRunning())
+        if (GameRunning(gameRoot))
         {
             if (ChainInPlace(gameRoot, dataRoot)) return log;
             throw new InvalidOperationException("The game is running: close it, then Apply again (nothing was changed).");
@@ -374,7 +378,7 @@ public static partial class Loader
     /// <summary>Takes out the files this app wrote (only when they are still unchanged) and puts the backups back.</summary>
     public static List<string> Remove(string gameRoot)
     {
-        if (GameRunning()) throw new InvalidOperationException("The game is running: close it, then try again (nothing was changed).");
+        if (GameRunning(gameRoot)) throw new InvalidOperationException("The game is running: close it, then try again (nothing was changed).");
         var log = new List<string>();
         var recs = Records();
         var root = RootKey(gameRoot);
