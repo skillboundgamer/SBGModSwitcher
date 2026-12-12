@@ -16,7 +16,7 @@ public static partial class CleanState
     /// </summary>
     public static List<string> Repair(string game, string? data, bool yesVotg, bool yesForeign, Func<bool>? gameRunning = null, ISet<string>? asked = null)
     {
-        var running = gameRunning ?? (() => Loader.GameRunning() || GameLocator.IsGameRunningIn(game));
+        var running = gameRunning ?? (() => Loader.AnyGameRunning() || GameLocator.IsGameRunningIn(game));
         if (running()) return new() { RefusedLine };
         var r = Check(game, data);
         var log = new List<string>();
