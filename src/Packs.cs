@@ -17,7 +17,7 @@ public sealed record InstalledPack(Edition Info, string Root);
 /// Mod packs (Nexus plan v2, notes/state/nexus-release.md): the app is a one-time download, each mod is a data-only zip.
 /// A pack zip holds at its root <c>pack.json</c> (the fields of an edition, Edition.cs, plus "needsSwitcher"),
 /// <c>switcher2\mods.json</c>, <c>recipes\*.recipe</c> and the loadout Lua at the same relative paths a release data
-/// folder uses (tools/mkrelease.py DATA_FILES). Only .json .recipe .lua .txt .md files are allowed: never an exe or dll.
+/// folder uses (tools/mkrelease.py DATA_FILES). Only .json .recipe .lua .txt .md .patch files are allowed: never an exe or dll.
 /// Installed packs live in <c>%LOCALAPPDATA%\SBGModSwitcher\packs\&lt;id&gt;\</c>; each one is a data root of its own,
 /// marked with release.txt so backups and the Lab folder stay app-level (DataRoot.BackupDir). vanilla.json stays with
 /// the app (DataRoot.VanillaPath). Everything here does file work: call it off the UI thread.

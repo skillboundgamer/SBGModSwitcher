@@ -21,7 +21,7 @@ public sealed class PackManifest
     public const long MaxZipBytes = 50L * 1024 * 1024;      // the Tyr pack is well under 1 MB
     public const long MaxUnpackedBytes = 200L * 1024 * 1024;
     public const int MaxEntries = 4000;
-    static readonly string[] AllowedExt = { ".json", ".recipe", ".lua", ".txt", ".md" };
+    static readonly string[] AllowedExt = { ".json", ".recipe", ".lua", ".txt", ".md", ".patch" };   // .patch: a "waistpatch" step's data (2.0.11)
     static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
         "con", "prn", "aux", "nul", "conin$", "conout$",
@@ -51,6 +51,7 @@ public sealed class PackManifest
                 {
                     foreach (var i in StepKinds[s[0]].Game) seen.Add(s[i].Replace('/', '\\'));
                     if (s[0] == "slot") seen.Add(SizeTable);
+                    if (s[0] == "waistpatch") foreach (var f in WaistPatch.GameFiles) seen.Add(f);
                 }
             files.AddRange(seen.Select(f => new PackGameFile(g.Name, f)));
         }
@@ -165,6 +166,7 @@ public sealed class PackManifest
         ["restore"] = (2, new[] { 1 }, Array.Empty<int>()), ["restorerestart"] = (2, new[] { 1 }, Array.Empty<int>()),
         ["kingvo"] = (3, new[] { 1 }, Array.Empty<int>()),
         ["slot"] = (4, new[] { 2 }, Array.Empty<int>()),
+        ["waistpatch"] = (3, Array.Empty<int>(), new[] { 1 }),   // [k, patch in the pack, on|off]: its game files are fixed (WaistPatch.GameFiles)
     };
 
     /// <summary>
@@ -189,6 +191,8 @@ public sealed class PackManifest
                     foreach (var i in k.Src) RelPath(s[i], where);
                     if (s[0] is "put" or "putrestart" && !Path.GetExtension(s[1]).Equals(Path.GetExtension(s[2]), StringComparison.OrdinalIgnoreCase))
                         throw new PackError($"{where}: a put must keep the file type ({s[1]} -> {s[2]})");
+                    if (s[0] == "waistpatch" && s[2] is not ("on" or "off"))
+                        throw new PackError($"{where}: a waistpatch step is on or off, not {s[2]}");
                 }
     }
 
@@ -225,7 +229,7 @@ public sealed class PackManifest
             throw new PackError("The zip has a file with a reserved Windows name: " + fullName);
         var ext = Path.GetExtension(n).ToLowerInvariant();
         if (!AllowedExt.Contains(ext))
-            throw new PackError($"A mod pack may hold only data files (.json .recipe .lua .txt .md), not {(ext.Length == 0 ? "\"" + parts[^1] + "\"" : ext)}.");
+            throw new PackError($"A mod pack may hold only data files (.json .recipe .lua .txt .md .patch), not {(ext.Length == 0 ? "\"" + parts[^1] + "\"" : ext)}.");
         return n;
     }
 }
