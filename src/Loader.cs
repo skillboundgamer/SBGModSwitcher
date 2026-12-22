@@ -9,7 +9,7 @@ namespace ModSwitcher2;
 /// marks a copy of ours already there (a developer's own probe / live.lua: never overwritten).</summary>
 public sealed record LoaderFile(string Src, string Game, string Ours);
 
-/// <summary>Not a failure: the first install beside a VOTG build this Switcher has not tested asks once, the next Apply goes on.</summary>
+/// <summary>Not a failure: the first install beside files of another mod loader asks once, the next Apply goes on.</summary>
 public sealed class OtherLoaderAskException(string message) : InvalidOperationException(message);
 
 /// <summary>What the app installed (loader\loader.json): the game file, the sha256 it wrote, its backup of the file that was there.</summary>
@@ -24,7 +24,7 @@ public sealed class LoaderRecord
     public string? PrevSha { get; set; }
     public bool Matches(string sha) => sha == Sha || (PrevSha != null && sha == PrevSha);
     public string? Backup { get; set; }
-    /// <summary>Our old Kratos stub, now replaced by VOTG's (RetireStub): kept so our stub counts as ours again when VOTG's
+    /// <summary>Our old Kratos stub, now replaced by the other loader's (RetireStub): kept so our stub counts as ours again when that loader's
     /// uninstall puts it back, and Remove then takes it out (scenario S4, 2026-11-21). Not "mine" while retired.</summary>
     public bool Retired { get; set; }
 }
@@ -44,13 +44,12 @@ public static partial class Loader
 {
     public const string Ini = @"mod\GOWR_MIO.ini";
     public const string Dump = @"mod\dump\int9\gameart\scripts\characters\heroa00\main.lua";
-    public const string OtherLoaderReceiptRel = @"mod\_votg_receipt.json";
     public const string ColorDump = @"mod\dump\int9\gameart\scripts\libraries\core\color.lua";
     public const string KratosMain = @"mod\int9\gameart\scripts\characters\heroa00\main.lua";
     static readonly LoaderFile Stub = new(@"versions\probe_stub_v20.lua", KratosMain, "SBG probe");
-    /// <summary>The core.color hook (plan votg_switcher_only_plan.md, design B): a library VOTG does not ship, so the probe
-    /// starts beside VOTG's own Kratos script without any change to a VOTG file.</summary>
-    static readonly LoaderFile Hook = new(@"versions\sbg_hook_color_v1.lua", @"mod\int9\gameart\scripts\libraries\core\color.lua", "SBG hook");
+    /// <summary>The core.color hook (design B, 2026-11-18): a library the other loader does not ship, so the probe
+    /// starts beside another Kratos script without any change to that file.</summary>
+    static readonly LoaderFile Hook = new(@"versions\sbg_hook_color_v2.lua", @"mod\int9\gameart\scripts\libraries\core\color.lua", "SBG hook");
     static readonly LoaderFile Tail = new(@"tools\probe_tail_v115.lua", @"mod\sbg_probe.lua", "SBG probe");
     static readonly LoaderFile Live = new(@"versions\live_public.lua", @"mod\live.lua", "SBG");
     /// <summary>Every file the chain may write (any mode): lists for clash checks and packs.</summary>
@@ -63,7 +62,11 @@ public static partial class Loader
     internal static readonly Dictionary<string, string[]> ShippedLf = new(StringComparer.OrdinalIgnoreCase)
     {
         [Stub.Game] = new[] { "6506528c40296dbcd312cb1c3729a3151e3dd0dc30bcf760235dc70d261d7bbc" },   // probe stub v2.0 (only one)
-        [Hook.Game] = new[] { "09ac681487bb924eb4992a8dfba8e40d9716752afc9feed7004d33f39d296840" },   // core.color hook v1 (only one)
+        [Hook.Game] = new[]
+        {
+            "149261ec16e5ccc37349bf72b8eb4c9eff73ec519b6d1bdd94b727b18b72dd32",   // core.color hook v2, 2026-12-21
+            "09ac681487bb924eb4992a8dfba8e40d9716752afc9feed7004d33f39d296840",   // core.color hook v1
+        },
         [Tail.Game] = new[]
         {
             "03f71d94ccd2d69e6a41fa59e6c1bed2d099ba00a16cd236430e03003314cf03",   // probe tail v1.15, 2026-11-19
@@ -99,10 +102,10 @@ public static partial class Loader
         if (recs.RemoveAll(r => r.Root == root && r.Game.Equals(game, StringComparison.OrdinalIgnoreCase)) > 0) SaveRecords(recs);
     }
 
-    /// <summary>True when the VOTG launcher's receipt is in the game (read only; VOTG owns Kratos' main.lua then).</summary>
-    public static bool OtherLoaderActive(string gameRoot) => File.Exists(Path.Combine(gameRoot, OtherLoaderReceiptRel));
+    /// <summary>True when the other loader's receipt is in the game (read only; Kratos' main.lua is its file then).</summary>
+    public static bool OtherLoaderActive(string gameRoot) => File.Exists(Path.Combine(gameRoot, OtherLoaderMarks.Receipt));
     static string NoStubMarker => Path.Combine(Dir, "nostub");
-    /// <summary>True when the old Kratos stub is part of the chain: MIO without VOTG, and the player did not turn it off (test T1).</summary>
+    /// <summary>True when the old Kratos stub is part of the chain: no other loader's receipt, and the player did not turn it off (test T1).</summary>
     public static bool StubWanted(string gameRoot) => !OtherLoaderActive(gameRoot) && !File.Exists(NoStubMarker);
     public static void SetStub(bool on)
     {
@@ -140,13 +143,20 @@ public static partial class Loader
     /// <summary>Why the loader cannot work on this game, in plain words; null = it can.</summary>
     public static string? Problem(string gameRoot)
     {
-        if (OtherLoaderActive(gameRoot))   // VOTG's loader runs our files: read only, nothing of VOTG is changed
+        if (LoaderInstall.OtherLoaderIn(gameRoot)) return LoaderInstall.OtherLoaderText;   // another loader: warn only (2.0.13), never used
+        if (OtherLoaderActive(gameRoot))   // its receipt, but GoWR MIO's winmm.dll is the loader: read only, none of its files is changed
         {
             if (OtherLoaderReceipt.Read(gameRoot) is { OwnsColor: true } owner) return owner.Text(false);
-            return File.Exists(Path.Combine(gameRoot, "winmm.dll")) ? ColorProblem(gameRoot) : @"VOTG is installed but its loader (winmm.dll) is missing.";
+            return ColorProblem(gameRoot);
         }
+        // our version.dll is the effective loader (SbgLoader.cs): it dumps to GoWR MIO's paths with the same bytes,
+        // so only its own Lua switches differ; GOWR_MIO.ini is not read then
+        if (SbgLoader.Effective(gameRoot) == SbgLoader.Sbg)
+            return SbgLoader.ScriptsProblem(gameRoot) ?? (StubWanted(gameRoot) ? DumpProblem(gameRoot) : ColorProblem(gameRoot));
         var ini = Path.Combine(gameRoot, Ini);
-        if (!File.Exists(ini)) return @"GoWR MIO is not installed (no mod\GOWR_MIO.ini).";
+        if (!File.Exists(ini))
+            return LoaderInstall.State(gameRoot) is { Kind: not LoaderKind.None } st ? "No mod loader runs. " + st.Status
+                : "No mod loader is installed: open the guide (Settings) and press Install the SBG loader. GoWR MIO works too.";
         var text = File.ReadAllText(ini);
         if (!IniOn(text, "dump", "lua")) return @"In mod\GOWR_MIO.ini set lua=1 under [dump], then start the game once.";
         if (!IniOn(text, "replace", "lua")) return @"In mod\GOWR_MIO.ini set lua=1 under [replace].";
@@ -158,7 +168,7 @@ public static partial class Loader
     {
         if (File.Exists(Path.Combine(gameRoot, ColorDump))) return null;
         return File.Exists(Path.Combine(gameRoot, "exec", "wad", "pc_le", "r_perm.wad")) ? null
-            : "The game's core.color is missing (no dump, no r_perm.wad): start the game once with GoWR MIO, then Apply again.";
+            : $"The game's core.color is missing (no dump, no r_perm.wad): {SbgLoader.DumpHow(gameRoot)}, then Apply again.";
     }
 
     /// <summary>Why Kratos' saved script cannot be used (missing, or not Lua 5.2 bytecode); null = fine.</summary>
@@ -167,7 +177,7 @@ public static partial class Loader
         var dump = Path.Combine(gameRoot, Dump);
         // missing but the player's wad is there: Install takes it from that wad first (DumpFill)
         if (!File.Exists(dump) && File.Exists(Path.Combine(gameRoot, "exec", "wad", "pc_le", "r_heroa00.wad"))) return null;
-        if (!File.Exists(dump)) return "Kratos' script is missing (and r_heroa00.wad is not in the game): start the game once and load a save, GoWR MIO then saves it.";
+        if (!File.Exists(dump)) return $"Kratos' script is missing (and r_heroa00.wad is not in the game): {SbgLoader.DumpHow(gameRoot)}. Your mod loader then saves it.";
         var head = new byte[LuaR.Length];
         using (var f = File.OpenRead(dump)) if (f.Read(head, 0, head.Length) != head.Length || !head.AsSpan().SequenceEqual(LuaR))
             return "Kratos' saved script is not the kind this version knows (game update?): the loadout stays off.";
@@ -205,9 +215,9 @@ public static partial class Loader
     public static bool Present(string gameRoot)
     {
         bool Has(LoaderFile f) => File.Exists(Path.Combine(gameRoot, f.Game));
-        // Kratos' script starts the probe by the stub (MIO) or by the hook (VOTG, or MIO with the stub off): one of them is enough.
-        // With VOTG the Kratos main.lua is VOTG's own and never starts our probe: only our hook counts (2.0.5 test, 2026-11-21:
-        // the card said "In place" with the hook missing, and Turn loader on was hidden).
+        // Kratos' script starts the probe by the stub (MIO) or by the hook (the other loader's receipt, or the stub off): one of them is enough.
+        // With the other loader's receipt Kratos' main.lua is its own file and never starts our probe: only our hook counts (2.0.5 test,
+        // 2026-11-21: the card said "In place" with the hook missing, and Turn loader on was hidden).
         return Has(Tail) && Has(Live) && (Has(Hook) || (!OtherLoaderActive(gameRoot) && Has(Stub)));
     }
 
@@ -248,17 +258,17 @@ public static partial class Loader
         }
         if (Problem(gameRoot) is { } why) throw new InvalidOperationException(why);
         bool stub = StubWanted(gameRoot);
-        // a first install beside a VOTG version we did not test asks once (the first Apply says so and stops, the next goes on)
+        // a first install beside another loader's version we did not test asks once (the first Apply says so and stops, the next goes on)
         if (!stub && OtherLoaderActive(gameRoot) && OtherLoaderReceipt.Read(gameRoot) is { Tested: false } unk && !File.Exists(Path.Combine(gameRoot, Hook.Game))
             && !OtherLoaderReceipt.AskedAlready(unk.Payload + "|" + unk.LoaderSha + "|" + unk.ModVersion))
-            throw new OtherLoaderAskException($"VOTG {unk.ModVersion} is not tested with this Switcher yet. Press Apply again to turn our loader on beside it: our mods use only their own file and change no VOTG file (nothing was changed yet).");
+            throw new OtherLoaderAskException("Files of another mod loader are in your game. This is not tested with our mods: they would use only their own file and change none of its files. Press Apply again to install anyway (nothing was changed).");
         // Kratos' dump from the player's own wad when MIO has not saved it yet (slow: callers run off the UI thread)
         if (stub)
             foreach (var f in DumpFill.FillMissing(gameRoot, only: "r_heroa00"))
             {
                 if (f.LogLine is { } fl) log.Add(fl);
                 if (f.Status != FillStatus.Present && f.Status != FillStatus.Filled) throw new InvalidOperationException((f.LogLine ?? "Kratos' script is missing")
-                    + ". Start the game once and load a save: GoWR MIO then saves Kratos' script, then Apply again.");
+                    + $". To let your mod loader save Kratos' script: {SbgLoader.DumpHow(gameRoot)}. Then Apply again.");
             }
         // the hook needs the game's own core.color: no dump and no matching r_perm.wad = no hook (nothing breaks)
         bool hookOk = true;
@@ -284,7 +294,7 @@ public static partial class Loader
             var old = recs.FirstOrDefault(r => r.Root == root && r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase));
             if (have != null && have.AsSpan().SequenceEqual(want))                         // already in
             {
-                // our retired stub is back (VOTG's uninstall put its saved copy back): ours again, so Remove takes it out
+                // our retired stub is back (the other loader's uninstall put its saved copy back): ours again, so Remove takes it out
                 if (old is { Retired: true } && old.Matches(Sha(have))) { old.Retired = false; SaveRecords(recs); log.Add($"{f.Game}: our earlier Kratos script is back, counted as ours again"); }
                 continue;
             }
@@ -344,17 +354,17 @@ public static partial class Loader
         return log;
     }
 
-    /// <summary>True when a saved earlier file may be put back. A saved Kratos script that is VOTG's own (it holds VOTG's own function
-    /// names) is put back only while VOTG is installed: alone it fails at line 1244 (no VOTG config) and the game closes (T1 run 1, 2026-11-18).</summary>
+    /// <summary>True when a saved earlier file may be put back. A saved Kratos script that is the other loader's own (it holds that loader's function
+    /// names) is put back only while that loader is installed: alone it fails at line 1244 (no config) and the game closes (T1 run 1, 2026-11-18).</summary>
     internal static bool CanRestore(string gameRoot, LoaderRecord r, string bak, List<string> log)
     {
         if (!r.Game.Equals(KratosMain, StringComparison.OrdinalIgnoreCase) || OtherLoaderActive(gameRoot)) return true;
-        if (File.ReadAllBytes(bak).AsSpan().IndexOf("VOTG_"u8) < 0) return true;   // not VOTG's: restore as before
-        log.Add($"{r.Game}: the saved earlier file belongs to VOTG, which is not installed: not put back (kept in {bak})");
+        if (File.ReadAllBytes(bak).AsSpan().IndexOf(OtherLoaderMarks.Script) < 0) return true;   // not that loader's: restore as before
+        log.Add($"{r.Game}: the saved earlier file belongs to another mod loader, which is not installed: not put back (kept in {bak})");
         return false;
     }
 
-    /// <summary>The stub is off (VOTG, or T1): takes our old Kratos stub out when it is still ours, and puts the file back that was there.</summary>
+    /// <summary>The stub is off (the other loader's receipt, or T1): takes our old Kratos stub out when it is still ours, and puts the file back that was there.</summary>
     static void RetireStub(string gameRoot, List<string> log)
     {
         var recs = Records(); var root = RootKey(gameRoot);
@@ -364,8 +374,8 @@ public static partial class Loader
         if (File.Exists(dest) && !r.Matches(Sha(File.ReadAllBytes(dest))))
         {
             if (r.Retired) return;                                                          // said so already
-            log.Add($"{r.Game}: not ours now (VOTG or another mod), left as it is");
-            r.Retired = true; SaveRecords(recs); return;                                    // kept: VOTG's uninstall may put our stub back
+            log.Add($"{r.Game}: not ours now (another mod), left as it is");
+            r.Retired = true; SaveRecords(recs); return;                                    // kept: the other loader's uninstall may put our stub back
         }
         if (File.Exists(dest)) File.Delete(dest);
         var bak = r.Backup == null ? null : Path.Combine(Dir, r.Backup);
@@ -386,7 +396,7 @@ public static partial class Loader
         {
             var dest = Path.Combine(gameRoot, r.Game);
             bool same = File.Exists(dest) && r.Matches(Sha(File.ReadAllBytes(dest)));
-            if (r.Retired && !same) { /* our old stub is not there (VOTG's file or none): nothing of ours to take */ }
+            if (r.Retired && !same) { /* our old stub is not there (another mod's file or none): nothing of ours to take */ }
             else if (File.Exists(dest) && !same)
                 log.Add($"{r.Game}: changed since the app put it in, left as it is");
             else

@@ -14,7 +14,7 @@ public sealed class RuleState
 {
     public Dictionary<string, int> Active { get; set; } = new();   // group id -> preset on disk (-1 = custom)
     public Dictionary<string, int> Pending { get; set; } = new();  // group id -> preset picked, not applied yet
-    public List<string> Extras { get; set; } = new();              // edited extra rows: "names", "msgs", "fov", "figures", "slot:..."
+    public List<string> Extras { get; set; } = new();              // edited extra rows: "names", "msgs", "speed", "figures", "slot:..."
     public bool NamesUsed { get; set; }                            // bar names not "game default" after Apply
     public bool MsgsOn { get; set; }                               // on-screen messages on after Apply
     public bool ProbeUnavailable { get; set; }                     // the probe's On preset is not in this build (release)

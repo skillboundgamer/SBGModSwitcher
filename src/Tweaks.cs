@@ -5,9 +5,10 @@ using System.Text.RegularExpressions;
 namespace ModSwitcher2;
 
 /// <summary>
-/// The Game Tweaks of the old Switcher (FovGet / FovSet, BarNamesGet / BarNamesSet, MsgsGet / MsgsSet in
-/// switcher/ModSwitcher.ps1), same files, same rules, same bytes:
-///  - camera FOV: [tweeks] fov_angle in mod\GOWR_MIO.ini (50..120, a ';' in front = off), read at game start;
+/// The Game Tweaks of the old Switcher (BarNamesGet / BarNamesSet, MsgsGet / MsgsSet in switcher/ModSwitcher.ps1),
+/// same files, same rules, same bytes, plus the walk speed reset:
+///  - walk speed: hero_speed in mod\GOWR_MIO.ini, reset only (a ';' in front), read at game start;
+///  - camera FOV: removed 2026-12-21 (research/own-loader/fov_remove_plan.md); no FOV line is read or written;
 ///  - boss bar names: local BAR_NAMES = "..." in mod\live.lua ("" = game default, # = boss number), hot reload;
 ///  - on-screen messages: local SHOW_MSGS = true|false in mod\live.lua, hot reload.
 /// </summary>
@@ -15,96 +16,8 @@ public static class Tweaks
 {
     public const string MioIni = @"mod\GOWR_MIO.ini";
     public const string Live = @"mod\live.lua";
-    public const int FovMin = 50, FovMax = 120, NameMax = 40;
+    public const int NameMax = 40;
     static readonly UTF8Encoding NoBom = new(false);
-
-    // ---------- camera FOV ----------
-
-    public static (bool On, int Deg) FovGet(string gameRoot)
-    {
-        // every fov line is read: the last active one wins (as FovActiveGet), else the first commented value is shown as off
-        int? off = null;
-        (bool, int)? on = null;
-        foreach (var l in File.ReadAllLines(Path.Combine(gameRoot, MioIni)))
-        {
-            var m = Regex.Match(l, @"^\s*(;?)\s*fov_angle\s*=\s*(\d+)", RegexOptions.IgnoreCase); // PS -match ignores case
-            if (!m.Success || !int.TryParse(m.Groups[2].Value, out int d)) continue;
-            if (m.Groups[1].Value == "" && d > 0) on = (true, d);
-            else off ??= d;
-        }
-        return on ?? (false, off ?? 90);
-    }
-
-    /// <summary>Returns true when the file changed (full game restart needed).</summary>
-    public static bool FovSet(string gameRoot, bool on, int deg, Func<bool> gameRunning)
-    {
-        if (deg < FovMin || deg > FovMax) throw new ArgumentException($"FOV must be {FovMin}..{FovMax} (got {deg})");
-        var ini = Path.Combine(gameRoot, MioIni);
-        var cur = FovGet(gameRoot);
-        var text = File.ReadAllText(ini);
-        string nl = text.Contains("\r\n") ? "\r\n" : "\n";
-        string line = on ? $"fov_angle={deg}" : $";fov_angle={deg}";
-        var rx = new Regex(@"(?m)^[ \t]*;?[ \t]*fov_angle[ \t]*=[ \t]*\d+[ \t]*\r?$");
-        if (rx.IsMatch(text)) text = rx.Replace(text, _ => line, 1);
-        else if (Regex.IsMatch(text, @"(?m)^\[tweeks\][ \t]*\r?$", RegexOptions.IgnoreCase))
-            text = new Regex(@"(?m)^(\[tweeks\][ \t]*)\r?$", RegexOptions.IgnoreCase).Replace(text, m => m.Groups[1].Value + nl + line, 1);
-        else text = text.TrimEnd() + $"{nl}[tweeks]{nl}{line}{nl}";
-
-        bool changed = cur.On != on || cur.Deg != deg;
-        if (changed)
-        {
-            if (gameRunning()) throw new InvalidOperationException("Close the game first: the FOV is read at game start (nothing was changed)");
-            var bak = ini + ".sbg_original";
-            if (!File.Exists(bak)) File.Copy(ini, bak);
-            File.WriteAllText(ini, text, NoBom);
-        }
-        var chk = FovGet(gameRoot);
-        if (chk.On != on || chk.Deg != deg) throw new IOException("FOV write verify failed");
-        return changed;
-    }
-
-    // ---------- camera FOV: reset (first open, Game Tweaks) ----------
-
-    static readonly Regex FovLineRx = new(@"^([ \t]*)(fov_angle[ \t]*=[ \t]*)(\d*)", RegexOptions.IgnoreCase);
-
-    /// <summary>The custom FOV MIO would apply (fov_angle active and above 0, any value), or null = the game's own.</summary>
-    public static int? FovActiveGet(string gameRoot)
-    {
-        var ini = Path.Combine(gameRoot, MioIni);
-        if (!File.Exists(ini)) return null;
-        int? found = null;
-        foreach (var l in File.ReadAllLines(ini, Encoding.Latin1))
-        {
-            var m = FovLineRx.Match(l);
-            if (m.Success && int.TryParse(m.Groups[3].Value, out int v) && v > 0) found = v;
-        }
-        return found;
-    }
-
-    /// <summary>
-    /// Puts a ';' in front of every active fov_angle line (the value stays). One backup beside the ini, never over an older
-    /// one; bytes elsewhere are kept (Latin1 round trip). Returns true when the file changed (full game restart needed).
-    /// </summary>
-    public static bool FovReset(string gameRoot, Func<bool> gameRunning)
-    {
-        var ini = Path.Combine(gameRoot, MioIni);
-        if (FovActiveGet(gameRoot) == null) return false;
-        if (gameRunning()) throw new InvalidOperationException("Close the game first: the FOV is read at game start (nothing was changed)");
-        var raw = File.ReadAllBytes(ini);
-        var lines = Encoding.Latin1.GetString(raw).Split('\n');
-        for (int i = 0; i < lines.Length; i++)
-        {
-            var m = FovLineRx.Match(lines[i]);
-            if (m.Success && int.TryParse(m.Groups[3].Value, out int v) && v > 0) lines[i] = ";" + lines[i];
-        }
-        var bak = ini + ".sbg_original";
-        if (!File.Exists(bak)) File.WriteAllBytes(bak, raw);
-        var tmp = ini + ".sbgtmp";
-        File.WriteAllBytes(tmp, Encoding.Latin1.GetBytes(string.Join("\n", lines)));
-        File.Move(tmp, ini, overwrite: true);
-        if (FovActiveGet(gameRoot) != null) throw new IOException("FOV write verify failed");
-        return true;
-    }
 
     // ---------- walk speed (reset only) ----------
 

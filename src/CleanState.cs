@@ -7,7 +7,7 @@ namespace ModSwitcher2;
 /// <summary>One file the clean-state check found. Path = game-relative, lower case. Fix = restore | remove | update | none.</summary>
 public sealed record CleanItem(string Path, string Why, string Fix)
 {
-    /// <summary>chain (a loader file of ours) | exec (an exec\ file we changed) | foreign (exec\ file, not ours) | votg | leftovers.</summary>
+    /// <summary>chain (a loader file of ours) | exec (an exec\ file we changed) | foreign (exec\ file, not ours) | other (changed by the other loader's mod) | leftovers.</summary>
     internal string Kind { get; init; } = "";
     /// <summary>restore: the full path of the copy that goes back.</summary>
     internal string? Source { get; init; }
@@ -15,13 +15,13 @@ public sealed record CleanItem(string Path, string Why, string Fix)
     internal LoaderRecord? Record { get; init; }
 }
 
-/// <summary>VOTG facts of the game folder. Winmm = mio | votg | none | unknown.</summary>
+/// <summary>What another mod loader left in the game folder. Winmm = mio | other | none | unknown (SbgLoader.WinmmKind).</summary>
 public sealed record CleanOtherLoader(bool Receipt, bool Leftovers, string Winmm, [property: JsonPropertyName("winmm_size")] long WinmmSize);
 
 /// <summary>What the clean-state check found (--clean-check prints it as JSON).</summary>
 public sealed record CleanReport(string Version, List<CleanItem> Stale, List<CleanItem> Foreign, CleanOtherLoader OtherLoader, List<string> Hints)
 {
-    /// <summary>Items Repair can act on. An info-only item (Fix none, e.g. VOTG's leftover backups) is not a problem to repair.</summary>
+    /// <summary>Items Repair can act on. An info-only item (Fix none: files of another mod loader) is not a problem to repair.</summary>
     [JsonIgnore] public int Actionable => Stale.Count + Foreign.Count(i => i.Fix != "none");
     [JsonIgnore] public bool IsClean => Actionable == 0;
 }
@@ -32,24 +32,19 @@ public sealed record CleanReport(string Version, List<CleanItem> Stale, List<Cle
 ///  - stale: Switcher files that are old or left over (a shipped loader file with no install record of ours, an older
 ///    version of one, our Kratos starter with the rest of the chain gone, our old stub while the stub is off), and exec\
 ///    files we changed whose bytes are now neither a preset of ours nor our backup;
-///  - foreign: exec\ files we did not write (differ from our backup, no preset of ours writes them), files VOTG changed
-///    (its receipt is there and its backup copy differs), and VOTG's backup folder left without its receipt.
+///  - foreign: exec\ files we did not write (differ from our backup, no preset of ours writes them); as a note only (Fix none):
+///    files another mod loader changed (its receipt is there and its backup copy differs) and its backup folder left without
+///    its receipt.
 /// Repair puts back only from hashed copies, never deletes (removed files go to the recycle folder, as Apply does), never
-/// writes while the game runs, writes only under the game's mod\ and exec\, reads every write back. VOTG files only with
-/// yesOtherLoader, foreign files only with yesForeign. winmm.dll is never written (MIO's over VOTG: a hint only).
+/// writes while the game runs, writes only under the game's mod\ and exec\, reads every write back. Files of another mod loader
+/// are never written, also not after a Yes (2.0.13: warn only); foreign files only with yesForeign. winmm.dll and version.dll
+/// are never written here.
 /// Files changed in place by a memory slot or King voice step (slot / kingvo) are not judged: one such file can carry the
 /// changes of several presets at once, so its bytes match no single preset.
 /// </summary>
 public static partial class CleanState
 {
-    /// <summary>Known winmm.dll builds. mio: GoWR MIO's, hashed 2026-11-21 from a game folder with MIO only (the same size
-    /// came back after a VOTG uninstall test). votg: the VOTG loader of VOTG 0.15.546 / 0.15.555 (sha and size from its
-    /// payload manifest). A file of a known size but another hash still counts as that kind.</summary>
-    static readonly (string Kind, long Size, string Sha)[] KnownWinmm =
-    {
-        ("mio", 480768, "bc721ba5b82d27b4421cb9f7129c39ad98c9e3fec7ba2553bd60bb138b0d8fd4"),
-        ("votg", 1832960, "0b3b7acfc65a88f349736c311294e9c543ddfad505fab001da3938b36b737fc3"),
-    };
+
 
     const string SizeTable = @"exec\dc\pc_le\gbl_wadsizetable.dcb";   // a "slot" step also writes it (Apply.cs SlotSet)
 
@@ -86,17 +81,18 @@ public static partial class CleanState
         var steps = new Steps(game);
         Safe("the mod lists", () => steps.Load(data));
         var done = new HashSet<string>();
-        if (receipt) Safe("VOTG's backups", () => CheckOtherLoader(game, data, steps, foreign, done));
+        if (receipt) Safe("the other mod loader's backups", () => CheckOtherLoader(game, data, steps, foreign, done));
         Safe("the backups of game files", () => CheckExec(game, data, steps, stale, foreign, done));
         if (leftovers)
-            foreign.Add(new(Norm(OtherLoader.BackupDir), "VOTG's backup folder is still here but VOTG is not installed (no receipt). Repair never removes VOTG's backups.", "none") { Kind = "leftovers" });
+            foreign.Add(new(Norm(OtherLoaderMarks.BackupDir), "The backup folder of another mod loader that is not installed any more. Repair leaves it alone.", "none") { Kind = "leftovers" });
 
         // hints: plain words, nothing to repair by itself
-        if (receipt && winmm == "mio")
-            hints.Add("VOTG is installed, but winmm.dll is GoWR MIO's (VOTG's own loader is not in place). Reinstall or uninstall VOTG with VOTG's launcher. The Switcher never changes winmm.dll.");
-        if (receipt && winmm == "none")
-            hints.Add("VOTG is installed, but winmm.dll is missing. Reinstall VOTG with VOTG's launcher.");
-        Safe("the MIO dump folder", () =>
+        if (receipt && winmm == SbgLoader.Mio)
+            hints.Add("Files of another mod loader are in the game folder, but winmm.dll is GoWR MIO's. The Switcher changes neither.");
+        if (receipt && winmm == SbgLoader.None)
+            hints.Add("Files of another mod loader are in the game folder, but its winmm.dll is missing. Our mods need the SBG loader: remove the other one first.");
+        // only GoWR MIO needs its dump folder; the SBG loader's dumps are off by default (the app reads the player's own wads)
+        if (winmm == SbgLoader.Mio) Safe("the MIO dump folder", () =>
         {
             var dump = Path.Combine(game, "mod", "dump");
             if (Directory.Exists(dump) && !Directory.EnumerateFiles(dump, "*", SearchOption.AllDirectories).Any())
@@ -109,22 +105,22 @@ public static partial class CleanState
         return new(AppVersion(), stale, foreign, new(receipt, leftovers, winmm, size), hints);
     }
 
-    /// <summary>winmm.dll: a known hash, then the hash VOTG's receipt names, then a known size; else unknown. Missing = none.</summary>
+    /// <summary>winmm.dll: a known size (SbgLoader.WinmmKind), then the hash the other loader's receipt names; else unknown. Missing = none.</summary>
     public static (string Kind, long Size) Winmm(string game)
     {
         var fi = new FileInfo(Path.Combine(game, "winmm.dll"));
-        if (!fi.Exists) return ("none", 0);
+        if (!fi.Exists) return (SbgLoader.None, 0);
+        var kind = SbgLoader.WinmmKind(game);
+        if (kind != SbgLoader.Unknown) return (kind, fi.Length);
         string? sha = null;
         try { sha = FileOwners.Sha(fi.FullName); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        foreach (var k in KnownWinmm) if (sha == k.Sha) return (k.Kind, fi.Length);
         if (sha != null && OtherLoaderReceipt.Read(game)?.LoaderSha is { Length: >= 8 } rs && sha.StartsWith(rs.ToLowerInvariant(), StringComparison.Ordinal))
-            return ("votg", fi.Length);
-        foreach (var k in KnownWinmm) if (fi.Length == k.Size) return (k.Kind, fi.Length);
-        return ("unknown", fi.Length);
+            return (SbgLoader.OtherLoader, fi.Length);
+        return (SbgLoader.Unknown, fi.Length);
     }
 
     /// <summary>The loader chain: only files that are ours (a shipped version, or our install record matches them). Another
-    /// mod's file, VOTG's, or a developer's own copy (unknown bytes) is left alone, the same way Loader.Install keeps it.</summary>
+    /// mod's file or a developer's own copy (unknown bytes) is left alone, the same way Loader.Install keeps it.</summary>
     static void CheckChain(string game, string? data, List<CleanItem> stale)
     {
         var root = Loader.RootKey(game);
@@ -232,12 +228,12 @@ public static partial class CleanState
     static string? OurBackup(string? data, string rel) =>
         BackupDirs(data).Select(d => Path.Combine(d, rel)).FirstOrDefault(File.Exists);
 
-    /// <summary>exec\ files VOTG saved before it changed them (receipt there): the earliest copy of each. Folders VOTG's
+    /// <summary>exec\ files the other loader's mod saved before it changed them (receipt there): the earliest copy of each. Folders its
     /// uninstall made from its own changed files ("...-removed") and legacy2018 (no game paths) are skipped.</summary>
     static Dictionary<string, string> OtherLoaderCopies(string game)
     {
         var copies = new Dictionary<string, string>();
-        var root = Path.Combine(game, OtherLoader.BackupDir);
+        var root = Path.Combine(game, OtherLoaderMarks.BackupDir);
         if (!Directory.Exists(root)) return copies;
         var days = new List<string>();
         foreach (var top in Directory.EnumerateDirectories(root))
@@ -257,7 +253,8 @@ public static partial class CleanState
         return copies;
     }
 
-    /// <summary>VOTG installed: an exec\ file whose bytes differ from VOTG's own backup copy and are not ours = VOTG changed it.</summary>
+    /// <summary>The other loader installed: an exec\ file whose bytes differ from its own backup copy and are not ours = its mod changed
+    /// it. A note only (Fix none). It goes into <paramref name="done"/>, so CheckExec never calls it stale or foreign (= a repair).</summary>
     static void CheckOtherLoader(string game, string? data, Steps steps, List<CleanItem> foreign, HashSet<string> done)
     {
         foreach (var (rel, copy) in OtherLoaderCopies(game))
@@ -268,7 +265,7 @@ public static partial class CleanState
             if (ours != null && Same(g, ours)) continue;
             if (steps.MatchesOurs(rel)) continue;
             done.Add(rel);
-            foreign.Add(new(rel, "VOTG changed this file (its backup has the earlier copy).", "restore") { Kind = "votg", Source = ours ?? copy });
+            foreign.Add(new(rel, "Changed by the mod of another mod loader. Repair leaves it alone.", "none") { Kind = "other" });
         }
     }
 
@@ -302,10 +299,10 @@ public static partial class CleanState
         return 0;
     }
 
-    /// <summary>--repair --game G [--data D] [--appdata A] [--yes-other-loader] [--yes-foreign]: one line per file; exit 3 = game running.</summary>
-    public static int CliRepair(string game, string? data, bool yesOtherLoader, bool yesForeign, TextWriter o)
+    /// <summary>--repair --game G [--data D] [--appdata A] [--yes-foreign]: one line per file; exit 3 = game running.</summary>
+    public static int CliRepair(string game, string? data, bool yesForeign, TextWriter o)
     {
-        var lines = Repair(game, data, yesOtherLoader, yesForeign);
+        var lines = Repair(game, data, yesForeign);
         foreach (var l in lines) o.WriteLine(l);
         return lines.Count == 1 && lines[0] == RefusedLine ? 3 : 0;
     }

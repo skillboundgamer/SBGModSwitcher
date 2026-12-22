@@ -89,7 +89,7 @@ public partial class MainWindow
         head.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath("IcShield", "Acc", 1) });
         head.Children.Add(new TextBlock { Text = "Loadout item list", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         sp.Children.Add(head);
-        sp.Children.Add(new TextBlock { Text = "Built from your own game files (needs the GoWR MIO dump). Pick the language the names are in.",
+        sp.Children.Add(new TextBlock { Text = "Built from your own game files (needs the mod loader's dump). Pick the language the names are in.",
                                         Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         var row = new DockPanel();
         var rebuild = new Button { Style = (Style)FindResource("Btn"), Content = "Rebuild", Margin = new Thickness(8, 0, 0, 0), ToolTip = "Build the list again (after a game update)" };

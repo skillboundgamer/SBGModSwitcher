@@ -1,0 +1,24 @@
+License of the SBG loader (version.dll and sbg_loader.ini)
+
+Copyright (c) 2026 SkillBoundGamer. All rights reserved.
+
+This license is for the files version.dll and sbg_loader.ini only. The SBG Mod Switcher app has its own license.
+
+You may, free of charge:
+- use the SBG loader in your own game, also with mods made by other people;
+- keep a copy of it for yourself, for example as a backup;
+- show it in videos, streams and pictures, also paid ones;
+- link to its official download page, also as a requirement of your own mod.
+
+Please ask SkillBoundGamer first, and wait for a yes, before you:
+- upload it again anywhere, alone or inside another mod, mod pack or tool;
+- share a changed copy of it;
+- sell it, or put it behind a payment.
+
+Work by others: the SBG loader uses facts learned from GoWR-Script-Loader by Eiton (MIT License). His notice and
+license are in THIRD_PARTY_NOTICES.txt. Nothing in this license limits your rights to his work.
+
+The SBG loader gives no rights to God of War Ragnarok or any of its files.
+
+THE SBG LOADER IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. YOU USE IT AT YOUR OWN RISK. AS
+FAR AS THE LAW ALLOWS, SKILLBOUNDGAMER IS NOT LIABLE FOR ANY DAMAGE THAT COMES FROM USING IT.

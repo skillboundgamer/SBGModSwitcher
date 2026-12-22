@@ -1,64 +1,29 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace ModSwitcher2;
 
-/// <summary>Game Tweaks tab (phase 5): camera FOV, boss bar names, on-screen messages. Edits go to the Apply list.</summary>
+/// <summary>Game Tweaks tab (phase 5): walk speed reset, boss bar names, on-screen messages. Edits go to the Apply list.
+/// The camera FOV card was removed on 2026-12-21 (research/own-loader/fov_remove_plan.md): the app reads and writes no FOV line.</summary>
 public partial class MainWindow
 {
     // what the files hold now / what the controls show
-    (bool On, int Deg) _fovSaved, _fovNow;
     string? _namesSaved;  string _namesNow = "";
     bool? _msgsSaved;     bool _msgsNow;
     bool _twFilling, _twBuilt, _twLoaded; // _twLoaded: the cards hold real values (no edits before the first read)
 
-    CheckBox _fovSwitch = null!, _msgsSwitch = null!;
-    Slider _fovSlider = null!;
-    TextBlock _fovValue = null!, _namesPreview = null!, _namesNeed = null!, _msgsNeed = null!, _msgsWarn = null!;
-    Path _fovCone = null!;
+    CheckBox _msgsSwitch = null!;
+    TextBlock _namesPreview = null!, _namesNeed = null!, _msgsNeed = null!, _msgsWarn = null!;
     ComboBox _namesMode = null!;
     TextBox _namesText = null!;
-    Border _fovEdited = null!, _namesEdited = null!, _msgsEdited = null!, _speedEdited = null!;
+    Border _namesEdited = null!, _msgsEdited = null!, _speedEdited = null!;
     int? _speedSaved;     bool _speedReset;   // _speedSaved: the custom hero_speed in the ini (null = the game's own); _speedReset: reset waits in the Apply list
     TextBlock _speedState = null!, _speedNote = null!;
-    Button _speedBtn = null!, _fovBtn = null!;
-    TextBlock _fovState = null!;   // "Game default" / "Custom: N" (what the ini says now)
+    Button _speedBtn = null!;
 
     void BuildTweakCards()
     {
-        // ----- camera FOV -----
-        var (fovCard, fovBody, fovEdited) = TweakCard("IcEye", "Camera FOV", "full", "Field of view (mod\\GOWR_MIO.ini, read at game start)");
-        _fovEdited = fovEdited;
-        _fovCone = new Path { Stroke = Brush("Acc"), StrokeThickness = 1.6, Fill = new SolidColorBrush(Color.FromArgb(0x30, 0x5F, 0xB4, 0xFF)),
-                              Width = 200, Height = 92, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) };
-        fovBody.Children.Add(_fovCone);
-        var fovRow = new DockPanel();
-        _fovSwitch = new CheckBox { Style = (Style)FindResource("Switch"), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
-                                    ToolTip = "On: your FOV. Off: the game's own" };
-        DockPanel.SetDock(_fovSwitch, Dock.Left);
-        fovRow.Children.Add(_fovSwitch);
-        _fovValue = new TextBlock { Width = 46, TextAlignment = TextAlignment.Right, FontWeight = FontWeights.Bold, Foreground = Brush("Acc"),
-                                    VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(_fovValue, Dock.Right);
-        fovRow.Children.Add(_fovValue);
-        _fovSlider = new Slider { Minimum = Tweaks.FovMin, Maximum = Tweaks.FovMax, SmallChange = 1, LargeChange = 5, IsSnapToTickEnabled = true,
-                                  TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center };
-        fovRow.Children.Add(_fovSlider);
-        fovBody.Children.Add(fovRow);
-        var fovStateRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        _fovBtn = new Button { Style = (Style)FindResource("Btn"), Content = "Reset to game default", Padding = new Thickness(12, 6, 12, 6) };
-        DockPanel.SetDock(_fovBtn, Dock.Right);
-        _fovBtn.Click += (_, _) => _fovSwitch.IsChecked = false;   // the switch off = the game's own FOV; the Apply list holds it
-        fovStateRow.Children.Add(_fovBtn);
-        _fovState = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        fovStateRow.Children.Add(_fovState);
-        fovBody.Children.Add(fovStateRow);
-        _fovSwitch.Checked += (_, _) => TweakChanged();
-        _fovSwitch.Unchecked += (_, _) => TweakChanged();
-        _fovSlider.ValueChanged += (_, _) => TweakChanged();
-
         // ----- boss bar names -----
         var (namesCard, namesBody, namesEdited) = TweakCard("IcCrown", "Boss bar names", "hot", "Name over each boss health bar (mod\\live.lua, ~2 s)");
         _namesEdited = namesEdited;
@@ -111,7 +76,6 @@ public partial class MainWindow
         _speedBtn.Click += (_, _) => { _speedReset = true; TweakChanged(); };
         speedBody.Children.Add(_speedBtn);
 
-        ViewTweaks.Children.Add(fovCard);
         ViewTweaks.Children.Add(speedCard);
         ViewTweaks.Children.Add(namesCard);
         ViewTweaks.Children.Add(msgsCard);
@@ -146,15 +110,11 @@ public partial class MainWindow
     {
         if (!_twBuilt || !GameLocator.IsGameDir(_settings.GamePath)) return;
         var game = _settings.GamePath!;
-        try { _fovSaved = Tweaks.FovGet(game); } catch (Exception ex) { Log("FOV could not be read: " + ex.Message, "Bad"); _fovSaved = (false, 90); }
         try { _speedSaved = Tweaks.SpeedGet(game); } catch (Exception ex) { Log("walk speed could not be read: " + ex.Message, "Bad"); _speedSaved = null; }
         _speedReset = false;
         try { _namesSaved = Tweaks.BarNamesGet(game); } catch (Exception ex) { Log("boss bar names could not be read: " + ex.Message, "Bad"); _namesSaved = null; }
         try { _msgsSaved = Tweaks.MsgsGet(game); } catch (Exception ex) { Log("on-screen messages could not be read: " + ex.Message, "Bad"); _msgsSaved = null; }
         _twFilling = true;
-        _fovNow = (_fovSaved.On, Math.Clamp(_fovSaved.Deg, Tweaks.FovMin, Tweaks.FovMax));
-        _fovSwitch.IsChecked = _fovNow.On;
-        _fovSlider.Value = _fovNow.Deg;
         _namesNow = _namesSaved ?? "";
         _namesMode.SelectedIndex = _namesNow == "" ? 0 : _namesNow == "BOSS #" ? 1 : 2;
         if (_namesMode.SelectedIndex == 2) _namesText.Text = _namesNow; else if (_namesText.Text.Length == 0) _namesText.Text = "HROLF #";
@@ -170,26 +130,10 @@ public partial class MainWindow
     void TweakChanged()
     {
         if (_twFilling || !_twBuilt || !_twLoaded || _namesMode.SelectedItem is not ComboBoxItem modeItem) return;
-        _fovNow = (_fovSwitch.IsChecked == true, (int)_fovSlider.Value);
         var mode = (string)modeItem.Tag;
         _namesText.Visibility = mode == "custom" ? Visibility.Visible : Visibility.Collapsed;
         _namesNow = mode == "custom" ? _namesText.Text.Trim() : mode;
         _msgsNow = _msgsSwitch.IsChecked == true;
-
-        // FOV: value, cone (narrow = zoomed in, wide = far view)
-        _fovSlider.IsEnabled = _fovNow.On;
-        _fovValue.Text = _fovNow.On ? $"{_fovNow.Deg}°" : "Game";
-        double half = Math.Tan(_fovNow.Deg * Math.PI / 360) * 84;
-        half = Math.Min(half, 98);
-        _fovCone.Data = Geometry.Parse(FormattableString.Invariant($"M100 90 L{100 - half:0.#} 4 L{100 + half:0.#} 4 Z"));
-        _fovCone.Opacity = _fovNow.On ? 1 : 0.35;
-        // FOV reading: what the ini says now, and a Reset while a custom FOV is on
-        bool fovCustom = _fovSaved.On;
-        bool fovResetPending = fovCustom && !_fovNow.On;
-        _fovState.Text = !fovCustom ? "Game default ✓" : fovResetPending ? $"Custom: {_fovSaved.Deg}°, reset waits in the Apply list" : $"Custom: {_fovSaved.Deg}°";
-        _fovState.Foreground = Brush(fovCustom && !fovResetPending ? "Warn" : "Ok");
-        _fovBtn.Visibility = fovCustom ? Visibility.Visible : Visibility.Collapsed;
-        _fovBtn.IsEnabled = fovCustom && _fovNow.On;
 
         // names: preview of boss 1's bar, requirements
         bool namesOk = _namesSaved != null;
@@ -204,13 +148,6 @@ public partial class MainWindow
 
         // the Apply list
         var game = _settings.GamePath ?? "";
-        var fov = _fovNow;
-        // compare with the saved value as the slider can show it (a hand-edited 130 shows as 120: not an edit by itself)
-        var fovSavedShown = (_fovSaved.On, Math.Clamp(_fovSaved.Deg, Tweaks.FovMin, Tweaks.FovMax));
-        SetExtra("fov", _fovEdited, fov != fovSavedShown && (fov.On || _fovSaved.On), "IcEye", "Camera FOV",
-                 $"{FovText(_fovSaved)} → {FovText(fov)}", "full",
-                 () => WriteTweakAsync("Camera FOV", () => Tweaks.FovSet(game, fov.On, fov.Deg, () => GameLocator.IsGameRunningIn(game)), LoadFov),
-                 () => { _twFilling = true; _fovSwitch.IsChecked = _fovSaved.On; _fovSlider.Value = Math.Clamp(_fovSaved.Deg, Tweaks.FovMin, Tweaks.FovMax); _twFilling = false; TweakChanged(); });
         // walk speed: only a reset (never a higher speed); the row of the Apply list undoes it
         bool speedCustom = _speedSaved != null;
         _speedState.Text = speedCustom ? (_speedReset ? $"Custom speed {_speedSaved}: reset waits in the Apply list" : $"Custom speed {_speedSaved} (Kratos runs faster than the game)")
@@ -236,7 +173,6 @@ public partial class MainWindow
         UpdatePendingUi();
     }
 
-    static string FovText((bool On, int Deg) f) => f.On ? $"{f.Deg}°" : "game default";
     static string NamesText(string s) => s == "" ? "game default" : $"\"{s}\"";
 
     void SetNeed(TextBlock t, string? missing)
@@ -283,7 +219,6 @@ public partial class MainWindow
     }
 
     // reload one tweak only: the other tweaks may still hold unapplied edits
-    void LoadFov() { _fovSaved = Tweaks.FovGet(_settings.GamePath!); TweakChanged(); }
     void LoadSpeed() { _speedSaved = Tweaks.SpeedGet(_settings.GamePath!); _speedReset = false; TweakChanged(); }
     void LoadNames() { _namesSaved = Tweaks.BarNamesGet(_settings.GamePath!); TweakChanged(); }
     void LoadMsgs() { _msgsSaved = Tweaks.MsgsGet(_settings.GamePath!); TweakChanged(); }

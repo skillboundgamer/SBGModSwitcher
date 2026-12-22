@@ -30,9 +30,9 @@ public static class LoaderUse
     static bool InModFolder(ModPreset p) =>
         p.Steps.Any(s => OtherLoader.StepDest(s) is { } d && d.StartsWith(@"mod\", StringComparison.Ordinal));
 
-    /// <summary>No mod loader at all: a real game folder with no MIO and no VOTG (three file checks).</summary>
-    public static bool NoLoader(string? game) =>
-        GameLocator.IsGameDir(game) && !GameLocator.HasModLoader(game!) && !Loader.OtherLoaderActive(game!);
+    /// <summary>No loader runs our mods in this real game folder: the same answer as the guide, the chip and the hero line
+    /// (LoaderInstall.State; another loader and an unknown winmm.dll count as none, 2.0.13).</summary>
+    public static bool NoLoader(string? game) => GameLocator.IsGameDir(game) && !LoaderInstall.State(game!).Ok;
 
     /// <summary>The "not running" rule of the Overview chips: no loader, and the active preset (idx; idx &lt; 0 = any preset of the group)
     /// uses the script loader or writes under mod\. A preset outside mod\ stays plain.</summary>
@@ -62,16 +62,17 @@ public static class LoaderUse
 }
 
 /// <summary>
-/// The Overview page (revamp batch B, 2026-11-19): the hero card (one state line + Open folder / Refresh), four status
-/// cards (game folder, script loader, VOTG, game version), one-line banners and the active-mod chips. The script loader
+/// The Overview page (revamp batch B, 2026-11-19): the hero card (one state line + Open folder / Refresh), three status
+/// cards (game folder, script loader, game version), one-line banners and the active-mod chips. The script loader
 /// (Loader.cs) is turned on and off here now; the Valhalla loadout card only shows a short line about it.
 /// Speed: the loader files and the GoWR.exe version are read off the UI thread (RefreshScriptLoaderAsync, at start,
 /// Refresh and after an Apply); a click only stages one Apply row and sets a few texts.
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>The script loader state, read off the UI thread. Mine = files this app put in (only then Remove).</summary>
-    sealed record LoaderSnap(bool Present, bool Mine, string? Problem, string? ExeVersion);
+    /// <summary>The script loader state, read off the UI thread. Mine = files this app put in (only then Remove).
+    /// Sbg = our version.dll is the loader that runs the scripts (SbgLoader.cs).</summary>
+    sealed record LoaderSnap(bool Present, bool Mine, string? Problem, string? ExeVersion, bool Sbg = false, LoaderState? Dll = null);
     LoaderSnap? _ldr;
     int _ldrGen;
     /// <summary>Group id -> the "loader" preset whose files are in while the loader is out (ModsView RefreshModsAsync).</summary>
@@ -96,11 +97,14 @@ public partial class MainWindow
             snap = await Task.Run(() =>
             {
                 string? problem;
-                try { problem = Loader.Problem(game!); } catch (Exception ex) { problem = "Could not read the GoWR MIO files: " + ex.Message; }
+                bool sbg = false;
+                try { sbg = SbgLoader.Runs(game!); } catch (IOException) { }
+                try { problem = Loader.Problem(game!); }
+                catch (Exception ex) { problem = (sbg ? "Could not read the SBG loader files: " : "Could not read the mod loader files: ") + ex.Message; }
                 bool present = false, mine = false;
                 try { present = Loader.Present(game!); } catch (IOException) { }
                 try { mine = Loader.Mine(game!).Count > 0; } catch (IOException) { }
-                return new LoaderSnap(present, mine, problem, SetupCheck.ExeVersion(game!));
+                return new LoaderSnap(present, mine, problem, SetupCheck.ExeVersion(game!), sbg, LoaderInstall.State(game!));
             });
         }
         catch (Exception ex) { Log("Script loader check failed: " + ex.Message, "Warn"); return; }
@@ -114,19 +118,39 @@ public partial class MainWindow
     {
         var s = _ldr;
         string value, tone, tip;
-        string? link = null;
+        string? link = null, dll = null;   // dll = the second link: our version.dll (LoaderInstall.cs)
         if (s == null) { value = "—"; tone = "ThAccent"; tip = "Set the game folder first"; }
         else if (_extra.ContainsKey("loader")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the loader files out"; }
+        else if (_extra.ContainsKey("loaderdll")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the SBG loader out"; }
+        else if (s.Dll is { Ok: false } bad)
+        {
+            value = bad.Kind == LoaderKind.None ? "Not installed" : "Blocked"; tone = "ThWarn"; tip = bad.Status;
+            if (bad.Managed) dll = "Remove loader";
+            else { if (bad.Enabled) dll = "Set up"; if (s.Mine) link = "Remove"; }   // our files without a loader: they can still go out
+        }
         else if (_extra.ContainsKey("loaderon")) { value = "Turn on waits for Apply"; tone = "ThWarn"; tip = "Apply puts the loader files in"; }
         else if (s.Present)
         {
             value = s.Mine ? "Ours" : "In place"; tone = "ThOk";
             link = s.Mine ? "Remove" : null;
             tip = "Kratos' script loads our Lua plug-ins (" + string.Join(", ", Loader.Files.Select(f => System.IO.Path.GetFileName(f.Game))) + ")"
-                  + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.");
+                  + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.")
+                  + (s.Sbg ? "\nThe SBG loader (version.dll) runs them." : "");
         }
         else if (s.Problem != null) { value = "Off · cannot run"; tone = "ThWarn"; tip = s.Problem; }
         else { value = "Off"; tone = "ThAccent"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
+        if (s?.Dll is { Ok: true, Managed: true } mine && !_extra.ContainsKey("loaderdll") && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderon"))
+        {
+            dll = mine.Button ?? "Remove loader";
+            if (link == "Remove") link = null;   // Remove loader takes the loader files out too
+        }
+        ScriptLoaderDll.Content = dll;
+        ScriptLoaderDll.Visibility = dll == null ? Visibility.Collapsed : Visibility.Visible;
+        ScriptLoaderDll.ToolTip = dll switch
+        {
+            null => null, "Remove loader" => "Takes our version.dll and the loader files out at Apply; mod\\sbg_loader.ini stays",
+            _ => "Opens the guide's loader step",
+        };
         ScriptLoaderValue.Text = value;
         ScriptLoaderCard.ToolTip = tip;
         OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
@@ -212,6 +236,12 @@ public partial class MainWindow
         else StageLoaderOn();
     }
 
+    void ScriptLoaderDll_Click(object sender, RoutedEventArgs e)
+    {
+        if ((ScriptLoaderDll.Content as string) == "Remove loader") StageDllRemove();
+        else ShowGuide(1);
+    }
+
     void TurnLoaderOn_Click(object sender, RoutedEventArgs e) => StageLoaderOn();
 
     /// <summary>"Turn loader on": one row of the Apply list (nothing is written before Apply).</summary>
@@ -225,7 +255,7 @@ public partial class MainWindow
         if (data == null) { ShowToast("No mod needs the script loader yet.", "Warn"); return false; }
         if (_ldr?.Problem is { } why) { ShowToast(why, "Warn"); return false; }
         string game = _settings.GamePath!;
-        _extra.Remove("loader");
+        _extra.Remove("loader"); _extra.Remove("loaderdll");
         var names = WaitingNames().ToList();
         _extra["loaderon"] = new ExtraEdit("overview", "IcPlug", "Script loader",
             "Off → in the game" + (names.Count == 0 ? "" : " (runs again: " + string.Join(", ", names) + ")"),
@@ -237,7 +267,7 @@ public partial class MainWindow
 
     // ---------- clean-state row (2.0.6): old / foreign files; checks and repairs run off the UI thread ----------
 
-    internal CleanReport? _clean;   // the last report (the VOTG row reads it; no second scan)
+    internal CleanReport? _clean;   // the last report (the other-loader note reads it; no second scan)
     bool _cleanBusy;
 
     /// <summary>Once per new app version: check, then remember the version. No check at any other start (speed).</summary>
@@ -265,8 +295,10 @@ public partial class MainWindow
             var rep = await Task.Run(() => CleanState.Check(game!, data));
             _clean = rep;
             ShowClean(rep, after);
-            ShowOtherLoader(_otherLoaderRes, _otherLoaderTxt, _kratosHookOffOk);   // the leftovers line of the VOTG row
-            if (byPlayer && rep.IsClean) ShowToast("Nothing to repair. All files are right.", "Ok");
+            ShowOtherLoader(_otherLoaderTxt, _kratosHookOffOk);   // its line about leftovers
+            int theirs = rep.Foreign.Count(i => i.Kind == "other");   // a note: Repair never writes them
+            if (byPlayer && rep.IsClean) ShowToast(theirs == 0 ? "Nothing to repair. All files are right."
+                : $"Nothing to repair. {theirs} game file{(theirs == 1 ? " was" : "s were")} changed by another mod: not touched.", "Ok");
             return true;
         }
         catch (Exception ex) { Log("Clean check failed: " + ex.Message, "Warn"); return false; }
@@ -287,7 +319,7 @@ public partial class MainWindow
         if (other > 0) parts.Add($"{other} file{(other == 1 ? "" : "s")} from another tool");
         var text = "Found " + string.Join(" and ", parts) + " in the game folder." + (rep.Hints.Count > 0 ? " " + rep.Hints[0] : "");
         CleanText.Text = text;
-        CleanText.ToolTip = string.Join("\n", rep.Stale.Concat(rep.Foreign).Select(i => i.Path + ": " + i.Why).Concat(rep.Hints));
+        CleanText.ToolTip = string.Join("\n", rep.Stale.Concat(rep.Foreign).Select(i => i.Kind == "leftovers" ? i.Why : i.Path + ": " + i.Why).Concat(rep.Hints));
     }
 
     async void CleanRepair_Click(object sender, RoutedEventArgs e)
@@ -301,7 +333,7 @@ public partial class MainWindow
         if (ask.Count > 0)
         {
             var list = string.Join("\n", ask.Take(8).Select(i => "  " + i.Path)) + (ask.Count > 8 ? $"\n  and {ask.Count - 8} more" : "");
-            yes = MessageBox.Show(this, "These files were changed by VOTG or another tool. Put the originals back?\n\n" + list,
+            yes = MessageBox.Show(this, "These files were changed by another mod or tool. Put the originals back?\n\n" + list,
                 "Repair", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         }
         _cleanBusy = true;
@@ -312,7 +344,7 @@ public partial class MainWindow
         try
         {
             await _io.WaitAsync();   // Repair writes: never while a preset is being written
-            try { lines = await Task.Run(() => CleanState.Repair(game!, data, yes, yes, null, askedPaths)); }
+            try { lines = await Task.Run(() => CleanState.Repair(game!, data, yes, null, askedPaths)); }
             finally { _io.Release(); }
         }
         catch (Exception ex) { Log("Repair failed: " + ex.Message, "Bad"); _cleanBusy = false; CleanCheck.IsEnabled = CleanRepair.IsEnabled = true; return; }
@@ -328,7 +360,7 @@ public partial class MainWindow
         if (_clean is { IsClean: true }) ShowToast(refused ? "Close the game first." : "Repair done. All files are right.", refused ? "Warn" : "Ok");
     }
 
-    string? _otherLoaderAsk;   // the untested-VOTG question of the last Apply (null = none)
+    string? _otherLoaderAsk;   // the question about another loader's files of the last Apply (null = none)
 
     async Task<bool> InstallLoaderAsync(string game, string data)
     {
@@ -358,7 +390,7 @@ public partial class MainWindow
             if (_loList != null) LoCheckLoader();
             _ = RefreshScriptLoaderAsync();
             _ = RefreshModsAsync();   // the waiting mods count as on again
-            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the VOTG card is never stale after the loader changed
+            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the note is never stale after the loader changed
         }
     }
 }

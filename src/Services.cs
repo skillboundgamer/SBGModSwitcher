@@ -81,24 +81,12 @@ public static class GameLocator
     public static bool HasModLoader(string dir) =>
         File.Exists(Path.Combine(dir, "winmm.dll")) && File.Exists(Path.Combine(dir, "mod", "GOWR_MIO.ini"));
 
-    /// <summary>VOTG's own loader: its receipt (mod\_votg_receipt.json) and its winmm.dll. It has no GOWR_MIO.ini, and MIO must not be
-    /// unpacked over it (it would replace VOTG's winmm.dll).</summary>
-    public static bool HasOtherLoader(string dir)
-    {
-        if (!Loader.OtherLoaderActive(dir)) return false;
-        try
-        {
-            // GoWR MIO's own winmm.dll (480,768 bytes, hashed 2026-11-21) over VOTG's loader is a broken mix, not VOTG's loader
-            var f = new FileInfo(Path.Combine(dir, "winmm.dll"));
-            return f.Exists && f.Length != MioWinmmBytes;
-        }
-        catch (Exception) { return false; }
-    }
+    /// <summary>The size of GoWR MIO's winmm.dll (also SbgLoader.WinmmKind).</summary>
+    public const long MioWinmmBytes = 480768;
 
-    const long MioWinmmBytes = 480768;
-
-    /// <summary>Any working mod loader: MIO, or VOTG's. The guide, the banner and the chip ask this, not <see cref="HasModLoader"/> alone.</summary>
-    public static bool HasAnyLoader(string dir) => HasModLoader(dir) || HasOtherLoader(dir);
+    /// <summary>A mod loader our mods use: GoWR MIO, or our version.dll when it is the effective loader. Another loader is none
+    /// (2.0.13: warn only). The guide, the banner and the chip ask this: one answer, LoaderInstall.State.</summary>
+    public static bool HasAnyLoader(string dir) => LoaderInstall.State(dir).Ok;
 
     public static string? Detect()
     {

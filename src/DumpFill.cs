@@ -24,7 +24,7 @@ public sealed record FillResult(DumpTarget Target, FillStatus Status, string? Sh
     /// <summary>A line for the apply log; null = nothing worth saying (already there, or no wad in a test sandbox).</summary>
     public string? LogLine => Status switch
     {
-        FillStatus.Filled => $"{Target.Name}: taken from your game's {Target.Wad}.wad (the MIO dump was missing)",
+        FillStatus.Filled => $"{Target.Name}: taken from your game's {Target.Wad}.wad (the mod loader's dump was missing)",
         FillStatus.NotFound or FillStatus.Differs => $"{Target.Name}: not taken from {Target.Wad}.wad, game version differs ({Why})",
         FillStatus.Failed => $"{Target.Name}: not taken from {Target.Wad}.wad: {Why}",
         _ => null,
@@ -43,7 +43,7 @@ public static class DumpFill
     const string ValkArenaScript =
         @"mod\int9\gameart\visualscripts\levels\muspelheim\valkyriequeen\msp_valk100_main\msp_valk100_main_enc.visualscript";
 
-    /// <summary>The MIO dump of the game library core.color (the carrier of the VOTG colour hook).</summary>
+    /// <summary>The MIO dump of the game library core.color (the carrier of our colour hook).</summary>
     public const string ColorDump = @"mod\dump\int9\gameart\scripts\libraries\core\color.lua";
 
     public static readonly DumpTarget[] Targets =
@@ -59,8 +59,8 @@ public static class DumpFill
         // the Valhalla progression script, read by the loadout item list (ItemsGen.DumpScript); its wad is not r_perm
         new("val010_realmscripts", ItemsGen.DumpScript,
             "bd5a7f4598eb46e6bdfd4a83b27ad7e2a6b90357f0c747397ac67be7a3aa23a9", 998048, false),
-        // the game library core.color: Kratos' script requires it, the VOTG colour hook loads these bytes
-        // (research/vanquisher/votg_switcher_only_plan.md sections 3 and 10; r_perm.wad +0x42d6609, 2026-11-18)
+        // the game library core.color: Kratos' script requires it, our colour hook loads these bytes
+        // (r_perm.wad +0x42d6609, 2026-11-18)
         new("r_perm", ColorDump, "5fe49ff34902ef82431fcdab783d9a83b2ffcf23196b7dec1d4bbb82596d5b83", 681, true, "core.color"),
         // the Muspelheim valkyrie arena script: orig of the Gna + Sigrun pack's arena recipe (same bytes in the stock wad
         // and in the pack's voice-patched wad, 2026-12-11)

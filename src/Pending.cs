@@ -100,7 +100,8 @@ public partial class MainWindow
         foreach (var s in Lab.Slots)
             if (_slotSize.TryGetValue(s.Wad, out var sz) && sz.Now != sz.Orig) { _slotTarget[s.Wad] = sz.Orig; SlotEdited(s); n++; }
         if (_extra.TryGetValue("figures", out var figEdit)) figEdit.Revert(); // King's Grave goes to Vanilla instead
-        if (_loList != null && StageLoaderRemove(quiet: true)) n++;          // the loadout loader files this app put in (only while Off)
+        // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
+        if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
         if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
         foreach (var c in _cards.Values) RenderCard(c);
         UpdatePendingUi();

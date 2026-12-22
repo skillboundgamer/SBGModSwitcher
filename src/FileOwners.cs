@@ -8,14 +8,15 @@ namespace ModSwitcher2;
 
 /// <summary>
 /// The file owner map of the problem report (2.0.5 B2): who put a file in the game folder. Tags: OURS (the loader
-/// records of this app, or a file our presets / packs / loader chain write), VOTG (in its receipt or backup folder),
+/// records of this app, or a file our presets / packs / loader chain write, or our loader: version.dll only when it is our
+/// build, mod\sbg_loader.ini and .log), OTHER LOADER (in the receipt or backup folder of another mod loader),
 /// MIO (its known files), GAME (the game's own files in the root), UNKNOWN. It does not walk the whole game folder
-/// (100+ GB): only the root files, the <c>mod\</c> tree (the MIO dump and the VOTG backup are counted, not listed)
+/// (100+ GB): only the root files, the <c>mod\</c> tree (the loader's dump and the other loader's backup are counted, not listed)
 /// and the <c>exec\</c> files this app has a backup of. Read only; call it off the UI thread.
 /// </summary>
 public sealed class FileOwners
 {
-    public const string Ours = "OURS", OtherLoaderTag = "VOTG", Mio = "MIO", Game = "GAME", Unknown = "UNKNOWN";
+    public const string Ours = "OURS", OtherLoaderTag = "OTHER LOADER", Mio = "MIO", Game = "GAME", Unknown = "UNKNOWN";
 
     /// <summary>The game's own files in the root (Steam install, checked 2026-11-19). Lower case.</summary>
     static readonly HashSet<string> GameRoot = new(StringComparer.OrdinalIgnoreCase)
@@ -33,20 +34,36 @@ public sealed class FileOwners
     const int MaxListed = 300;   // per tag; the rest is counted
 
     readonly string _game;
-    readonly HashSet<string> _ours, _votg, _receipt;
+    readonly HashSet<string> _ours, _theirs, _receipt;
     readonly Dictionary<string, LoaderRecord> _records;
-    public bool HasOtherLoader { get; }
+    readonly string _winmm;   // the tag of winmm.dll
 
     public FileOwners(string game, string? dataRoot)
     {
         _game = game;
         // the public pack app has no data folder: its mods are the installed packs, which OurFiles reads either way
         _ours = SafeSet(() => OurFilesReadOnly(dataRoot));
-        _votg = SafeSet(() => OtherLoader.BackupList(game) ?? new HashSet<string>());
+        _theirs = SafeSet(() => OtherLoader.BackupList(game) ?? new HashSet<string>());
         _receipt = SafeSet(() => (OtherLoaderReceipt.Files(game) ?? new List<string>()).Select(Norm).ToHashSet());
         _records = new(StringComparer.OrdinalIgnoreCase);
         try { foreach (var r in Loader.Mine(game)) _records[Norm(r.Game)] = r; } catch (Exception) { }
-        HasOtherLoader = OtherLoaderReceipt.Exists(game);
+        _winmm = WinmmTag(game);
+    }
+
+    /// <summary>Whose winmm.dll this is: by its size (SbgLoader.WinmmKind); of an unknown size, by the files beside it (a receipt =
+    /// the other loader, mod\GOWR_MIO.ini = GoWR MIO).</summary>
+    public static string WinmmTag(string game)
+    {
+        try
+        {
+            return SbgLoader.WinmmKind(game) switch
+            {
+                SbgLoader.Mio => Mio,
+                SbgLoader.OtherLoader => OtherLoaderTag,
+                _ => OtherLoaderReceipt.Exists(game) ? OtherLoaderTag : File.Exists(Path.Combine(game, Loader.Ini)) ? Mio : Unknown,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Unknown; }
     }
 
     static string Norm(string p) => p.Replace('/', '\\').TrimStart('\\').ToLowerInvariant();
@@ -91,14 +108,17 @@ public sealed class FileOwners
     {
         var n = Norm(rel);
         if (_records.ContainsKey(n)) return Ours;
-        // a file VOTG's receipt names (its Kratos script too) is VOTG's, even when our presets may also write that path
-        if (_receipt.Contains(n) || n.StartsWith(@"mod\_votg_")) return OtherLoaderTag;
+        // a file the other loader's receipt names (its Kratos script too) is its own, even when our presets may also write that path
+        if (_receipt.Contains(n) || n.StartsWith(OtherLoaderMarks.Prefix)) return OtherLoaderTag;
         var file = Path.GetFileName(n);
         if (_ours.Contains(n) || (n.StartsWith(@"mod\") && file.StartsWith("sbg_"))) return Ours;
-        if (_votg.Contains(n)) return OtherLoaderTag;
-        if (n == "winmm.dll") return HasOtherLoader ? OtherLoaderTag : Mio;
-        if (MioFiles.Contains(n) || n.StartsWith(@"mod\dump\")) return Mio;
-        if (!n.Contains('\\') && (GameRoot.Contains(n) || n.StartsWith("gowr-script-loader"))) return n.StartsWith("gowr-script-loader") ? (HasOtherLoader ? OtherLoaderTag : Unknown) : Game;
+        if (_theirs.Contains(n)) return OtherLoaderTag;
+        if (n == "winmm.dll") return _winmm;
+        if (n == SbgLoader.Dll) return SbgLoader.IsOurs(Path.Combine(_game, SbgLoader.Dll)) ? Ours : Unknown;
+        if (MioFiles.Contains(n)) return Mio;
+        if (n.StartsWith(@"mod\dump\")) return _winmm == Mio ? Mio : Game;   // the game's own scripts, saved by the loader
+        if (!n.Contains('\\') && n.StartsWith("gowr-script-loader")) return _winmm == OtherLoaderTag || OtherLoaderReceipt.Exists(_game) ? OtherLoaderTag : Unknown;
+        if (!n.Contains('\\') && GameRoot.Contains(n)) return Game;
         return Unknown;
     }
 
@@ -132,7 +152,7 @@ public sealed class FileOwners
                     var rel = Path.GetRelativePath(_game, path);
                     var n = Norm(rel);
                     if (n.StartsWith(@"mod\dump\")) { dumpCount++; continue; }
-                    if (n.StartsWith(Norm(OtherLoader.BackupDir) + "\\")) { otherLoaderBackupCount++; continue; }
+                    if (n.StartsWith(OtherLoaderMarks.BackupDir + "\\")) { otherLoaderBackupCount++; continue; }
                     var fi = new FileInfo(path);
                     rows.Add((TagOf(rel), $"{rel}  ({fi.Length:N0} bytes){Extra(rel, fi)}"));
                 }
@@ -142,7 +162,7 @@ public sealed class FileOwners
         var outp = new List<string>();
         var order = new[] { Ours, OtherLoaderTag, Mio, Unknown };
         outp.Add("Counts: " + string.Join(", ", order.Select(t => $"{t} {rows.Count(r => r.Tag == t)}"))
-                 + $", MIO dump files {dumpCount}, VOTG backup files {otherLoaderBackupCount}");
+                 + $", loader dump files {dumpCount}, other loader backup files {otherLoaderBackupCount}");
         foreach (var t in order)
         {
             var list = rows.Where(r => r.Tag == t).Select(r => r.Line).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
@@ -154,9 +174,10 @@ public sealed class FileOwners
         return outp;
     }
 
-    /// <summary>For a file of our loader records: does it still match the sha we wrote.</summary>
+    /// <summary>For a file of our loader records: does it still match the sha we wrote; for our version.dll: its version.</summary>
     string Extra(string rel, FileInfo fi)
     {
+        if (rel.Equals(SbgLoader.Dll, StringComparison.OrdinalIgnoreCase)) return SbgLoader.Info(fi.FullName) is { Ours: true } v ? $"  {SbgLoader.ProductName} {v.Version}{(v.Player ? " (player build)" : "")}" : "";
         if (!_records.TryGetValue(Norm(rel), out var r)) return "";
         try { return r.Matches(Sha(fi.FullName)) ? "  matches what we wrote" : "  CHANGED since we wrote it"; }
         catch (Exception) { return "  (could not hash)"; }

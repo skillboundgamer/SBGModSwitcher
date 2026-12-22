@@ -1,11 +1,12 @@
--- SBG hook v1 (2026-11-18) for mod\int9\gameart\scripts\libraries\core\color.lua. Ships no game code.
--- Why: VOTG owns Kratos' main.lua. Kratos' script (the game's own and VOTG's) requires "core.color" (also through
---   design.DesignerLibrary), and VOTG ships no core/color.lua, so this loose file runs in Kratos' Lua state without any
---   VOTG file being touched. It runs the game's own core.color from the player's dump and returns it unchanged. Then it
+-- SBG hook v2 (2026-12-22) for mod\int9\gameart\scripts\libraries\core\color.lua. Ships no game code.
+-- v2 = v1 (2026-11-18) with new comments; the code is the same, so its log lines still say "hook v1".
+-- Why: Kratos' main.lua can belong to another mod. Kratos' script requires "core.color" (also through
+--   design.DesignerLibrary), so this loose file runs in Kratos' Lua state without any change to that script.
+--   It runs the game's own core.color from the player's dump and returns it unchanged. Then it
 --   arms one game thunk (core.thunk, the way the game's creature.timer ticks) on OnCreatureUpdate: on the first tick it
 --   loads our probe tail mod\sbg_probe.lua, which wraps OnCreatureUpdate as before.
 -- Never breaks the state it runs in: no dump = our own fallback table, every SBG step runs in pcall, once per Lua state,
---   and nothing is done when the probe already runs (an older Kratos stub of ours put back by VOTG's uninstall).
+--   and nothing is done when the probe already runs (an older Kratos stub of ours is back in place).
 local DUMP = "mod\\dump\\int9\\gameart\\scripts\\libraries\\core\\color.lua"
 local TAIL = "mod\\sbg_probe.lua"
 local function log(s) pcall(print, "[SBG] hook v1: " .. s) end

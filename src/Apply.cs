@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 
 namespace ModSwitcher2;
 
-/// <summary>An apply would write files VOTG also changed. Thrown before anything is written.</summary>
+/// <summary>An apply would write files the other loader's mod also changed. Thrown before anything is written.</summary>
 public sealed class OtherLoaderClashException : InvalidOperationException
 {
     public IReadOnlyList<string> Files { get; }
     public OtherLoaderClashException(IReadOnlyList<string> files)
-        : base("VOTG also changed " + string.Join(", ", files.Select(Path.GetFileName)) + ". Applying this can break VOTG's changes, and VOTG's uninstall would put the old files back (nothing was changed)")
+        : base("Another mod also changed " + string.Join(", ", files.Select(Path.GetFileName)) + ". Applying this can break that mod, and its uninstall would put the old files back (nothing was changed)")
     { Files = files; }
 }
 
@@ -45,7 +45,7 @@ public sealed partial class ModApplier
         _gameRunning = gameRunning ?? (() => GameLocator.IsGameRunningIn(gameRoot));
     }
 
-    /// <summary>The player (or --force-other-loader) said "Apply anyway" to a clash with a file VOTG changed.</summary>
+    /// <summary>The player (or --force-other-loader) said "Apply anyway" to a clash with a file another mod changed.</summary>
     public bool AllowOtherLoaderClash { get; set; }
 
     public static string DefaultRecycle => Path.Combine(AppSettings.Dir, "removed");
@@ -90,7 +90,7 @@ public sealed partial class ModApplier
         if (NeedsClosedGame(p) && _gameRunning())
             throw new InvalidOperationException("Close the game first: this preset changes a file the game reads at start (nothing was changed)");
         CheckOriginals(p);
-        // B2: a game file VOTG also changed: stop with the names (the app asks "Apply anyway?", the CLI needs --force-other-loader)
+        // B2: a game file the other loader's mod also changed: stop with the names (the app asks "Apply anyway?", the CLI needs --force-other-loader)
         if (!AllowOtherLoaderClash && OtherLoader.ClashFor(_game, p, WouldWrite) is { Count: > 0 } clash) throw new OtherLoaderClashException(clash);
         // "loader": true (2.0.3): the player's MIO must run the loader chain, else a plain reason and the preset stays off
         if (p.UsesLoader && Loader.Problem(_game) is { } why) throw new InvalidOperationException(why + " (nothing was changed)");
@@ -242,7 +242,7 @@ public sealed partial class ModApplier
     }
 
     /// <summary>False when Apply would skip this step (the file is already as the step wants it): the same tests as the
-    /// step loop below, so a step that writes nothing is no VOTG clash. slot / kingvo are always checked there: true.</summary>
+    /// step loop below, so a step that writes nothing is no clash. slot / kingvo are always checked there: true.</summary>
     bool WouldWrite(string[] s) => s[0] switch
     {
         "put" or "putrestart" => !_m.SameFile(Src(s[1]), Game(s[2])),
@@ -306,7 +306,7 @@ public sealed partial class ModApplier
         string basePath = rec.Source == "dump" ? Game(Recipe.DumpPath(from)) : OwnOriginal(from);
         if (!File.Exists(basePath))
             throw new FileNotFoundException(rec.Source == "dump"
-                ? $"the MIO dump of {Path.GetFileName(from)} is missing ({Recipe.DumpPath(from)}): turn on the dump in GoWR MIO and start the game once"
+                ? $"the mod loader's dump of {Path.GetFileName(from)} is missing ({Recipe.DumpPath(from)}): {SbgLoader.DumpHow(_game)}"
                 : "missing game file " + from);
         return rec.Build(File.ReadAllBytes(basePath), d => File.ReadAllBytes(d == Recipe.Donor2018 ? File2018(rec) : OwnOriginal(d)));
         static string File2018(Recipe x) => Gow2018.Find(x.File2018) is { } dir

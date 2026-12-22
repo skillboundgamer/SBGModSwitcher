@@ -38,7 +38,7 @@ public static class ItemsGen
     {
         string Need(string rel, string what) => File.Exists(Path.Combine(game, rel)) ? Path.Combine(game, rel)
             : throw new FileNotFoundException($"{what} is missing: {rel}");
-        var dump = Need(DumpScript, "the MIO dump of the Valhalla progression script (turn on the dump in GoWR MIO and start the game once)");
+        var dump = Need(DumpScript, $"the mod loader's dump of the Valhalla progression script ({SbgLoader.DumpHow(game)})");
         var perm = GowrTools.Lz4Read(Need(PermDcb, "the game's wad_r_perm.dcb"));
         var text = ReadLang(GowrTools.Lz4Read(Need(LangWad(lang), $"the game's {lang} language file")));
 

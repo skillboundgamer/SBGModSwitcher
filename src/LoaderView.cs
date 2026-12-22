@@ -17,17 +17,24 @@ public partial class MainWindow
     {
         string game = _settings.GamePath!;
         try { _loProblem = Loader.Problem(game); }
-        catch (Exception ex) { _loProblem = "Could not read the GoWR MIO files: " + ex.Message; }
+        catch (Exception ex) { _loProblem = "Could not read the mod loader files: " + ex.Message; }
         bool present = false;
         try { present = Loader.Present(game); } catch (System.IO.IOException) { }
         string icon, tone, text, tip;
         if (_loProblem != null)
         {
+            bool sbg = false;   // our version.dll is the loader (SbgLoader.cs): its settings live in mod\sbg_loader.ini
+            try { sbg = SbgLoader.Runs(game); } catch (Exception) { }
+            bool mio = !sbg && GameLocator.HasModLoader(game);
+            bool winmmOther = !sbg && !mio && Loader.OtherLoaderActive(game);   // another winmm.dll loader is in: never ask to install one over it
+            string? ldr = sbg ? "the SBG loader" : mio ? "GoWR MIO" : winmmOther ? SbgLoader.Name(SbgLoader.OtherLoader) : null;
             icon = "IcWarn"; tone = "Bad"; text = "Loadout off: " + _loProblem;
             tip = present
-                ? "The loader is in the game, but GoWR MIO cannot run it now: Kratos' script may not load.\n"
-                  + "Fix the GoWR MIO setting above, or switch the loadout Off, Apply, and use Remove loader."
-                : "The loadout needs GoWR MIO with Lua dump + replace on. Nothing was changed in your game.";
+                ? (ldr != null ? $"The loader is in the game, but {ldr} cannot run it now" : "The loader is in the game, but no mod loader runs it") + ": Kratos' script may not load.\n"
+                  + (sbg || winmmOther ? "Fix what the line above says" : mio ? "Fix the GoWR MIO setting above" : "Install a mod loader (the SBG loader, or GoWR MIO)")
+                  + ", or switch the loadout Off, Apply, and use Remove loader."
+                : ldr != null ? $"The loadout cannot run with {ldr} now: fix what the line above says. Nothing was changed in your game."
+                : "The loadout needs a mod loader (the SBG loader, or GoWR MIO) with Lua dump + replace on. Nothing was changed in your game.";
         }
         else if (present)
         {
@@ -73,6 +80,52 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>"Remove loader" on the Overview's loader card (or Restore all): one row of the Apply list that takes out our
+    /// version.dll and the loader files this app put in. Only our player build, and only while the loadout is Off.</summary>
+    bool StageDllRemove(bool quiet = false)
+    {
+        if (!GameLocator.IsGameDir(_settings.GamePath)) return false;
+        string game = _settings.GamePath!;
+        if (!LoaderInstall.State(game).Managed) return false;
+        if (_loSaved.On || _loOnNow)
+        {
+            if (!quiet) ShowToast("Loadout Off + Apply first, then visit the Valhalla shore once: your own items come back", "Warn");
+            return false;
+        }
+        _extra.Remove("loader"); _extra.Remove("loaderon");   // this row does both
+        _extra["loaderdll"] = new ExtraEdit("overview", "IcPlug", "SBG loader", "In the game → removed. No mod that needs a loader runs without it",
+            "full", () => RemoveDllAsync(game), () => { _extra.Remove("loaderdll"); UpdateScriptLoaderCard(); });
+        UpdatePendingUi();
+        UpdateScriptLoaderCard();
+        return true;
+    }
+
+    async Task<bool> RemoveDllAsync(string game)
+    {
+        if (_loSaved.On) { Log("SBG loader: not removed, the loadout is On (switch it Off and Apply first)", "Warn"); return false; }
+        await _io.WaitAsync();
+        var done = new List<string>();
+        try
+        {
+            try { await Task.Run(() => LoaderInstall.RemoveAll(game, done)); }
+            finally { foreach (var l in done) Log("  " + l); }   // also what was done before a failure
+            Log("SBG loader removed: start the game again", "Ok");
+            _extra.Remove("loaderdll");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log("SBG loader: remove FAILED: " + ex.Message, "Bad");
+            return false;
+        }
+        finally
+        {
+            _io.Release();
+            RefreshStatus();
+            if (_loList != null) LoCheckLoader();
+        }
+    }
+
     async Task<bool> RemoveLoaderAsync(string game)
     {
         if (_loSaved.On) { Log("Loadout loader: not removed, the loadout is On (switch it Off and Apply first)", "Warn"); return false; }
@@ -96,7 +149,7 @@ public partial class MainWindow
             if (_loList != null) LoCheckLoader();
             _ = RefreshScriptLoaderAsync();
             _ = RefreshModsAsync();   // its mods now wait for the loader (Overview banner)
-            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the VOTG card is never stale after the loader changed
+            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the note is never stale after the loader changed
         }
     }
 }

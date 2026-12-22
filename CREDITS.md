@@ -1,8 +1,12 @@
 # Credits
 
+- **SBG loader** by SkillBoundGamer (`version.dll` in the `loader` folder): the mod loader that runs these mods. Included.
+  It has its own license: `loader/LICENSE.txt`.
+- **Eiton**, for GoWR-Script-Loader (MIT licence): https://github.com/Eiton/GoWR-Script-Loader
+  The SBG loader finds the game's script functions with the byte patterns of his loader. His notice and license are
+  in `loader/THIRD_PARTY_NOTICES.txt`. His loader is also the starting point of GoWR MIO.
 - **GoWR MIO** (Nexus Mods, mod 202): https://www.nexusmods.com/godofwarragnarok/mods/202
-  The script loader and dumper that these mods need. Not included: please get it from its own page.
-- **Eiton**, for GoWR-Script-Loader, the starting point of GoWR MIO: https://github.com/Eiton/GoWR-Script-Loader/releases
+  The script loader these mods used before. It is not needed any more and not included. Already use it? That works too.
 - **.NET 8** by Microsoft (MIT licence): the runtime inside `SBGModSwitcher.exe`.
 - **LZ4** compression format by Yann Collet (the app has its own small reader and writer for the game's files).
 - God of War Ragnarök is made by Santa Monica Studio and published by Sony Interactive Entertainment.
