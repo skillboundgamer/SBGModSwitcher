@@ -212,12 +212,12 @@
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border Grid.Column="2" x:Name="VotgStatCard" Style="{StaticResource ThStatCard}">
+              <Border Grid.Column="2" x:Name="OtherLoaderStatCard" Style="{StaticResource ThStatCard}">
                 <DockPanel>
-                  <Border x:Name="VotgIco" Style="{StaticResource ThIco}"><Path x:Name="VotgIcon" Style="{StaticResource Icon}" Data="{StaticResource IcShield}" Stroke="{StaticResource ThAccent}"/></Border>
+                  <Border x:Name="OtherLoaderIco" Style="{StaticResource ThIco}"><Path x:Name="OtherLoaderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcShield}" Stroke="{StaticResource ThAccent}"/></Border>
                   <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="VOTG" Style="{StaticResource ThStatTitle}"/>
-                    <TextBlock x:Name="VotgValue" Text="…" Style="{StaticResource ThStatLine}"/>
+                    <TextBlock x:Name="OtherLoaderValue" Text="…" Style="{StaticResource ThStatLine}"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -258,16 +258,16 @@
                   <TextBlock x:Name="NeedText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
-              <Border x:Name="VotgBanner" Style="{StaticResource ThBanner}" Visibility="Collapsed">
+              <Border x:Name="OtherLoaderBanner" Style="{StaticResource ThBanner}" Visibility="Collapsed">
                 <DockPanel>
                   <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcInfo}" Stroke="{StaticResource ThAccent}" Margin="0,-3,10,-3">
                     <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
                   </Path>
                   <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Copy diagnostic info" Click="CopyBugReport_Click"
                           ToolTip="Versions, game folder, loader, VOTG, active mods and the last activity lines, ready to paste"/>
-                  <Button x:Name="VotgOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
-                          Click="VotgOff_Click" ToolTip="Takes our hook files out; VOTG keeps every byte"/>
-                  <TextBlock x:Name="VotgText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
+                  <Button x:Name="KratosHookOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
+                          Click="KratosHookOff_Click" ToolTip="Takes our hook files out; VOTG keeps every byte"/>
+                  <TextBlock x:Name="OtherLoaderText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
             </StackPanel>

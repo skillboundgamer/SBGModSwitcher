@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace ModSwitcher2;
 
 /// <summary>What the VOTG launcher's receipt says (mod\_votg_receipt.json). READ ONLY: this app never writes it.</summary>
-public sealed record VotgInfo(string ModVersion, string Payload, string LoaderSha, bool OwnsColor)
+public sealed record OtherLoaderInfo(string ModVersion, string Payload, string LoaderSha, bool OwnsColor)
 {
     /// <summary>The one version tested with our hook: mod 2.0.0, payload 70e89488cadcba7a, loader 0b3b7acf... (VOTG 0.15.546).</summary>
     public const string TestedPayload = "70e89488cadcba7a";
@@ -23,14 +23,14 @@ public sealed record VotgInfo(string ModVersion, string Payload, string LoaderSh
     }
 }
 
-public static class VotgReceipt
+public static class OtherLoaderReceipt
 {
     const string Color = "libraries/core/color.lua";
 
     /// <summary>Reads the receipt of the game folder; null = no VOTG receipt (or one this app cannot read: then VOTG is treated as unknown, never as absent when the file exists, see <see cref="Exists"/>).</summary>
-    public static VotgInfo? Read(string gameRoot)
+    public static OtherLoaderInfo? Read(string gameRoot)
     {
-        var p = Path.Combine(gameRoot, Loader.VotgReceiptRel);
+        var p = Path.Combine(gameRoot, Loader.OtherLoaderReceiptRel);
         if (!File.Exists(p)) return null;
         try
         {
@@ -54,7 +54,7 @@ public static class VotgReceipt
     /// <summary>The game paths the receipt lists (its files and backups); null = no receipt.</summary>
     public static List<string>? Files(string gameRoot)
     {
-        var p = Path.Combine(gameRoot, Loader.VotgReceiptRel);
+        var p = Path.Combine(gameRoot, Loader.OtherLoaderReceiptRel);
         if (!File.Exists(p)) return null;
         var list = new List<string>();
         try
@@ -68,7 +68,7 @@ public static class VotgReceipt
         return list;
     }
 
-    public static bool Exists(string gameRoot) => File.Exists(Path.Combine(gameRoot, Loader.VotgReceiptRel));
+    public static bool Exists(string gameRoot) => File.Exists(Path.Combine(gameRoot, Loader.OtherLoaderReceiptRel));
 
     // ---- votg.json: what this app told the player about a VOTG version (loader\votg.json, ours) ----
     sealed class State { public List<string> Asked { get; set; } = new(); }

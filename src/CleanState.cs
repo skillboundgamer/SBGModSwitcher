@@ -16,10 +16,10 @@ public sealed record CleanItem(string Path, string Why, string Fix)
 }
 
 /// <summary>VOTG facts of the game folder. Winmm = mio | votg | none | unknown.</summary>
-public sealed record CleanVotg(bool Receipt, bool Leftovers, string Winmm, [property: JsonPropertyName("winmm_size")] long WinmmSize);
+public sealed record CleanOtherLoader(bool Receipt, bool Leftovers, string Winmm, [property: JsonPropertyName("winmm_size")] long WinmmSize);
 
 /// <summary>What the clean-state check found (--clean-check prints it as JSON).</summary>
-public sealed record CleanReport(string Version, List<CleanItem> Stale, List<CleanItem> Foreign, CleanVotg Votg, List<string> Hints)
+public sealed record CleanReport(string Version, List<CleanItem> Stale, List<CleanItem> Foreign, CleanOtherLoader OtherLoader, List<string> Hints)
 {
     /// <summary>Items Repair can act on. An info-only item (Fix none, e.g. VOTG's leftover backups) is not a problem to repair.</summary>
     [JsonIgnore] public int Actionable => Stale.Count + Foreign.Count(i => i.Fix != "none");
@@ -36,7 +36,7 @@ public sealed record CleanReport(string Version, List<CleanItem> Stale, List<Cle
 ///    (its receipt is there and its backup copy differs), and VOTG's backup folder left without its receipt.
 /// Repair puts back only from hashed copies, never deletes (removed files go to the recycle folder, as Apply does), never
 /// writes while the game runs, writes only under the game's mod\ and exec\, reads every write back. VOTG files only with
-/// yesVotg, foreign files only with yesForeign. winmm.dll is never written (MIO's over VOTG: a hint only).
+/// yesOtherLoader, foreign files only with yesForeign. winmm.dll is never written (MIO's over VOTG: a hint only).
 /// Files changed in place by a memory slot or King voice step (slot / kingvo) are not judged: one such file can carry the
 /// changes of several presets at once, so its bytes match no single preset.
 /// </summary>
@@ -73,7 +73,7 @@ public static partial class CleanState
         var stale = new List<CleanItem>();
         var foreign = new List<CleanItem>();
         var hints = new List<string>();
-        bool receipt = VotgReceipt.Exists(game), leftovers = Votg.Leftovers(game);
+        bool receipt = OtherLoaderReceipt.Exists(game), leftovers = OtherLoader.Leftovers(game);
         var (winmm, size) = Winmm(game);
 
         void Safe(string what, Action a)
@@ -86,10 +86,10 @@ public static partial class CleanState
         var steps = new Steps(game);
         Safe("the mod lists", () => steps.Load(data));
         var done = new HashSet<string>();
-        if (receipt) Safe("VOTG's backups", () => CheckVotg(game, data, steps, foreign, done));
+        if (receipt) Safe("VOTG's backups", () => CheckOtherLoader(game, data, steps, foreign, done));
         Safe("the backups of game files", () => CheckExec(game, data, steps, stale, foreign, done));
         if (leftovers)
-            foreign.Add(new(Norm(Votg.BackupDir), "VOTG's backup folder is still here but VOTG is not installed (no receipt). Repair never removes VOTG's backups.", "none") { Kind = "leftovers" });
+            foreign.Add(new(Norm(OtherLoader.BackupDir), "VOTG's backup folder is still here but VOTG is not installed (no receipt). Repair never removes VOTG's backups.", "none") { Kind = "leftovers" });
 
         // hints: plain words, nothing to repair by itself
         if (receipt && winmm == "mio")
@@ -117,7 +117,7 @@ public static partial class CleanState
         string? sha = null;
         try { sha = FileOwners.Sha(fi.FullName); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         foreach (var k in KnownWinmm) if (sha == k.Sha) return (k.Kind, fi.Length);
-        if (sha != null && VotgReceipt.Read(game)?.LoaderSha is { Length: >= 8 } rs && sha.StartsWith(rs.ToLowerInvariant(), StringComparison.Ordinal))
+        if (sha != null && OtherLoaderReceipt.Read(game)?.LoaderSha is { Length: >= 8 } rs && sha.StartsWith(rs.ToLowerInvariant(), StringComparison.Ordinal))
             return ("votg", fi.Length);
         foreach (var k in KnownWinmm) if (fi.Length == k.Size) return (k.Kind, fi.Length);
         return ("unknown", fi.Length);
@@ -178,7 +178,7 @@ public static partial class CleanState
         {
             foreach (var g in cat.Groups) foreach (var p in g.Presets) foreach (var s in p.Steps)
             {
-                if (Votg.StepDest(s) is not { } dest) continue;
+                if (OtherLoader.StepDest(s) is not { } dest) continue;
                 if (s[0] is "slot" or "kingvo") { InPlace.Add(dest); if (s[0] == "slot") InPlace.Add(SizeTable); continue; }
                 if (!ByFile.TryGetValue(dest, out var list)) ByFile[dest] = list = new();
                 list.Add((root, s));
@@ -234,10 +234,10 @@ public static partial class CleanState
 
     /// <summary>exec\ files VOTG saved before it changed them (receipt there): the earliest copy of each. Folders VOTG's
     /// uninstall made from its own changed files ("...-removed") and legacy2018 (no game paths) are skipped.</summary>
-    static Dictionary<string, string> VotgCopies(string game)
+    static Dictionary<string, string> OtherLoaderCopies(string game)
     {
         var copies = new Dictionary<string, string>();
-        var root = Path.Combine(game, Votg.BackupDir);
+        var root = Path.Combine(game, OtherLoader.BackupDir);
         if (!Directory.Exists(root)) return copies;
         var days = new List<string>();
         foreach (var top in Directory.EnumerateDirectories(root))
@@ -258,9 +258,9 @@ public static partial class CleanState
     }
 
     /// <summary>VOTG installed: an exec\ file whose bytes differ from VOTG's own backup copy and are not ours = VOTG changed it.</summary>
-    static void CheckVotg(string game, string? data, Steps steps, List<CleanItem> foreign, HashSet<string> done)
+    static void CheckOtherLoader(string game, string? data, Steps steps, List<CleanItem> foreign, HashSet<string> done)
     {
-        foreach (var (rel, copy) in VotgCopies(game))
+        foreach (var (rel, copy) in OtherLoaderCopies(game))
         {
             var g = Path.Combine(game, rel);
             if (steps.InPlace.Contains(rel) || !File.Exists(g) || Same(g, copy)) continue;
@@ -302,10 +302,10 @@ public static partial class CleanState
         return 0;
     }
 
-    /// <summary>--repair --game G [--data D] [--appdata A] [--yes-votg] [--yes-foreign]: one line per file; exit 3 = game running.</summary>
-    public static int CliRepair(string game, string? data, bool yesVotg, bool yesForeign, TextWriter o)
+    /// <summary>--repair --game G [--data D] [--appdata A] [--yes-other-loader] [--yes-foreign]: one line per file; exit 3 = game running.</summary>
+    public static int CliRepair(string game, string? data, bool yesOtherLoader, bool yesForeign, TextWriter o)
     {
-        var lines = Repair(game, data, yesVotg, yesForeign);
+        var lines = Repair(game, data, yesOtherLoader, yesForeign);
         foreach (var l in lines) o.WriteLine(l);
         return lines.Count == 1 && lines[0] == RefusedLine ? 3 : 0;
     }

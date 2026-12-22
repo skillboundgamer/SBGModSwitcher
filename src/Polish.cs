@@ -80,13 +80,13 @@ public partial class MainWindow
         sb.AppendLine($"Version: {v}  |  Windows: {RuntimeInformation.OSDescription}  |  .NET: {RuntimeInformation.FrameworkDescription}");
         var game = _settings.GamePath;
         sb.AppendLine($"Game folder: {(GameLocator.IsGameDir(game) ? game : "NOT FOUND")}");
-        sb.AppendLine($"Mod loader: {(!GameLocator.IsGameDir(game) ? "missing" : GameLocator.HasModLoader(game!) ? "found" : GameLocator.HasVotgLoader(game!) ? "found (VOTG's)" : "missing")}  |  Game running: {(_gameRunning == true ? "yes" : "no")}");
+        sb.AppendLine($"Mod loader: {(!GameLocator.IsGameDir(game) ? "missing" : GameLocator.HasModLoader(game!) ? "found" : GameLocator.HasOtherLoader(game!) ? "found (VOTG's)" : "missing")}  |  Game running: {(_gameRunning == true ? "yes" : "no")}");
         // the Overview's answers (read off the UI thread already): no file work on this click
         sb.AppendLine($"Game exe: {_ldr?.ExeVersion ?? "-"}  |  Script loader: "
                       + (_ldr == null ? "-" : _ldr.Present ? (_ldr.Mine ? "in (ours)" : "in (not ours)") : "off")
                       + (_ldr?.Problem is { } lp ? " (cannot run: " + lp + ")" : "")
                       + (_loaderWait.Count > 0 ? "  |  waiting for it: " + string.Join(", ", WaitingNames()) : ""));
-        sb.AppendLine("VOTG: " + (_votgLine ?? "not found"));
+        sb.AppendLine("VOTG: " + (_otherLoaderLine ?? "not found"));
         sb.AppendLine("Mods:");
         if (_catalog != null)
             foreach (var g in _catalog.Groups)

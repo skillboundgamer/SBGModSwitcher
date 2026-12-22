@@ -10,7 +10,7 @@ namespace ModSwitcher2;
 public sealed record LoaderFile(string Src, string Game, string Ours);
 
 /// <summary>Not a failure: the first install beside a VOTG build this Switcher has not tested asks once, the next Apply goes on.</summary>
-public sealed class VotgAskException(string message) : InvalidOperationException(message);
+public sealed class OtherLoaderAskException(string message) : InvalidOperationException(message);
 
 /// <summary>What the app installed (loader\loader.json): the game file, the sha256 it wrote, its backup of the file that was there.</summary>
 public sealed class LoaderRecord
@@ -44,7 +44,7 @@ public static partial class Loader
 {
     public const string Ini = @"mod\GOWR_MIO.ini";
     public const string Dump = @"mod\dump\int9\gameart\scripts\characters\heroa00\main.lua";
-    public const string VotgReceiptRel = @"mod\_votg_receipt.json";
+    public const string OtherLoaderReceiptRel = @"mod\_votg_receipt.json";
     public const string ColorDump = @"mod\dump\int9\gameart\scripts\libraries\core\color.lua";
     public const string KratosMain = @"mod\int9\gameart\scripts\characters\heroa00\main.lua";
     static readonly LoaderFile Stub = new(@"versions\probe_stub_v20.lua", KratosMain, "SBG probe");
@@ -100,10 +100,10 @@ public static partial class Loader
     }
 
     /// <summary>True when the VOTG launcher's receipt is in the game (read only; VOTG owns Kratos' main.lua then).</summary>
-    public static bool VotgActive(string gameRoot) => File.Exists(Path.Combine(gameRoot, VotgReceiptRel));
+    public static bool OtherLoaderActive(string gameRoot) => File.Exists(Path.Combine(gameRoot, OtherLoaderReceiptRel));
     static string NoStubMarker => Path.Combine(Dir, "nostub");
     /// <summary>True when the old Kratos stub is part of the chain: MIO without VOTG, and the player did not turn it off (test T1).</summary>
-    public static bool StubWanted(string gameRoot) => !VotgActive(gameRoot) && !File.Exists(NoStubMarker);
+    public static bool StubWanted(string gameRoot) => !OtherLoaderActive(gameRoot) && !File.Exists(NoStubMarker);
     public static void SetStub(bool on)
     {
         Directory.CreateDirectory(Dir);
@@ -140,9 +140,9 @@ public static partial class Loader
     /// <summary>Why the loader cannot work on this game, in plain words; null = it can.</summary>
     public static string? Problem(string gameRoot)
     {
-        if (VotgActive(gameRoot))   // VOTG's loader runs our files: read only, nothing of VOTG is changed
+        if (OtherLoaderActive(gameRoot))   // VOTG's loader runs our files: read only, nothing of VOTG is changed
         {
-            if (VotgReceipt.Read(gameRoot) is { OwnsColor: true } owner) return owner.Text(false);
+            if (OtherLoaderReceipt.Read(gameRoot) is { OwnsColor: true } owner) return owner.Text(false);
             return File.Exists(Path.Combine(gameRoot, "winmm.dll")) ? ColorProblem(gameRoot) : @"VOTG is installed but its loader (winmm.dll) is missing.";
         }
         var ini = Path.Combine(gameRoot, Ini);
@@ -208,7 +208,7 @@ public static partial class Loader
         // Kratos' script starts the probe by the stub (MIO) or by the hook (VOTG, or MIO with the stub off): one of them is enough.
         // With VOTG the Kratos main.lua is VOTG's own and never starts our probe: only our hook counts (2.0.5 test, 2026-11-21:
         // the card said "In place" with the hook missing, and Turn loader on was hidden).
-        return Has(Tail) && Has(Live) && (Has(Hook) || (!VotgActive(gameRoot) && Has(Stub)));
+        return Has(Tail) && Has(Live) && (Has(Hook) || (!OtherLoaderActive(gameRoot) && Has(Stub)));
     }
 
     /// <summary>True when every chain file is in the game with our exact bytes and no old stub of ours waits to be taken out: Install would write nothing.</summary>
@@ -249,9 +249,9 @@ public static partial class Loader
         if (Problem(gameRoot) is { } why) throw new InvalidOperationException(why);
         bool stub = StubWanted(gameRoot);
         // a first install beside a VOTG version we did not test asks once (the first Apply says so and stops, the next goes on)
-        if (!stub && VotgActive(gameRoot) && VotgReceipt.Read(gameRoot) is { Tested: false } unk && !File.Exists(Path.Combine(gameRoot, Hook.Game))
-            && !VotgReceipt.AskedAlready(unk.Payload + "|" + unk.LoaderSha + "|" + unk.ModVersion))
-            throw new VotgAskException($"VOTG {unk.ModVersion} is not tested with this Switcher yet. Press Apply again to turn our loader on beside it: our mods use only their own file and change no VOTG file (nothing was changed yet).");
+        if (!stub && OtherLoaderActive(gameRoot) && OtherLoaderReceipt.Read(gameRoot) is { Tested: false } unk && !File.Exists(Path.Combine(gameRoot, Hook.Game))
+            && !OtherLoaderReceipt.AskedAlready(unk.Payload + "|" + unk.LoaderSha + "|" + unk.ModVersion))
+            throw new OtherLoaderAskException($"VOTG {unk.ModVersion} is not tested with this Switcher yet. Press Apply again to turn our loader on beside it: our mods use only their own file and change no VOTG file (nothing was changed yet).");
         // Kratos' dump from the player's own wad when MIO has not saved it yet (slow: callers run off the UI thread)
         if (stub)
             foreach (var f in DumpFill.FillMissing(gameRoot, only: "r_heroa00"))
@@ -348,7 +348,7 @@ public static partial class Loader
     /// names) is put back only while VOTG is installed: alone it fails at line 1244 (no VOTG config) and the game closes (T1 run 1, 2026-11-18).</summary>
     internal static bool CanRestore(string gameRoot, LoaderRecord r, string bak, List<string> log)
     {
-        if (!r.Game.Equals(KratosMain, StringComparison.OrdinalIgnoreCase) || VotgActive(gameRoot)) return true;
+        if (!r.Game.Equals(KratosMain, StringComparison.OrdinalIgnoreCase) || OtherLoaderActive(gameRoot)) return true;
         if (File.ReadAllBytes(bak).AsSpan().IndexOf("VOTG_"u8) < 0) return true;   // not VOTG's: restore as before
         log.Add($"{r.Game}: the saved earlier file belongs to VOTG, which is not installed: not put back (kept in {bak})");
         return false;

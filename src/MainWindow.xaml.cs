@@ -175,7 +175,7 @@ public partial class MainWindow : Window
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
         UpdateBanner();
         _ = RefreshModsAsync();
-        _ = RefreshVotgAsync();   // VotgView.cs: scans once per game folder, off the UI thread
+        _ = RefreshOtherLoaderAsync();   // OtherLoaderView.cs: scans once per game folder, off the UI thread
         _ = RefreshScriptLoaderAsync();   // OverviewView.cs: loader files + GoWR.exe version, off the UI thread
         FillLanguages();
         _ = EnsureItemsAsync(false);   // the loadout item list from this PC's game files (8b), once per language

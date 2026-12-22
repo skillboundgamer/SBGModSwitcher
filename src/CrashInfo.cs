@@ -129,12 +129,12 @@ public static class CrashInfo
     }
 
     /// <summary>Owner tag of a module path: game, system, MIO winmm, VOTG winmm, ours, other.</summary>
-    public static string TagModule(string modulePath, string? gameDir, bool votgLoader)
+    public static string TagModule(string modulePath, string? gameDir, bool otherLoader)
     {
         var name = System.IO.Path.GetFileName(modulePath).ToLowerInvariant();
         bool inGame = !string.IsNullOrEmpty(gameDir) &&
                       modulePath.StartsWith(gameDir!.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
-        if (inGame && name == "winmm.dll") return votgLoader ? "VOTG winmm" : "MIO winmm";
+        if (inGame && name == "winmm.dll") return otherLoader ? "VOTG winmm" : "MIO winmm";
         if (inGame && name == "version.dll") return "ours";
         if (name == "gowr.exe" || inGame) return "game";
         if (modulePath.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase)) return "system";

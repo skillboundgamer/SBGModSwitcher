@@ -83,9 +83,9 @@ public static class GameLocator
 
     /// <summary>VOTG's own loader: its receipt (mod\_votg_receipt.json) and its winmm.dll. It has no GOWR_MIO.ini, and MIO must not be
     /// unpacked over it (it would replace VOTG's winmm.dll).</summary>
-    public static bool HasVotgLoader(string dir)
+    public static bool HasOtherLoader(string dir)
     {
-        if (!Loader.VotgActive(dir)) return false;
+        if (!Loader.OtherLoaderActive(dir)) return false;
         try
         {
             // GoWR MIO's own winmm.dll (480,768 bytes, hashed 2026-11-21) over VOTG's loader is a broken mix, not VOTG's loader
@@ -98,7 +98,7 @@ public static class GameLocator
     const long MioWinmmBytes = 480768;
 
     /// <summary>Any working mod loader: MIO, or VOTG's. The guide, the banner and the chip ask this, not <see cref="HasModLoader"/> alone.</summary>
-    public static bool HasAnyLoader(string dir) => HasModLoader(dir) || HasVotgLoader(dir);
+    public static bool HasAnyLoader(string dir) => HasModLoader(dir) || HasOtherLoader(dir);
 
     public static string? Detect()
     {

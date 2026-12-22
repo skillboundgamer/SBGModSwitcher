@@ -28,11 +28,11 @@ public static class LoaderUse
 
     /// <summary>True when a step of the preset writes a file under mod\ (only a mod loader reads those).</summary>
     static bool InModFolder(ModPreset p) =>
-        p.Steps.Any(s => Votg.StepDest(s) is { } d && d.StartsWith(@"mod\", StringComparison.Ordinal));
+        p.Steps.Any(s => OtherLoader.StepDest(s) is { } d && d.StartsWith(@"mod\", StringComparison.Ordinal));
 
     /// <summary>No mod loader at all: a real game folder with no MIO and no VOTG (three file checks).</summary>
     public static bool NoLoader(string? game) =>
-        GameLocator.IsGameDir(game) && !GameLocator.HasModLoader(game!) && !Loader.VotgActive(game!);
+        GameLocator.IsGameDir(game) && !GameLocator.HasModLoader(game!) && !Loader.OtherLoaderActive(game!);
 
     /// <summary>The "not running" rule of the Overview chips: no loader, and the active preset (idx; idx &lt; 0 = any preset of the group)
     /// uses the script loader or writes under mod\. A preset outside mod\ stays plain.</summary>
@@ -265,7 +265,7 @@ public partial class MainWindow
             var rep = await Task.Run(() => CleanState.Check(game!, data));
             _clean = rep;
             ShowClean(rep, after);
-            ShowVotg(_votgRes, _votgTxt, _votgOffOk);   // the leftovers line of the VOTG row
+            ShowOtherLoader(_otherLoaderRes, _otherLoaderTxt, _kratosHookOffOk);   // the leftovers line of the VOTG row
             if (byPlayer && rep.IsClean) ShowToast("Nothing to repair. All files are right.", "Ok");
             return true;
         }
@@ -328,7 +328,7 @@ public partial class MainWindow
         if (_clean is { IsClean: true }) ShowToast(refused ? "Close the game first." : "Repair done. All files are right.", refused ? "Warn" : "Ok");
     }
 
-    string? _votgAsk;   // the untested-VOTG question of the last Apply (null = none)
+    string? _otherLoaderAsk;   // the untested-VOTG question of the last Apply (null = none)
 
     async Task<bool> InstallLoaderAsync(string game, string data)
     {
@@ -341,10 +341,10 @@ public partial class MainWindow
             _extra.Remove("loaderon");
             return true;
         }
-        catch (VotgAskException ask)
+        catch (OtherLoaderAskException ask)
         {
             Log("Script loader: " + ask.Message, "Warn");   // a question, not a failure (2.0.5 test, 2026-11-21)
-            _votgAsk = ask.Message;                          // Apply's toast says it too, not "1 failed"
+            _otherLoaderAsk = ask.Message;                          // Apply's toast says it too, not "1 failed"
             return false;
         }
         catch (Exception ex)
@@ -358,7 +358,7 @@ public partial class MainWindow
             if (_loList != null) LoCheckLoader();
             _ = RefreshScriptLoaderAsync();
             _ = RefreshModsAsync();   // the waiting mods count as on again
-            _votgScanned = null; _ = RefreshVotgAsync();   // the VOTG card is never stale after the loader changed
+            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the VOTG card is never stale after the loader changed
         }
     }
 }

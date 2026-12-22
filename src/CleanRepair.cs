@@ -14,7 +14,7 @@ public static partial class CleanState
     /// "skipped\tpath\twhy". A running game = writes nothing, one line <see cref="RefusedLine"/>. Off the UI thread.
     /// gameRunning: tests may pass their own; default = any GoWR process.
     /// </summary>
-    public static List<string> Repair(string game, string? data, bool yesVotg, bool yesForeign, Func<bool>? gameRunning = null, ISet<string>? asked = null)
+    public static List<string> Repair(string game, string? data, bool yesOtherLoader, bool yesForeign, Func<bool>? gameRunning = null, ISet<string>? asked = null)
     {
         var running = gameRunning ?? (() => Loader.AnyGameRunning() || GameLocator.IsGameRunningIn(game));
         if (running()) return new() { RefusedLine };
@@ -50,14 +50,14 @@ public static partial class CleanState
             if (it.Fix != "restore") { log.Add($"skipped\t{it.Path}\tnothing to repair"); continue; }
             bool votg = it.Kind == "votg";
             // a file found only now (not in the list the player saw) is never covered by that Yes
-            if (!(votg ? yesVotg : yesForeign) || (asked != null && !asked.Contains(it.Path)))
+            if (!(votg ? yesOtherLoader : yesForeign) || (asked != null && !asked.Contains(it.Path)))
             {
                 log.Add($"skipped\t{it.Path}\t" + (votg ? "a VOTG file: restored only after a Yes" : "not changed by our mods: restored only after a Yes"));
                 continue;
             }
             Do(it, () => PutBack(game, it, recycle));
         }
-        if (r.Votg.Receipt && r.Votg.Winmm == "mio")
+        if (r.OtherLoader.Receipt && r.OtherLoader.Winmm == "mio")
             log.Add("skipped\twinmm.dll\tGoWR MIO's winmm.dll over VOTG: never swapped (use VOTG's launcher)");
         return log;
     }

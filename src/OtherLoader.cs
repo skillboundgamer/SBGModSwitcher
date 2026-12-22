@@ -3,7 +3,7 @@ using System.IO;
 namespace ModSwitcher2;
 
 /// <summary>What the check found: Found = VOTG's receipt (mod\_votg_receipt.json) is there; Clash = files it saved that our mods also change.</summary>
-public sealed record VotgResult(bool Found, List<string> Clash, bool StubInPlace, VotgInfo? Info = null, bool HookInPlace = false)
+public sealed record OtherLoaderResult(bool Found, List<string> Clash, bool StubInPlace, OtherLoaderInfo? Info = null, bool HookInPlace = false)
 {
     public const string NoClashText = "VOTG found, no clash with our mods.";
 
@@ -29,7 +29,7 @@ public sealed record VotgResult(bool Found, List<string> Clash, bool StubInPlace
 /// backup folder, so that folder alone is a leftover (his VOTG launcher said "Not installed" beside it) and counts as no VOTG.
 /// ASSUMPTION: how a player uninstalls VOTG is not checked, so the text only says "use VOTG's own uninstall".
 /// </summary>
-public static class Votg
+public static class OtherLoader
 {
     public const string BackupDir = @"mod\_votg_backup";
     const string KratosMain = @"mod\int9\gameart\scripts\characters\heroa00\main.lua";
@@ -74,9 +74,9 @@ public static class Votg
     /// </summary>
     public static HashSet<string>? BackupList(string gameRoot)
     {
-        if (!VotgReceipt.Exists(gameRoot)) return null;
+        if (!OtherLoaderReceipt.Exists(gameRoot)) return null;
         var root = Path.Combine(gameRoot, BackupDir);
-        var rec = VotgReceipt.Files(gameRoot);
+        var rec = OtherLoaderReceipt.Files(gameRoot);
         var set = new HashSet<string>();
         // the receipt always lists VOTG's own Kratos script; our hook design leaves it alone, so it is no clash by itself
         if (rec != null) foreach (var f in rec) if (Norm(f) != Norm(KratosMain)) set.Add(Norm(f));
@@ -108,11 +108,11 @@ public static class Votg
     }
 
     /// <summary>Reads files only. Runs off the UI thread, once per game folder.</summary>
-    public static VotgResult Check(string gameRoot, string? dataRoot)
+    public static OtherLoaderResult Check(string gameRoot, string? dataRoot)
     {
-        if (!VotgReceipt.Exists(gameRoot)) return new(false, new(), false);   // no receipt = not installed, leftovers or not
+        if (!OtherLoaderReceipt.Exists(gameRoot)) return new(false, new(), false);   // no receipt = not installed, leftovers or not
         var backup = BackupList(gameRoot);
-        var info = VotgReceipt.Read(gameRoot);
+        var info = OtherLoaderReceipt.Read(gameRoot);
         var ours = dataRoot == null ? new HashSet<string>(Loader.Files.Select(f => Norm(f.Game))) : OurFiles(dataRoot);
         var clash = (backup ?? new()).Where(ours.Contains).OrderBy(x => x, StringComparer.Ordinal).ToList();
         bool hook = File.Exists(Path.Combine(gameRoot, Loader.Files.First(f => f.Ours == "SBG hook").Game));
@@ -140,8 +140,8 @@ public static class Votg
     public static List<string> Repair(string gameRoot, string? dataRoot)
     {
         var log = new List<string>();
-        if (!Loader.VotgActive(gameRoot) || dataRoot == null || Loader.Mine(gameRoot).Count == 0 || Loader.GameRunning(gameRoot)) return log;
-        var info = VotgReceipt.Read(gameRoot);
+        if (!Loader.OtherLoaderActive(gameRoot) || dataRoot == null || Loader.Mine(gameRoot).Count == 0 || Loader.GameRunning(gameRoot)) return log;
+        var info = OtherLoaderReceipt.Read(gameRoot);
         if (info is { OwnsColor: true }) { log.Add("VOTG now ships the file our hook uses: our Kratos mods stay off. " + info.Text(false)); return log; }
         var hook = Path.Combine(gameRoot, Loader.Files.First(f => f.Ours == "SBG hook").Game);
         if (File.Exists(hook) && Loader.Present(gameRoot)) return log;
@@ -152,9 +152,9 @@ public static class Votg
     }
 
     /// <summary>True when VOTG's backup folder is there without its receipt: leftovers of an uninstall (bug report line).</summary>
-    public static bool Leftovers(string gameRoot) => !VotgReceipt.Exists(gameRoot) && Directory.Exists(Path.Combine(gameRoot, BackupDir));
+    public static bool Leftovers(string gameRoot) => !OtherLoaderReceipt.Exists(gameRoot) && Directory.Exists(Path.Combine(gameRoot, BackupDir));
 
-    /// <summary>--votg --game D [--data D] [--appdata D] : "found / clash / stub / text" lines (tests).</summary>
+    /// <summary>--other-loader --game D [--data D] [--appdata D] : "found / clash / stub / text" lines (tests).</summary>
     public static int Cli(string game, string? data, TextWriter o)
     {
         var r = Check(game, data);

@@ -88,7 +88,7 @@ public static class ReportV2
         try
         {
             var r = CleanState.Check(game, data);
-            o.Add($"winmm.dll: {r.Votg.Winmm}, {r.Votg.WinmmSize:N0} bytes; VOTG receipt: {(r.Votg.Receipt ? "yes" : "no")}; VOTG leftovers: {(r.Votg.Leftovers ? "yes" : "no")}");
+            o.Add($"winmm.dll: {r.OtherLoader.Winmm}, {r.OtherLoader.WinmmSize:N0} bytes; VOTG receipt: {(r.OtherLoader.Receipt ? "yes" : "no")}; VOTG leftovers: {(r.OtherLoader.Leftovers ? "yes" : "no")}");
             if (r.IsClean) o.Add("(no old or foreign files)");
             foreach (var s in r.Stale) o.Add($"stale\t{s.Path}\t{s.Fix}\t{s.Why}");
             foreach (var f in r.Foreign) o.Add($"foreign\t{f.Path}\t{f.Fix}\t{f.Why}");
@@ -176,12 +176,12 @@ public static class ReportV2
                 var t = File.ReadAllText(ini);
                 o.Add($"MIO switches: dump lua={On(t, "dump", "lua")} vs={On(t, "dump", "visualscript")}, replace lua={On(t, "replace", "lua")} vs={On(t, "replace", "visualscript")}");
             }
-            var v = VotgReceipt.Read(game);
-            bool votg = VotgReceipt.Exists(game);
+            var v = OtherLoaderReceipt.Read(game);
+            bool votg = OtherLoaderReceipt.Exists(game);
             o.Add("VOTG receipt: " + (!votg ? "no" : v == null ? "yes (could not read it)"
                 : $"yes, mod {(v.ModVersion == "" ? "?" : v.ModVersion)}, payload {Short(v.Payload)}, loader {Short(v.LoaderSha)}, tested with this Switcher: {(v.Tested ? "yes" : "no")}"));
-            o.Add("VOTG backup folder (mod\\_votg_backup): " + (Directory.Exists(Path.Combine(game, Votg.BackupDir)) ? "yes" : "no"));
-            if (Votg.Leftovers(game)) o.Add("VOTG leftovers (backup folder, no receipt): VOTG counts as not installed");
+            o.Add("VOTG backup folder (mod\\_votg_backup): " + (Directory.Exists(Path.Combine(game, OtherLoader.BackupDir)) ? "yes" : "no"));
+            if (OtherLoader.Leftovers(game)) o.Add("VOTG leftovers (backup folder, no receipt): VOTG counts as not installed");
             var sl = Path.Combine(game, "GOWR-Script-Loader.ini");
             o.Add("Script loader ini (GOWR-Script-Loader.ini): " + (File.Exists(sl) ? "yes" : "no"));
             var mine = Loader.Mine(game);
@@ -254,7 +254,7 @@ public static class ReportV2
         DateTime when = dmp.LastWriteTime;
         try
         {
-            var r = CrashInfo.Read(dmp.FullName, p => CrashInfo.TagModule(p, game, owners.VotgLoader));
+            var r = CrashInfo.Read(dmp.FullName, p => CrashInfo.TagModule(p, game, owners.HasOtherLoader));
             when = r.Time;
             o.Add($"Dump: {r.File}  time {r.Time:yyyy-MM-dd HH:mm:ss}  ({dmp.Length:N0} bytes, {CrashAge(r.Time)})");
             o.Add($"Exception 0x{r.Code:X8} at {r.Where}");
