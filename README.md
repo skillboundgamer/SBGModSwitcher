@@ -34,7 +34,7 @@ The experimental Lab (`src/Lab.cs`, `src/LabView.cs`) is a stub here. Releases n
 
 ## Download
 
-- [Nexus Mods](https://www.nexusmods.com/godofwarragnarok/mods/292): the release zip.
+- [Nexus Mods](https://www.nexusmods.com/godofwarragnarok/mods/297): the release zip.
 - [GitHub Releases](https://github.com/skillboundgamer/SBGModSwitcher/releases): the same files.
 
 Signed releases are built by this repo's GitHub Actions workflow (`.github/workflows/build.yml`) from the code here
