@@ -10,14 +10,13 @@ using System.Windows.Shapes;
 namespace ModSwitcher2;
 
 /// <summary>
-/// The first-start guide of pack mode (batch B, 2026-10-27): game folder -> mod loader (GoWR MIO) -> disclaimer ->
+/// The first-start guide of pack mode (batch B, 2026-10-27): game folder -> mod loader (SBG loader; GoWR MIO accepted) -> disclaimer ->
 /// install your first mod. Each step shows a green check or a fix button. Shown once (settings GuideDone), again from
 /// Settings > Guide. Speed: one step is ~15 small elements built on a step change; the checks are File.Exists only,
 /// the Steam search runs off the UI thread.
 /// </summary>
 public partial class MainWindow
 {
-    public const string MioUrl = "https://www.nexusmods.com/godofwarragnarok/mods/202";
     static readonly string[] GuideNames = { "Game folder", "Mod loader", "Before you start", "First mod" };
 
     int _guideStep;
@@ -27,7 +26,7 @@ public partial class MainWindow
     bool _guideAgree;
 
     bool GuideFolderOk => GameLocator.IsGameDir(_settings.GamePath);
-    bool GuideMioOk => GuideFolderOk && GameLocator.HasAnyLoader(_settings.GamePath!);   // MIO, or VOTG's own loader
+    bool GuideMioOk => GuideFolderOk && GameLocator.HasAnyLoader(_settings.GamePath!);   // the SBG loader or GoWR MIO
     bool GuideStepOk(int i) => i switch
     {
         0 => GuideFolderOk,
@@ -245,21 +244,62 @@ public partial class MainWindow
 
     FrameworkElement GuideMio()
     {
-        bool votgOnly = GuideMioOk && !GameLocator.HasModLoader(_settings.GamePath!);   // VOTG's loader, no MIO: nothing to install
-        var sp = votgOnly
-            ? GuideHead("IcPlug", "The mod loader", "Your game already has VOTG's loader. It loads the mods, so you do not need GoWR MIO.")
-            : GuideHead("IcPlug", "Install the mod loader", "GoWR MIO loads the mods into the game. It is a separate download on Nexus.");
-        if (!GuideFolderOk) { sp.Children.Add(GuideStatus(false, "", "Set the game folder first (step 1)", "Warn")); return sp; }
-        bool ok = GuideMioOk;
-        sp.Children.Add(GuideStatus(ok, votgOnly ? "VOTG's loader is installed. You do not need GoWR MIO." : "GoWR MIO is installed",
-                                    "GoWR MIO is not in your game folder"));
-        if (!ok)
-            sp.Children.Add(GuideButtons(("Get GoWR MIO", true, () =>
+        // the words, the button and whether it is greyed: LoaderInstall.State (GoWR MIO is accepted, just not asked for)
+        if (!GuideFolderOk)
+        {
+            var sp0 = GuideHead("IcPlug", "Install the mod loader", LoaderInstall.How);
+            sp0.Children.Add(GuideStatus(false, "", "Set the game folder first (step 1)", "Warn"));
+            return sp0;
+        }
+        string game = _settings.GamePath!;
+        var st = LoaderInstall.State(game);
+        var sp = GuideHead("IcPlug", st.Title, st.Text);
+        sp.Children.Add(GuideStatus(st.Ok, st.Ok ? st.Status : "", st.Ok ? "" : st.Status));
+        var buttons = new List<(string, bool, Action)>();
+        if (st.Button != null) buttons.Add((_loaderBusy ? "Working…" : st.Button, true, () => _ = GuideInstallLoaderAsync(game)));
+        if (!st.Ok)
+        {
+            buttons.Add(("Check again", false, () => { RefreshStatus(); GuideGo(_guideStep, 0); }));
+            buttons.Add(("Open game folder", false, () =>
             {
-                try { Process.Start(new ProcessStartInfo(MioUrl) { UseShellExecute = true })?.Dispose(); }
-                catch { /* no browser: nothing to do */ }
-            }), ("Check again", false, () => { RefreshStatus(); GuideGo(_guideStep, 0); })));
+                try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + game + "\"") { UseShellExecute = false })?.Dispose(); }
+                catch { /* no explorer: nothing to do */ }
+            }));
+        }
+        if (buttons.Count == 0) return sp;
+        var row = GuideButtons(buttons.ToArray());
+        if (st.Button != null) ((Button)row.Children[0]).IsEnabled = st.Enabled && !_loaderBusy;
+        sp.Children.Add(row);
         return sp;
+    }
+
+    bool _loaderBusy;   // the loader is being copied: its button is greyed
+
+    /// <summary>The guide's Install / Update button: two small file copies off the UI thread, then step 2 is drawn again.</summary>
+    async Task GuideInstallLoaderAsync(string game)
+    {
+        if (_loaderBusy) return;
+        _loaderBusy = true;
+        GuideRefresh();
+        await _io.WaitAsync();
+        try
+        {
+            foreach (var l in await Task.Run(() => LoaderInstall.Install(game))) Log("  " + l);
+            Log("The SBG loader is in the game: start the game to use it", "Ok");
+        }
+        catch (Exception ex)
+        {
+            Log("SBG loader: install FAILED: " + ex.Message, "Bad");
+            ShowToast(ex.Message, "Bad");
+        }
+        finally
+        {
+            _io.Release();
+            _loaderBusy = false;
+            RefreshStatus();
+            if (_loList != null) LoCheckLoader();
+            GuideRefresh();
+        }
     }
 
     FrameworkElement GuideDisclaimer()

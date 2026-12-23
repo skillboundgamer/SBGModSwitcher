@@ -27,7 +27,7 @@ public partial class App
 /// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle).
 /// After "start" and after each step, OUT gets key TAB value lines: packmode, dataroot, toast (all toasts since the last
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
-/// log (activity lines since the last step), votg, update, files.
+/// log (activity lines since the last step), other (the note about another mod loader), update, files.
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -48,7 +48,7 @@ public partial class MainWindow
             PlayerCheckToasts = new List<string>();
             RefreshStatus();
             await RefreshScriptLoaderAsync();
-            _votgScanned = null; await RefreshVotgAsync();
+            _otherLoaderScanned = null; await RefreshOtherLoaderAsync();
             await PcSettle();
             PcReport(o, "start", game);
             int n = 0;
@@ -86,8 +86,8 @@ public partial class MainWindow
     async Task PcSettle()
     {
         await Idle();
-        for (int i = 0; i < 100 && (_modChecking || _votgBusy); i++) await Task.Delay(100);
-        if (_modChecking || _votgBusy) PlayerCheckNotes.Add("timeout\tthe mod / VOTG check did not end in 10 s");
+        for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy); i++) await Task.Delay(100);
+        if (_modChecking || _otherLoaderBusy) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
         await Task.Delay(250);
         await Idle();
     }
@@ -108,7 +108,7 @@ public partial class MainWindow
         var act = _activity.ToString();
         o.Add("log\t" + string.Join(" || ", act[Math.Min(_pcLogAt, act.Length)..].Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim())));
         _pcLogAt = act.Length;
-        o.Add("votg\t" + VotgValue.Text + " | " + (VotgBanner.Visibility == Visibility.Visible ? VotgText.Text : "-"));
+        o.Add("other\t" + (OtherLoaderBanner.Visibility == Visibility.Visible ? OtherLoaderText.Text : "-"));
         o.Add("update\t" + _updStatus.Text);
         o.Add("files\t" + string.Join(" | ", Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(game, f).Replace('\\', '/')).OrderBy(x => x)));

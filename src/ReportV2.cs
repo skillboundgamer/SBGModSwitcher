@@ -21,8 +21,12 @@ public static class ReportV2
 {
     public const int Cap = 200_000, LineCap = 300;
     const int ActivityTail = ReportText.ActivityTail, MioTail = ReportText.MioTail, LoaderTail = 40, CrashLines = 30;
+    const long LogBytes = 4L << 20;   // our loader's log grows from run to run (it is never cut): only its end is read
+    const string SbgLog = @"mod\sbg_loader.log";
     static readonly string[] FailWords = ReportText.FailWords;   // one copy, in ReportText
     static readonly Regex MioNoise = new(@"^(VS|LUA): (loading|dumping) file ", RegexOptions.Compiled);
+    static readonly Regex SbgNoise = new(@"\[SBG\] (VS|LUA): dumping file ", RegexOptions.Compiled);
+    static readonly Regex SbgStamp = new(@"^(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d{3} \[SBG\] ", RegexOptions.Compiled);
     static readonly Regex MioLuaLoad = new(@"^LUA: loading file ""(?<f>[^""]+)""", RegexOptions.Compiled);
     static readonly Regex Stamp = new(@"^\[(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(\.\d+)?\] \[(?<src>[^\]]+)\] \[(?<lvl>[^\]]+)\] (?<msg>.*)$", RegexOptions.Compiled);
     static readonly Regex ScriptLoad = new(@"load \(script\): (?<f>@?\S+)", RegexOptions.Compiled);
@@ -81,14 +85,14 @@ public static class ReportV2
 
     static void Section(StringBuilder sb, string title) { sb.AppendLine(); sb.AppendLine("== " + title + " =="); }
 
-    /// <summary>The clean-state check (2.0.6) as report lines: winmm kind, VOTG receipt / leftovers, each stale and foreign file, hints.</summary>
+    /// <summary>The clean-state check (2.0.6) as report lines: winmm kind, receipt / leftovers of another loader, each stale and foreign file, hints.</summary>
     internal static List<string> CleanLines(string game, string? data)
     {
         var o = new List<string>();
         try
         {
             var r = CleanState.Check(game, data);
-            o.Add($"winmm.dll: {r.Votg.Winmm}, {r.Votg.WinmmSize:N0} bytes; VOTG receipt: {(r.Votg.Receipt ? "yes" : "no")}; VOTG leftovers: {(r.Votg.Leftovers ? "yes" : "no")}");
+            o.Add($"winmm.dll: {r.OtherLoader.Winmm}, {r.OtherLoader.WinmmSize:N0} bytes; other loader receipt: {(r.OtherLoader.Receipt ? "yes" : "no")}; other loader leftovers: {(r.OtherLoader.Leftovers ? "yes" : "no")}");
             if (r.IsClean) o.Add("(no old or foreign files)");
             foreach (var s in r.Stale) o.Add($"stale\t{s.Path}\t{s.Fix}\t{s.Why}");
             foreach (var f in r.Foreign) o.Add($"foreign\t{f.Path}\t{f.Fix}\t{f.Why}");
@@ -112,29 +116,42 @@ public static class ReportV2
         foreach (var l in apply) sb.AppendLine("  " + l.Trim());
     }
 
-    /// <summary>The MIO log (load noise left out) and the script loader log (bad lines, then the last 15).</summary>
+    /// <summary>Our loader's log (script dump lines left out), the MIO log (load noise left out) and the other loader's log (bad
+    /// lines, then the last 15). The MIO section also stands when there is no log at all, so a report always says what was looked for.</summary>
     static void GameLogs(StringBuilder sb, string game)
     {
+        var sbg = ReadLines(Path.Combine(game, SbgLog), LogBytes);
+        if (sbg.Count > 0 || SbgLoader.IsOurs(Path.Combine(game, SbgLoader.Dll)))
+        {
+            Section(sb, $"SBG loader log (sbg_loader.log, script dump lines left out), last {MioTail}");
+            if (sbg.Count == 0) sb.AppendLine("  (no sbg_loader.log found: the game did not start with the SBG loader yet)");
+            else foreach (var l in Filter(sbg, SbgNoise, "script dump").TakeLast(MioTail)) sb.AppendLine("  " + l);
+        }
         var mio = ReadLines(Path.Combine(game, "mod", "GOWR_MIO.log"));
-        Section(sb, $"GOWR MIO log ({mio.Count} lines; file load lines left out), last {MioTail}");
-        if (mio.Count == 0) sb.AppendLine("  (no GOWR_MIO.log found)");
-        foreach (var l in FilterMio(mio).TakeLast(MioTail)) sb.AppendLine("  " + l);
+        if (mio.Count > 0 || sbg.Count == 0)
+        {
+            Section(sb, $"GOWR MIO log ({mio.Count} lines; file load lines left out), last {MioTail}");
+            if (mio.Count == 0) sb.AppendLine("  (no GOWR_MIO.log found)");
+            foreach (var l in FilterMio(mio).TakeLast(MioTail)) sb.AppendLine("  " + l);
+        }
         var sl = ReadLines(Path.Combine(game, "GOWR-Script-Loader.log"));
         if (sl.Count == 0) return;
-        Section(sb, $"Script loader log (GOWR-Script-Loader.log, {sl.Count} lines), warnings, errors and failed lines, last {LoaderTail}");
+        Section(sb, $"Other loader log (GOWR-Script-Loader.log, {sl.Count} lines), warnings, errors and failed lines, last {LoaderTail}");
         var bad = sl.Where(l => !l.Contains("] [info] ") || FailWords.Concat(new[] { "not loaded", "cannot" }).Any(w => l.Contains(w, StringComparison.OrdinalIgnoreCase))).TakeLast(LoaderTail).ToList();
         if (bad.Count == 0) sb.AppendLine("  (none)");
         foreach (var l in bad) sb.AppendLine("  " + l);
-        Section(sb, "Script loader log, last 15 lines");
+        Section(sb, "Other loader log, last 15 lines");
         foreach (var l in sl.TakeLast(15)) sb.AppendLine("  " + l);
     }
 
     /// <summary>MIO log lines without the per-file "loading / dumping" noise; the count of what was left out goes first.</summary>
-    public static List<string> FilterMio(List<string> lines)
+    public static List<string> FilterMio(List<string> lines) => Filter(lines, MioNoise, "file load");
+
+    static List<string> Filter(List<string> lines, Regex noiseRx, string what)
     {
-        int noise = lines.Count(l => MioNoise.IsMatch(l));
-        var keep = lines.Where(l => !MioNoise.IsMatch(l)).Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
-        keep.Insert(0, $"({noise} file load lines left out)");
+        int noise = lines.Count(l => noiseRx.IsMatch(l));
+        var keep = lines.Where(l => !noiseRx.IsMatch(l)).Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
+        keep.Insert(0, $"({noise} {what} lines left out)");
         return keep;
     }
 
@@ -168,6 +185,7 @@ public static class ReportV2
         try
         {
             var winmm = Path.Combine(game, "winmm.dll");
+            o.AddRange(OurLoaderLines(game));
             o.Add("MIO (winmm.dll + mod\\GOWR_MIO.ini): " + (GameLocator.HasModLoader(game) ? "yes" : "no"));
             o.Add(File.Exists(winmm) ? $"winmm.dll: {new FileInfo(winmm).Length:N0} bytes, sha256 {FileOwners.Sha(winmm)[..16]}" : "winmm.dll: none");
             var ini = Path.Combine(game, Loader.Ini);
@@ -176,14 +194,14 @@ public static class ReportV2
                 var t = File.ReadAllText(ini);
                 o.Add($"MIO switches: dump lua={On(t, "dump", "lua")} vs={On(t, "dump", "visualscript")}, replace lua={On(t, "replace", "lua")} vs={On(t, "replace", "visualscript")}");
             }
-            var v = VotgReceipt.Read(game);
-            bool votg = VotgReceipt.Exists(game);
-            o.Add("VOTG receipt: " + (!votg ? "no" : v == null ? "yes (could not read it)"
+            var v = OtherLoaderReceipt.Read(game);
+            bool receipt = OtherLoaderReceipt.Exists(game);
+            o.Add("Other loader receipt: " + (!receipt ? "no" : v == null ? "yes (could not read it)"
                 : $"yes, mod {(v.ModVersion == "" ? "?" : v.ModVersion)}, payload {Short(v.Payload)}, loader {Short(v.LoaderSha)}, tested with this Switcher: {(v.Tested ? "yes" : "no")}"));
-            o.Add("VOTG backup folder (mod\\_votg_backup): " + (Directory.Exists(Path.Combine(game, Votg.BackupDir)) ? "yes" : "no"));
-            if (Votg.Leftovers(game)) o.Add("VOTG leftovers (backup folder, no receipt): VOTG counts as not installed");
+            o.Add("Other loader backup folder: " + (Directory.Exists(Path.Combine(game, OtherLoaderMarks.BackupDir)) ? "yes" : "no"));
+            if (OtherLoader.Leftovers(game)) o.Add("Other loader leftovers (backup folder, no receipt): it counts as not installed");
             var sl = Path.Combine(game, "GOWR-Script-Loader.ini");
-            o.Add("Script loader ini (GOWR-Script-Loader.ini): " + (File.Exists(sl) ? "yes" : "no"));
+            o.Add("Other loader ini (GOWR-Script-Loader.ini): " + (File.Exists(sl) ? "yes" : "no"));
             var mine = Loader.Mine(game);
             o.Add($"Our loader files (records of this app): {mine.Count}");
             foreach (var r in mine)
@@ -196,6 +214,25 @@ public static class ReportV2
             o.Add("Loader problem: " + (Loader.Problem(game) ?? "none"));
         }
         catch (Exception ex) { o.Add("(could not read the loader state: " + ex.Message + ")"); }
+        return o;
+    }
+
+    /// <summary>Which loader runs the scripts, the app's own words for the state, and our loader's file, version and switches.</summary>
+    static List<string> OurLoaderLines(string game)
+    {
+        var o = new List<string>();
+        var dll = Path.Combine(game, SbgLoader.Dll);
+        var v = SbgLoader.Info(dll);
+        var kind = SbgLoader.Effective(game);
+        var st = LoaderInstall.State(game);
+        o.Add("Loader that runs: " + SbgLoader.Name(kind) + (kind == SbgLoader.Sbg ? $" {v?.Version}" : ""));
+        o.Add($"Loader check: {(st.Ok ? "ok" : "not ok")} ({st.Status})");
+        o.Add(v == null ? "version.dll: none" : $"version.dll: {(v.Ours ? $"{SbgLoader.ProductName} {v.Version}{(v.Player ? " (player build)" : "")}" : "not ours")}, "
+                                              + $"{new FileInfo(dll).Length:N0} bytes, sha256 {FileOwners.Sha(dll)[..16]}");
+        bool ini = File.Exists(Path.Combine(game, SbgLoader.Ini));
+        if (ini || v is { Ours: true })
+            o.Add($"SBG loader ini ({SbgLoader.Ini}): {(ini ? "yes" : "no")}, mode={(SbgLoader.IniMode(game) is { Length: > 0 } m ? m : "auto")}, "
+                  + string.Join(", ", new[] { "replace_lua", "replace_vs", "dump_lua", "dump_vs" }.Select(k => $"{k}={(SbgLoader.IniOn(game, k) ? 1 : 0)}")));
         return o;
     }
 
@@ -228,15 +265,19 @@ public static class ReportV2
         catch (Exception ex) { return "(could not read: " + ex.Message + ")"; }
     }
 
-    /// <summary>All lines of a log the game may still hold open (shared read). Empty on any problem.</summary>
-    public static List<string> ReadLines(string path)
+    /// <summary>All lines of a log the game may still hold open (shared read). Empty on any problem. tail = only the lines in the
+    /// last so many bytes (0 = all).</summary>
+    public static List<string> ReadLines(string path, long tail = 0)
     {
         var lines = new List<string>();
         try
         {
             if (!File.Exists(path)) return lines;
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            bool cut = tail > 0 && fs.Length > tail;
+            if (cut) fs.Seek(-tail, SeekOrigin.End);
             using var rd = new StreamReader(fs);
+            if (cut) rd.ReadLine();   // the half line at the cut
             string? line;
             while ((line = rd.ReadLine()) != null) lines.Add(line);
         }
@@ -254,7 +295,7 @@ public static class ReportV2
         DateTime when = dmp.LastWriteTime;
         try
         {
-            var r = CrashInfo.Read(dmp.FullName, p => CrashInfo.TagModule(p, game, owners.VotgLoader));
+            var r = CrashInfo.Read(dmp.FullName, p => CrashInfo.TagModule(p, game));
             when = r.Time;
             o.Add($"Dump: {r.File}  time {r.Time:yyyy-MM-dd HH:mm:ss}  ({dmp.Length:N0} bytes, {CrashAge(r.Time)})");
             o.Add($"Exception 0x{r.Code:X8} at {r.Where}");
@@ -265,12 +306,12 @@ public static class ReportV2
         }
         catch (Exception ex) { o.Add($"Dump: {dmp.Name}  (could not read: {ex.Message})"); }
         LoaderCrashBlock(o, game, owners, when);
-        LoaderLinesBefore(o, game, owners, when);
+        if (!SbgLinesBefore(o, game, owners, when)) LoaderLinesBefore(o, game, owners, when);
         MioLoadedLast(o, game, owners, when);
         return o;
     }
 
-    /// <summary>The script loader's own crash report (VOTG loader), newest block; says whether it is within 10 min of the dump.</summary>
+    /// <summary>The other loader's own crash report, newest block; says whether it is within 10 min of the dump.</summary>
     static void LoaderCrashBlock(List<string> o, string game, FileOwners owners, DateTime when)
     {
         var crashLog = ReadLines(Path.Combine(game, "GOWR-Script-Loader-Crash.log"));
@@ -283,7 +324,7 @@ public static class ReportV2
                                                CultureInfo.InvariantCulture, DateTimeStyles.None, out var bt)
                         && Math.Abs((bt - when).TotalMinutes) <= 10;
             o.Add("");
-            o.Add("Script loader crash report (GOWR-Script-Loader-Crash.log), newest block, "
+            o.Add("Other loader crash report (GOWR-Script-Loader-Crash.log), newest block, "
                   + (near ? "same time as the dump:" : "NOT the same time as the dump (another crash or a first-chance report):"));
             foreach (var l in block.Skip(1).TakeWhile(l => !l.StartsWith("Registers:"))) o.Add("  " + l.Trim());
             int st = block.FindIndex(l => l.StartsWith("Stack:"));
@@ -297,7 +338,25 @@ public static class ReportV2
         }
     }
 
-    /// <summary>Loader log lines (with time stamps) up to the crash time, from this run's or the previous run's log.</summary>
+    /// <summary>The last lines of our loader's log from the run that crashed. A run starts with a "loader: version.dll ... GoWR.exe"
+    /// line; lines a script prints have no time stamp, so the run and the first line after the crash bound them. false = no such run.</summary>
+    static bool SbgLinesBefore(List<string> o, string game, FileOwners owners, DateTime when)
+    {
+        var lines = ReadLines(Path.Combine(game, SbgLog), LogBytes);
+        DateTime? Time(string l) => SbgStamp.Match(l) is { Success: true } m
+            && DateTime.TryParseExact(m.Groups["t"].Value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
+        bool Start(string l) => l.Contains("[SBG] loader: version.dll ", StringComparison.Ordinal) && l.Contains(@"\GoWR.exe", StringComparison.OrdinalIgnoreCase);
+        var limit = when.AddSeconds(2);
+        int from = lines.FindLastIndex(l => Start(l) && Time(l) <= limit);
+        if (from < 0 || Time(lines[from]) < when.AddHours(-24)) return false;   // an old run: the loader was not in the crashed one
+        var run = lines.Skip(from).TakeWhile(l => Time(l) is not { } t || t <= limit).Where(l => l.Trim().Length > 0 && !SbgNoise.IsMatch(l)).ToList();
+        o.Add("");
+        o.Add($"From sbg_loader.log: last {Math.Min(CrashLines, run.Count)} lines of the run that started {Time(lines[from]):yyyy-MM-dd HH:mm:ss}, up to the crash time (owner tag first):");
+        foreach (var l in run.TakeLast(CrashLines)) o.Add("  " + (Time(l) == null && !l.Contains("[SBG]") ? $"{"lua",-7} {l}" : TagLine(l, owners)));
+        return true;
+    }
+
+    /// <summary>The other loader's log lines (with time stamps) up to the crash time, from this run's or the previous run's log.</summary>
     static void LoaderLinesBefore(List<string> o, string game, FileOwners owners, DateTime when)
     {
         var before = new List<string>();
@@ -313,7 +372,7 @@ public static class ReportV2
             break;
         }
         o.Add("");
-        if (before.Count == 0) o.Add("Script loader log: no lines from the 10 minutes before the crash (log of a later run, or no script loader).");
+        if (before.Count == 0) o.Add("Loader log: no lines from the 10 minutes before the crash (log of a later run, or no loader with a log).");
         o.AddRange(before);
     }
 

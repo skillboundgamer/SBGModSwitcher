@@ -14,7 +14,7 @@ public static partial class CleanState
     /// "skipped\tpath\twhy". A running game = writes nothing, one line <see cref="RefusedLine"/>. Off the UI thread.
     /// gameRunning: tests may pass their own; default = any GoWR process.
     /// </summary>
-    public static List<string> Repair(string game, string? data, bool yesVotg, bool yesForeign, Func<bool>? gameRunning = null, ISet<string>? asked = null)
+    public static List<string> Repair(string game, string? data, bool yesForeign, Func<bool>? gameRunning = null, ISet<string>? asked = null)
     {
         var running = gameRunning ?? (() => Loader.AnyGameRunning() || GameLocator.IsGameRunningIn(game));
         if (running()) return new() { RefusedLine };
@@ -46,19 +46,16 @@ public static partial class CleanState
 
         foreach (var it in r.Foreign)
         {
-            if (it.Fix == "none") continue;   // info only (VOTG's leftover backups): never touched, not a repair line
+            if (it.Fix == "none") continue;   // a note (files of another mod loader): never touched, not a repair line
             if (it.Fix != "restore") { log.Add($"skipped\t{it.Path}\tnothing to repair"); continue; }
-            bool votg = it.Kind == "votg";
             // a file found only now (not in the list the player saw) is never covered by that Yes
-            if (!(votg ? yesVotg : yesForeign) || (asked != null && !asked.Contains(it.Path)))
+            if (!yesForeign || (asked != null && !asked.Contains(it.Path)))
             {
-                log.Add($"skipped\t{it.Path}\t" + (votg ? "a VOTG file: restored only after a Yes" : "not changed by our mods: restored only after a Yes"));
+                log.Add($"skipped\t{it.Path}\tnot changed by our mods: restored only after a Yes");
                 continue;
             }
             Do(it, () => PutBack(game, it, recycle));
         }
-        if (r.Votg.Receipt && r.Votg.Winmm == "mio")
-            log.Add("skipped\twinmm.dll\tGoWR MIO's winmm.dll over VOTG: never swapped (use VOTG's launcher)");
         return log;
     }
 
@@ -94,7 +91,7 @@ public static partial class CleanState
     static string Stamp() => DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
 
     /// <summary>A loader file of ours to the recycle folder (checked there by hash); with our record, the file that was
-    /// there before ours goes back (Loader.CanRestore: never VOTG's Kratos script without VOTG), and the record is dropped.</summary>
+    /// there before ours goes back (Loader.CanRestore: never the other loader's Kratos script without that loader), and the record is dropped.</summary>
     static string TakeOut(string game, CleanItem it, string recycle)
     {
         var full = Wall(game, it.Path);
@@ -127,7 +124,7 @@ public static partial class CleanState
         return $"removed\t{it.Path}";
     }
 
-    /// <summary>A hashed copy back into the game (our backup, or VOTG's for a VOTG file). The file there first goes to the
+    /// <summary>A hashed copy back into the game (our backup). The file there first goes to the
     /// recycle folder; the copy is read back and compared.</summary>
     static string PutBack(string game, CleanItem it, string recycle)
     {

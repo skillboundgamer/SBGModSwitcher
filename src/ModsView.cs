@@ -353,7 +353,7 @@ public partial class MainWindow
     {
         if (_catalog == null) return;
         ActiveChips.Children.Clear();
-        // no mod loader at all (no MIO, no VOTG): nothing in mod\ is loaded, so those mods do not run (two file checks)
+        // no loader runs our mods here (LoaderInstall.State): nothing in mod\ counts as loaded, so those mods do not run
         var gameNow = _settings.GamePath;
         bool noLoader = LoaderUse.NoLoader(gameNow);
         int notRunning = 0;
@@ -372,7 +372,7 @@ public partial class MainWindow
                 sp.Children.Add(new TextBlock { Text = dead ? "not running" : waits ? "needs loader" : "uses loader", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
                                                 Foreground = Brush(dead || waits ? "ThWarn" : "ThFaint"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             var chip = new Button { Style = (Style)FindResource("Chip"), Content = sp,
-                                    ToolTip = dead ? "No mod loader (MIO or VOTG) in the game folder: this mod does not run. Install GoWR MIO."
+                                    ToolTip = dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
                                             : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (Overview)."
                                             : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod" };
             if (dead || waits) { chip.Background = Brush("ThWarnBg"); chip.BorderBrush = Brush("ThNeedLine"); }
@@ -415,13 +415,13 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Overview "Refresh": mods, the script loader card and VOTG again (2.0.5 test: VOTG installed while the app was
+    /// <summary>Overview "Refresh": mods, the script loader card and the other-loader note again (2.0.5 test: another loader installed while the app was
     /// open showed only after a restart). All three read files off the UI thread.</summary>
     void Refresh_Click(object sender, RoutedEventArgs e)
     {
         _ = RefreshModsAsync();
         _ = RefreshScriptLoaderAsync();
-        _votgScanned = null; _ = RefreshVotgAsync();
+        _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
         _ = RunCleanCheckAsync(false);   // OverviewView.cs: the clean-state row shows again if old or foreign files are there
     }
 }

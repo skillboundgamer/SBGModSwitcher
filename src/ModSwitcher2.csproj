@@ -9,7 +9,7 @@
     <AssemblyName>SBGModSwitcher</AssemblyName>
     <RootNamespace>ModSwitcher2</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.11</Version>
+    <Version>2.0.13</Version>
     <ApplicationIcon>logo\app.ico</ApplicationIcon>
     <Product>SBG Mod Switcher</Product>
     <TieredPGO>true</TieredPGO>
@@ -52,10 +52,17 @@
   <ItemGroup>
     <!-- The loader chain's files, built into the exe (2.0.4.1): a player's folder has no versions\ folder, so the chain
          failed for every pack with the loader on. Loader.SourceBytes reads these when the data folder has no copy. -->
-    <EmbeddedResource Include="loader\sbg_hook_color_v1.lua" LogicalName="loader/sbg_hook_color_v1.lua" />
+    <EmbeddedResource Include="loader\sbg_hook_color_v2.lua" LogicalName="loader/sbg_hook_color_v2.lua" />
     <EmbeddedResource Include="loader\live_public.lua" LogicalName="loader/live_public.lua" />
     <EmbeddedResource Include="loader\probe_stub_v20.lua" LogicalName="loader/probe_stub_v20.lua" />
     <EmbeddedResource Include="loader\probe_tail_v115.lua" LogicalName="loader/probe_tail_v115.lua" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Our mod loader's player build (2.0.13): dotnet publish puts it in loader\ beside the exe, the zip carries it.
+         LoaderInstall.cs copies it into the game only when its sha256 is the one compiled in -->
+    <None Include="loader\version.dll;loader\sbg_loader.ini;loader\LICENSE.txt;loader\THIRD_PARTY_NOTICES.txt"
+          CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>

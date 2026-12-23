@@ -255,7 +255,7 @@ public partial class MainWindow
     {
         if (_loFilling) return;
         _loOnNow = _loSwitch.IsChecked == true;
-        if (_loOnNow) _extra.Remove("loader");   // On needs the loader: a waiting "Remove loader" row is dropped
+        if (_loOnNow) { _extra.Remove("loader"); _extra.Remove("loaderdll"); }   // On needs the loader: a waiting "Remove loader" row is dropped
         LoUpdateState();
     }
 

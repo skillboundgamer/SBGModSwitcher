@@ -15,7 +15,7 @@ namespace ModSwitcher2;
 ///    chunk (\x1bLuaR); its size = the TOC entry (named like the file, no extension) minus 0x204.
 ///  - a Lua library (gameart/scripts/libraries/...) is the same record with the module name ("core.color") in the name
 ///    field and 01 00 00 00 in the 4 bytes; its TOC entry is still named like the file ("color"). Seen in r_perm.wad
-///    2026-11-18 (research/vanquisher/scripts/libdump_check.py).
+///    2026-11-18 (research/switcher2/scripts/libdump_check.py).
 /// </summary>
 public static class WadFile
 {

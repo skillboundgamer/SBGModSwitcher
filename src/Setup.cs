@@ -49,11 +49,11 @@ public static class SetupCheck
     /// <summary>The rows while no game folder is set: names only, one next step.</summary>
     public static List<SetupRow> NoFolder() => new()
     {
-        new("mio", "GoWR MIO installed", null, "Set the game folder first"),
+        new("mio", "Mod loader installed", null, "Set the game folder first"),
         new("ini", "MIO settings (dump + replace on)", null, "Set the game folder first"),
         new("version", "Game version", null, "Set the game folder first"),
-        new("shore", "Shore script saved by MIO", null, "Set the game folder first"),
-        new("kratos", "Kratos script saved by MIO", null, "Set the game folder first"),
+        new("shore", "Shore script (from your game files)", null, "Set the game folder first"),
+        new("kratos", "Kratos script (from your game files)", null, "Set the game folder first"),
         new("door", "Door applied", null, "Set the game folder first"),
     };
 
@@ -61,17 +61,28 @@ public static class SetupCheck
     public static List<SetupRow> Run(string gameRoot, string? dataRoot, bool? doorApplied, string? exeVersion = null)
     {
         var rows = new List<SetupRow>();
-        bool mio = File.Exists(Path.Combine(gameRoot, Loader.Ini));
-        rows.Add(new("mio", "GoWR MIO installed", mio, mio ? "Done." : "Install GoWR MIO first (it is a separate mod loader)."));
-
-        bool? iniOk = null; string iniNext = "Install GoWR MIO first.";
-        if (mio)
+        if (SbgLoader.Runs(gameRoot))
         {
-            try { iniOk = Loader.IniAllOn(File.ReadAllText(Path.Combine(gameRoot, Loader.Ini))); }
-            catch (IOException) { iniOk = null; }
-            iniNext = iniOk == true ? "Done." : iniOk == false ? @"Press Fix it: dump and replace get turned on in mod\GOWR_MIO.ini." : "Could not read the ini.";
+            // our version.dll is the loader: the first row names it; no GOWR_MIO.ini row (nothing reads that file then)
+            var why = SbgLoader.ScriptsProblem(gameRoot);
+            rows.Add(new("mio", "SBG loader installed", why == null, why ?? "Done. The SBG loader runs the mods (GoWR MIO is not needed)."));
         }
-        rows.Add(new("ini", "MIO settings (dump + replace on)", mio ? iniOk : false, iniNext, Fix: mio && iniOk == false));
+        else
+        {
+            bool mio = File.Exists(Path.Combine(gameRoot, Loader.Ini));
+            // the SBG loader is the default; GoWR MIO is still accepted when the game has it
+            rows.Add(mio ? new("mio", "GoWR MIO installed", true, "Done.")
+                         : new("mio", "Mod loader installed", false, "Open the guide (Settings) and press Install the SBG loader. GoWR MIO works too."));
+
+            bool? iniOk = null; string iniNext = "Only for GoWR MIO: install a mod loader first.";
+            if (mio)
+            {
+                try { iniOk = Loader.IniAllOn(File.ReadAllText(Path.Combine(gameRoot, Loader.Ini))); }
+                catch (IOException) { iniOk = null; }
+                iniNext = iniOk == true ? "Done." : iniOk == false ? @"Press Fix it: dump and replace get turned on in mod\GOWR_MIO.ini." : "Could not read the ini.";
+            }
+            rows.Add(new("ini", "MIO settings (dump + replace on)", mio ? iniOk : false, iniNext, Fix: mio && iniOk == false));
+        }
 
         var pinned = dataRoot == null ? null : PinnedVersion(dataRoot);
         var have = exeVersion ?? ExeVersion(gameRoot);
@@ -105,6 +116,7 @@ public partial class MainWindow
     sealed class SetupLine
     {
         public required System.Windows.Shapes.Path Icon; public required TextBlock Next; public required Button FixButton; public SetupRow? Shown;
+        public required FrameworkElement Box;   // the whole line: hidden when the check has no row (the MIO ini row under the SBG loader)
     }
     readonly Dictionary<string, SetupLine> _setupLines = new();
     List<string> _setupOrder = new();
@@ -133,7 +145,7 @@ public partial class MainWindow
             next.Margin = new Thickness(22, 1, 0, 0);
             col.Children.Add(next);
             stack.Children.Add(col);
-            _setupLines[key] = new SetupLine { Icon = icon, Next = next, FixButton = fix };
+            _setupLines[key] = new SetupLine { Icon = icon, Next = next, FixButton = fix, Box = col };
             _setupOrder.Add(key);
             _setupNames[key] = name;
         }
@@ -180,6 +192,12 @@ public partial class MainWindow
             line.Next.Text = r.Next;
             line.FixButton.Visibility = r.Fix ? Visibility.Visible : Visibility.Collapsed;
         }
+        foreach (var (key, line) in _setupLines)   // a check without a row (six lines at most): hidden; back when it returns
+        {
+            var vis = rows.Any(r => r.Key == key) ? Visibility.Visible : Visibility.Collapsed;
+            if (line.Box.Visibility != vis) line.Box.Visibility = vis;
+            if (vis == Visibility.Collapsed) line.Shown = null;
+        }
     }
 
     async Task FixIniAsync()
@@ -206,7 +224,7 @@ public partial class MainWindow
         string game = _settings.GamePath!;
         var (backup, loaderFiles) = await Task.Run(() => (Loader.IniBackupExists(game), Loader.Mine(game).Count > 0));   // file reads off the UI thread
         if (!backup) return false;
-        if (loaderFiles && !_extra.ContainsKey("loader")) return false;   // the loadout loader still needs the ini
+        if (loaderFiles && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderdll")) return false;   // the loadout loader still needs the ini
         _extra["iniback"] = new ExtraEdit("valhalla", "IcPlug", "GoWR MIO settings", @"mod\GOWR_MIO.ini → back as it was",
             "full", async () =>
             {

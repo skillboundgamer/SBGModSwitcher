@@ -100,7 +100,8 @@ public partial class MainWindow
         foreach (var s in Lab.Slots)
             if (_slotSize.TryGetValue(s.Wad, out var sz) && sz.Now != sz.Orig) { _slotTarget[s.Wad] = sz.Orig; SlotEdited(s); n++; }
         if (_extra.TryGetValue("figures", out var figEdit)) figEdit.Revert(); // King's Grave goes to Vanilla instead
-        if (_loList != null && StageLoaderRemove(quiet: true)) n++;          // the loadout loader files this app put in (only while Off)
+        // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
+        if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
         if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
         foreach (var c in _cards.Values) RenderCard(c);
         UpdatePendingUi();
@@ -220,7 +221,7 @@ public partial class MainWindow
             return;
         }
         int ok = 0, failed = 0; bool full = false;
-        _votgAsk = null;
+        _otherLoaderAsk = null;
         foreach (var g in _catalog.Groups.ToList())
         {
             if (!reviewed.TryGetValue(g.Id, out var to)) continue;
@@ -239,7 +240,7 @@ public partial class MainWindow
         UpdatePendingUi();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
         if (OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
-        if (failed == 1 && _votgAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
+        if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
         ShowToast(failed > 0 ? $"Applied {ok}, {failed} failed (still listed; see Activity)"
                              : $"Applied {ok} change{(ok == 1 ? "" : "s")}" + (full ? ": restart the game" : ""),
                   failed > 0 ? "Bad" : "Ok");

@@ -159,7 +159,6 @@ public sealed class SearchIndex
 
         if (full)
         {
-            list.Add(new SearchEntry(SearchGroup.Settings, "Camera FOV", "Game Tweaks", "tweaks", "card:Camera FOV", "IcEye", "fov field of view camera zoom angle"));
             list.Add(new SearchEntry(SearchGroup.Settings, "Kratos walk speed", "Game Tweaks", "tweaks", "card:Kratos walk speed", "IcBolt", "speed hero_speed run reset"));
             list.Add(new SearchEntry(SearchGroup.Settings, "Boss bar names", "Game Tweaks", "tweaks", "card:Boss bar names", "IcCrown", "health bar name boss"));
             list.Add(new SearchEntry(SearchGroup.Settings, "On-screen messages", "Game Tweaks", "tweaks", "card:On-screen messages", "IcVoice", "messages text hint probe"));
@@ -172,9 +171,8 @@ public sealed class SearchIndex
         }
 
         // revamp batch B: the script loader is turned on / off on the Overview; GoWR MIO's state is the Game folder card + hero
-        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (GoWR MIO)", "Overview", "overview", "card:Game folder", "IcPlug", "loader mio winmm"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (SBG loader or GoWR MIO)", "Overview", "overview", "card:Game folder", "IcPlug", "loader sbg version.dll mio winmm"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Overview", "overview", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "VOTG", "Overview", "overview", "card:VOTG", "IcShield", "votg vanquisher mod loader hook"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Overview", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Game folder", "Settings", "settings", "card:Game folder", "IcFolder", "path folder browse detect steam"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Active mods", "Overview", "overview", "card:Active mods", "IcCheck", "active on restore refresh"));

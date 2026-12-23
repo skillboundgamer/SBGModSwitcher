@@ -53,7 +53,7 @@ public partial class MainWindow
                 try { startFile = new ModApplier(_settings.GamePath!, (root ?? _dataRoot)!, ModApplier.DefaultRecycle, Matcher(root)).NeedsClosedGame(preset); }
                 catch (Exception) { startFile = reload == "full"; }
             }
-            else startFile = key == "fov" || key.StartsWith("slot:");
+            else startFile = key.StartsWith("slot:");
             if (startFile) marks.Add("Close the game first: this writes a file the game reads at start (Apply would refuse it)");
         }
         return marks;
@@ -80,13 +80,13 @@ public partial class MainWindow
         sb.AppendLine($"Version: {v}  |  Windows: {RuntimeInformation.OSDescription}  |  .NET: {RuntimeInformation.FrameworkDescription}");
         var game = _settings.GamePath;
         sb.AppendLine($"Game folder: {(GameLocator.IsGameDir(game) ? game : "NOT FOUND")}");
-        sb.AppendLine($"Mod loader: {(!GameLocator.IsGameDir(game) ? "missing" : GameLocator.HasModLoader(game!) ? "found" : GameLocator.HasVotgLoader(game!) ? "found (VOTG's)" : "missing")}  |  Game running: {(_gameRunning == true ? "yes" : "no")}");
+        sb.AppendLine($"Mod loader: {(!GameLocator.IsGameDir(game) ? "missing" : LoaderInstall.State(game!) is var ls && ls.Ok ? "found (" + ls.Kind + ")" : "missing (" + ls.Kind + ")")}  |  Game running: {(_gameRunning == true ? "yes" : "no")}");
         // the Overview's answers (read off the UI thread already): no file work on this click
         sb.AppendLine($"Game exe: {_ldr?.ExeVersion ?? "-"}  |  Script loader: "
                       + (_ldr == null ? "-" : _ldr.Present ? (_ldr.Mine ? "in (ours)" : "in (not ours)") : "off")
                       + (_ldr?.Problem is { } lp ? " (cannot run: " + lp + ")" : "")
                       + (_loaderWait.Count > 0 ? "  |  waiting for it: " + string.Join(", ", WaitingNames()) : ""));
-        sb.AppendLine("VOTG: " + (_votgLine ?? "not found"));
+        sb.AppendLine("Other mod loader files: " + (_otherLoaderLine ?? "not found"));
         sb.AppendLine("Mods:");
         if (_catalog != null)
             foreach (var g in _catalog.Groups)
@@ -96,7 +96,7 @@ public partial class MainWindow
                 sb.AppendLine($"  {g.Name}: {now}" + (_pending.TryGetValue(g.Id, out var p) ? $"  (edit not applied: {g.Presets[p].Label})" : ""));
             }
         if (_edition == null)
-            sb.AppendLine($"Tweaks: FOV {(_fovSaved.On ? _fovSaved.Deg + "°" : "game default")}, bar names \"{_namesSaved ?? "-"}\", messages {(_msgsSaved == true ? "on" : "off")}");
+            sb.AppendLine($"Tweaks: bar names \"{_namesSaved ?? "-"}\", messages {(_msgsSaved == true ? "on" : "off")}");
         if (_loList != null)   // the loadout card was built (the full app, or an edition with "loadout": true)
             sb.AppendLine($"Loadout: {(_loSaved.Exists ? (_loSaved.On ? "on" : "off") + $", rev {_loSaved.Rev}, {_loSaved.Glyphs.Count} glyphs" : "none")}"
                           + (_loCode != null ? $", plug-in app v{_loCode.App} / game v{_loCode.Game ?? "-"}" : "")

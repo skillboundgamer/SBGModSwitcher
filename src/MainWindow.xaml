@@ -80,7 +80,7 @@
                 <TextBlock x:Name="GameDotText" Text="Checking" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
               </StackPanel>
             </Border>
-            <Border x:Name="LoaderChip" Style="{StaticResource ThChip}" ToolTip="Mod loader: GoWR MIO (winmm.dll + mod\GOWR_MIO.ini) or VOTG's own loader">
+            <Border x:Name="LoaderChip" Style="{StaticResource ThChip}" ToolTip="Mod loader: the SBG loader (version.dll) or GoWR MIO">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Ellipse x:Name="LoaderDot" Width="7" Height="7" Fill="{StaticResource ThMuted}" VerticalAlignment="Center"/>
                 <TextBlock x:Name="LoaderChipText" Text="Loader" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
@@ -181,10 +181,10 @@
               </DockPanel>
             </Border>
 
-            <!-- four status cards; each title TextBlock is what the top search finds ("card:Script loader") -->
+            <!-- three status cards; each title TextBlock is what the top search finds ("card:Script loader") -->
             <Grid x:Name="StatusRow" Margin="0,14,-14,0">
               <Grid.ColumnDefinitions>
-                <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
               </Grid.ColumnDefinitions>
               <Border Grid.Column="0" Style="{StaticResource ThStatCard}">
                 <DockPanel>
@@ -209,19 +209,11 @@
                       <TextBlock x:Name="ScriptLoaderDot" Text=" · " Style="{StaticResource ThStatLine}" Visibility="Collapsed"/>
                       <Button x:Name="ScriptLoaderLink" Style="{StaticResource ThLink}" Visibility="Collapsed" Click="ScriptLoaderLink_Click"/>
                     </StackPanel>
+                    <Button x:Name="ScriptLoaderDll" Style="{StaticResource ThLink}" HorizontalAlignment="Left" Visibility="Collapsed" Click="ScriptLoaderDll_Click"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border Grid.Column="2" x:Name="VotgStatCard" Style="{StaticResource ThStatCard}">
-                <DockPanel>
-                  <Border x:Name="VotgIco" Style="{StaticResource ThIco}"><Path x:Name="VotgIcon" Style="{StaticResource Icon}" Data="{StaticResource IcShield}" Stroke="{StaticResource ThAccent}"/></Border>
-                  <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="VOTG" Style="{StaticResource ThStatTitle}"/>
-                    <TextBlock x:Name="VotgValue" Text="…" Style="{StaticResource ThStatLine}"/>
-                  </StackPanel>
-                </DockPanel>
-              </Border>
-              <Border Grid.Column="3" Style="{StaticResource ThStatCard}">
+              <Border Grid.Column="2" Style="{StaticResource ThStatCard}">
                 <DockPanel>
                   <Border x:Name="GameVerIco" Style="{StaticResource ThIco}"><Path x:Name="GameVerIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlay}" Stroke="{StaticResource ThAccent}"/></Border>
                   <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
@@ -232,7 +224,7 @@
               </Border>
             </Grid>
 
-            <!-- one-line banners: "mods need the script loader" (warn) and the VOTG note -->
+            <!-- one-line banners: "mods need the script loader" (warn) and the note about another mod loader -->
             <StackPanel x:Name="OvBanners" Margin="0,14,0,0">
               <!-- clean-state check (OverviewView.cs CleanView): old or foreign files found; hidden when clean -->
               <Border x:Name="CleanBanner" Style="{StaticResource ThBanner}" Background="{StaticResource ThWarnBg}" BorderBrush="{StaticResource ThWarnLine}" Visibility="Collapsed">
@@ -258,16 +250,16 @@
                   <TextBlock x:Name="NeedText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
-              <Border x:Name="VotgBanner" Style="{StaticResource ThBanner}" Visibility="Collapsed">
+              <Border x:Name="OtherLoaderBanner" Style="{StaticResource ThBanner}" Visibility="Collapsed">
                 <DockPanel>
                   <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcInfo}" Stroke="{StaticResource ThAccent}" Margin="0,-3,10,-3">
                     <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
                   </Path>
                   <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Copy diagnostic info" Click="CopyBugReport_Click"
-                          ToolTip="Versions, game folder, loader, VOTG, active mods and the last activity lines, ready to paste"/>
-                  <Button x:Name="VotgOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
-                          Click="VotgOff_Click" ToolTip="Takes our hook files out; VOTG keeps every byte"/>
-                  <TextBlock x:Name="VotgText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
+                          ToolTip="Versions, game folder, loader, active mods and the last activity lines, ready to paste"/>
+                  <Button x:Name="KratosHookOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
+                          Click="KratosHookOff_Click" ToolTip="Takes our hook files out; the other mod's files stay as they are"/>
+                  <TextBlock x:Name="OtherLoaderText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
             </StackPanel>

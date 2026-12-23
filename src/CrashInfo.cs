@@ -128,14 +128,16 @@ public static class CrashInfo
         return new Result(time, System.IO.Path.GetFileName(path), code, Where(addr), access, stack, known);
     }
 
-    /// <summary>Owner tag of a module path: game, system, MIO winmm, VOTG winmm, ours, other.</summary>
-    public static string TagModule(string modulePath, string? gameDir, bool votgLoader)
+    /// <summary>Owner tag of a module path: game, system, MIO winmm, other loader winmm, unknown winmm, ours, other version.dll, other.
+    /// ours = the version.dll in the game folder now is our loader (its version info).</summary>
+    public static string TagModule(string modulePath, string? gameDir)
     {
         var name = System.IO.Path.GetFileName(modulePath).ToLowerInvariant();
         bool inGame = !string.IsNullOrEmpty(gameDir) &&
                       modulePath.StartsWith(gameDir!.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
-        if (inGame && name == "winmm.dll") return votgLoader ? "VOTG winmm" : "MIO winmm";
-        if (inGame && name == "version.dll") return "ours";
+        if (inGame && name == "winmm.dll") return FileOwners.WinmmTag(gameDir!) switch
+        { FileOwners.OtherLoaderTag => "other loader winmm", FileOwners.Mio => "MIO winmm", _ => "unknown winmm" };
+        if (inGame && name == "version.dll") return SbgLoader.IsOurs(modulePath) ? "ours" : "other version.dll";
         if (name == "gowr.exe" || inGame) return "game";
         if (modulePath.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase)) return "system";
         return "other";

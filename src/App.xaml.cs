@@ -64,13 +64,13 @@ public partial class App : Application
 
         switch (a[0])
         {
-            case "--votg":   // --votg --game D [--data D] : the VOTG check (Votg.cs; tests)
-                return Votg.Cli(Opt("--game") ?? throw new ArgumentException("--votg needs --game <folder>"), Opt("--data"), o);
+            case "--other-loader":   // --other-loader --game D [--data D] : the check for another mod loader (OtherLoader.cs; tests)
+                return OtherLoader.Cli(Opt("--game") ?? throw new ArgumentException("--other-loader needs --game <folder>"), Opt("--data"), o);
             case "--clean-check":   // --clean-check --game D [--data D] [--appdata D] : the clean-state check as JSON (CleanState.cs; tests)
                 return CleanState.CliCheck(Opt("--game") ?? throw new ArgumentException("--clean-check needs --game <folder>"), Opt("--data") ?? DataRoot.Find(), o);
-            case "--repair":   // --repair --game D [--data D] [--appdata D] [--yes-votg] [--yes-foreign] : exit 3 = the game runs (nothing written)
+            case "--repair":   // --repair --game D [--data D] [--appdata D] [--yes-foreign] : exit 3 = the game runs (nothing written)
                 return CleanState.CliRepair(Opt("--game") ?? throw new ArgumentException("--repair needs --game <folder>"), Opt("--data") ?? DataRoot.Find(),
-                                            a.Contains("--yes-votg"), a.Contains("--yes-foreign"), o);
+                                            a.Contains("--yes-foreign"), o);
             case "--search":   // --search QUERY [--data D] [--game D] : the top search box's hits (SearchIndex.cs; tests), UTF-8
             {
                 using var u8 = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false));
@@ -96,7 +96,7 @@ public partial class App : Application
                 // through tools/install.py; this mode is for sandbox tests).
                 if (Opt("--game") == null) throw new ArgumentException("--apply needs --game <folder>");
                 var grp = cat.Groups.FirstOrDefault(g => g.Id == a[1]) ?? throw new ArgumentException("no group " + a[1]);
-                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowVotgClash = a.Contains("--force-votg") }.Apply(grp.Presets[int.Parse(a[2])]);
+                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader") }.Apply(grp.Presets[int.Parse(a[2])]);
                 foreach (var line in r.Log) o.WriteLine(line);
                 foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
@@ -140,11 +140,8 @@ public partial class App : Application
             }
             case "--tweak-read":
             {
-                // --tweak-read --game D : fov_on, fov_deg, names, msgs (one "key<TAB>value" line each; "-" = line missing)
+                // --tweak-read --game D : names, msgs (one "key<TAB>value" line each; "-" = line missing)
                 var g = Opt("--game") ?? throw new ArgumentException("--tweak-read needs --game <folder>");
-                var f = Tweaks.FovGet(g);
-                o.WriteLine($"fov_on\t{(f.On ? "true" : "false")}");
-                o.WriteLine($"fov_deg\t{f.Deg}");
                 o.WriteLine($"names\t{Tweaks.BarNamesGet(g) ?? "-"}");
                 var mg = Tweaks.MsgsGet(g);
                 o.WriteLine($"msgs\t{(mg == null ? "-" : mg.Value ? "true" : "false")}");
@@ -152,13 +149,8 @@ public partial class App : Application
             }
             case "--tweak-write":
             {
-                // --tweak-write --game D [--fov on:N|off:N] [--names TEXT] [--msgs true|false]   (sandbox tests only)
+                // --tweak-write --game D [--names TEXT] [--msgs true|false]   (sandbox tests only)
                 var g = Opt("--game") ?? throw new ArgumentException("--tweak-write needs --game <folder>");
-                if (Opt("--fov") is { } fov)
-                {
-                    var p = fov.Split(':');
-                    o.WriteLine(Tweaks.FovSet(g, p[0] == "on", int.Parse(p[1]), () => GameLocator.IsGameRunningIn(g)) ? "fov changed" : "fov same");
-                }
                 if (Opt("--names") is { } names) { Tweaks.BarNamesSet(g, names); o.WriteLine("names set"); }
                 if (Opt("--msgs") is { } msgs) { Tweaks.MsgsSet(g, msgs == "true"); o.WriteLine("msgs set"); }
                 return 0;
@@ -171,18 +163,38 @@ public partial class App : Application
                 o.WriteLine($"speed\t{(Tweaks.SpeedGet(g)?.ToString() ?? "-")}");
                 return 0;
             }
-            case "--tweak-fov":
+            case "--guide-loader":
             {
-                // --tweak-fov --game D [--reset] : the custom FOV ("-" = the game's own); --reset comments it out first (sandbox tests only)
-                var g = Opt("--game") ?? throw new ArgumentException("--tweak-fov needs --game <folder>");
-                if (Array.IndexOf(a, "--reset") >= 0) o.WriteLine("changed\t" + (Tweaks.FovReset(g, () => GameLocator.IsGameRunningIn(g)) ? "true" : "false"));
-                o.WriteLine($"fov\t{(Tweaks.FovActiveGet(g)?.ToString() ?? "-")}");
+                // --guide-loader --game D : the guide's loader step (LoaderInstall.State; tests)
+                var st = LoaderInstall.State(Opt("--game") ?? throw new ArgumentException("--guide-loader needs --game <folder>"));
+                o.WriteLine($"kind\t{st.Kind}");
+                o.WriteLine($"ok\t{(st.Ok ? "true" : "false")}");
+                o.WriteLine($"title\t{st.Title}");
+                o.WriteLine($"text\t{st.Text}");
+                o.WriteLine($"status\t{st.Status}");
+                o.WriteLine($"button\t{st.Button ?? "-"}");
+                o.WriteLine($"enabled\t{(st.Enabled ? "true" : "false")}");
+                o.WriteLine($"managed\t{(st.Managed ? "true" : "false")}");
+                return 0;
+            }
+            case "--loader-dll":
+            {
+                // --loader-dll install|remove --game D [--appdata D] : our version.dll in / out (LoaderInstall.cs; sandbox tests only)
+                var g = Opt("--game") ?? throw new ArgumentException("--loader-dll needs --game <folder>");
+                var lines = new List<string>();
+                try
+                {
+                    if (a.Length > 1 && a[1] == "install") lines = LoaderInstall.Install(g);
+                    else if (a.Length > 1 && a[1] == "remove") LoaderInstall.RemoveAll(g, lines);
+                    else throw new ArgumentException("--loader-dll install|remove");
+                }
+                finally { foreach (var line in lines) o.WriteLine(line); }
                 return 0;
             }
             case "--firstopen-text":
             {
-                // --firstopen-text SPEED|- FOV|- [--no-tweaks] : the text of the first-open dialog (tests)
-                o.Write(ModSwitcher2.MainWindow.FirstOpenText(a[1] == "-" ? null : int.Parse(a[1]), a[2] == "-" ? null : int.Parse(a[2]), Array.IndexOf(a, "--no-tweaks") < 0));
+                // --firstopen-text SPEED [--no-tweaks] : the text of the first-open dialog (tests)
+                o.Write(ModSwitcher2.MainWindow.FirstOpenText(int.Parse(a[1]), Array.IndexOf(a, "--no-tweaks") < 0));
                 return 0;
             }
             case "--lab-fighters":
@@ -233,7 +245,10 @@ public partial class App : Application
                 switch (a.Length > 1 ? a[1] : "")
                 {
                     case "check":
-                        o.WriteLine($"problem\t{Loader.Problem(g) ?? "-"}");
+                        var why = Loader.Problem(g);
+                        o.WriteLine($"problem\t{why ?? "-"}");
+                        o.WriteLine($"card\t{(why == null ? "-" : LoaderWhy.Short(why))}");   // the words on the Overview's card
+                        o.WriteLine($"effective\t{SbgLoader.Effective(g)}");   // the words of SbgLoader.Effective
                         o.WriteLine($"present\t{(Loader.Present(g) ? "true" : "false")}");
                         foreach (var rec in Loader.Records().Where(x => x.Root == Loader.RootKey(g))) o.WriteLine($"record\t{rec.Game}\t{rec.Backup ?? "-"}");
                         return 0;
@@ -296,7 +311,7 @@ public partial class App : Application
             {
                 // --crash-dmp FILE [--game DIR] : the crash facts of one dump (CrashInfo.cs; tests only)
                 var g = Opt("--game");
-                var cr = CrashInfo.Read(Opt("--crash-dmp") ?? throw new ArgumentException("--crash-dmp FILE"), p => CrashInfo.TagModule(p, g, false));
+                var cr = CrashInfo.Read(Opt("--crash-dmp") ?? throw new ArgumentException("--crash-dmp FILE"), p => CrashInfo.TagModule(p, g));
                 o.WriteLine($"time\t{cr.Time:yyyy-MM-dd HH:mm:ss}");
                 o.WriteLine($"code\t0x{cr.Code:X8}");
                 o.WriteLine($"where\t{cr.Where}");

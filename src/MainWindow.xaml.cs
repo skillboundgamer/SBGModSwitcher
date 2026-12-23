@@ -175,7 +175,7 @@ public partial class MainWindow : Window
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
         UpdateBanner();
         _ = RefreshModsAsync();
-        _ = RefreshVotgAsync();   // VotgView.cs: scans once per game folder, off the UI thread
+        _ = RefreshOtherLoaderAsync();   // OtherLoaderView.cs: scans once per game folder, off the UI thread
         _ = RefreshScriptLoaderAsync();   // OverviewView.cs: loader files + GoWR.exe version, off the UI thread
         FillLanguages();
         _ = EnsureItemsAsync(false);   // the loadout item list from this PC's game files (8b), once per language
@@ -206,7 +206,8 @@ public partial class MainWindow : Window
         if (_saveError != null) return ("Could not save settings: " + _saveError, "Bad", null, null);
         if (!GameLocator.IsGameDir(_settings.GamePath))
             return ("Game folder not found", "Bad", "Set folder", () => { TabSettings.IsChecked = true; Browse_Click(this, new RoutedEventArgs()); });
-        if (!GameLocator.HasAnyLoader(_settings.GamePath!)) return ("Mod loader (GoWR MIO) not installed: mods will not load", "Warn", null, null);
+        if (LoaderInstall.State(_settings.GamePath!) is { Ok: false } ld)
+            return (ld.Kind == LoaderKind.None ? "No mod loader installed: mods will not load" : "Mods will not load: " + ld.Status, "Warn", "Set up", () => ShowGuide(1));
         if (_restartPending.Count > 0)
             return ($"Restart the game to apply {_restartPending.Count} change{(_restartPending.Count == 1 ? "" : "s")}: "
                     + string.Join(", ", _restartPending), "Warn", null, null);

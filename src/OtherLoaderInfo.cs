@@ -3,34 +3,31 @@ using System.Text.Json;
 
 namespace ModSwitcher2;
 
-/// <summary>What the VOTG launcher's receipt says (mod\_votg_receipt.json). READ ONLY: this app never writes it.</summary>
-public sealed record VotgInfo(string ModVersion, string Payload, string LoaderSha, bool OwnsColor)
+/// <summary>What the other loader's receipt says (OtherLoaderMarks.Receipt). READ ONLY: this app never writes it.</summary>
+public sealed record OtherLoaderInfo(string ModVersion, string Payload, string LoaderSha, bool OwnsColor)
 {
-    /// <summary>The one version tested with our hook: mod 2.0.0, payload 70e89488cadcba7a, loader 0b3b7acf... (VOTG 0.15.546).</summary>
-    public const string TestedPayload = "70e89488cadcba7a";
-    public const string TestedLoader = "0b3b7acf";
+    /// <summary>The one version our hook was tried with (2026-11-18): it is not asked about at the first install.</summary>
+    public bool Tested => Payload.StartsWith(OtherLoaderMarks.KnownPayload, StringComparison.OrdinalIgnoreCase)
+                          && LoaderSha.StartsWith(OtherLoaderMarks.KnownLoader, StringComparison.OrdinalIgnoreCase);
 
-    public bool Tested => Payload.StartsWith(TestedPayload, StringComparison.OrdinalIgnoreCase)
-                          && LoaderSha.StartsWith(TestedLoader, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>The Overview row text. Plain words; no VOTG text is copied, only its version number.</summary>
+    /// <summary>The Overview row text. Plain words, with the version number of the receipt.</summary>
     public string Text(bool hookInPlace)
     {
-        if (OwnsColor) return "This VOTG version uses the file our Kratos mods need. They stay off while it is installed.";
-        if (Tested) return $"VOTG mod {(ModVersion == "" ? "?" : ModVersion)} found (tested with this Switcher). Our mods run beside it. The Switcher never changes VOTG files." + (hookInPlace ? "" : " Press Apply to turn our Kratos mods on.");
-        return $"VOTG {(ModVersion == "" ? "?" : ModVersion)} found: not tested with this Switcher. Our mods use their own file only. "
-             + "If you see a problem, press Turn off our Kratos hook (VOTG stays as it is).";
+        if (OwnsColor) return "Another mod loader in your game uses the file our Kratos mods need. They stay off while it is installed.";
+        var found = $"Files of another mod loader{(ModVersion == "" ? "" : $" (version {ModVersion})")} are in your game.";
+        if (Tested) return found + (hookInPlace ? "" : " Press Apply to turn our Kratos mods on.");
+        return found + " This is not tested with our mods." + (hookInPlace ? " If you see a problem, press Turn off our Kratos hook." : "");
     }
 }
 
-public static class VotgReceipt
+public static class OtherLoaderReceipt
 {
     const string Color = "libraries/core/color.lua";
 
-    /// <summary>Reads the receipt of the game folder; null = no VOTG receipt (or one this app cannot read: then VOTG is treated as unknown, never as absent when the file exists, see <see cref="Exists"/>).</summary>
-    public static VotgInfo? Read(string gameRoot)
+    /// <summary>Reads the receipt of the game folder; null = no receipt (one this app cannot read counts as an unknown version, never as absent when the file exists, see <see cref="Exists"/>).</summary>
+    public static OtherLoaderInfo? Read(string gameRoot)
     {
-        var p = Path.Combine(gameRoot, Loader.VotgReceiptRel);
+        var p = Path.Combine(gameRoot, OtherLoaderMarks.Receipt);
         if (!File.Exists(p)) return null;
         try
         {
@@ -47,14 +44,14 @@ public static class VotgReceipt
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return new("", "", "", false);   // unreadable receipt: VOTG is there, version unknown (untested text)
+            return new("", "", "", false);   // unreadable receipt: it is there, version unknown (untested text)
         }
     }
 
     /// <summary>The game paths the receipt lists (its files and backups); null = no receipt.</summary>
     public static List<string>? Files(string gameRoot)
     {
-        var p = Path.Combine(gameRoot, Loader.VotgReceiptRel);
+        var p = Path.Combine(gameRoot, OtherLoaderMarks.Receipt);
         if (!File.Exists(p)) return null;
         var list = new List<string>();
         try
@@ -68,14 +65,14 @@ public static class VotgReceipt
         return list;
     }
 
-    public static bool Exists(string gameRoot) => File.Exists(Path.Combine(gameRoot, Loader.VotgReceiptRel));
+    public static bool Exists(string gameRoot) => File.Exists(Path.Combine(gameRoot, OtherLoaderMarks.Receipt));
 
-    // ---- votg.json: what this app told the player about a VOTG version (loader\votg.json, ours) ----
+    // ---- our own state file: what this app told the player about a version of the other loader ----
     sealed class State { public List<string> Asked { get; set; } = new(); }
-    static string StatePath => Path.Combine(AppSettings.Dir, "loader", "votg.json");
+    static string StatePath => Path.Combine(AppSettings.Dir, "loader", "otherloader.json");
     static State Load() { try { return File.Exists(StatePath) ? JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) ?? new() : new(); } catch (JsonException) { return new(); } }
 
-    /// <summary>The first install on an untested VOTG version asks once: the first call returns false (and remembers), the next true.</summary>
+    /// <summary>The first install beside an untested version asks once: the first call returns false (and remembers), the next true.</summary>
     public static bool AskedAlready(string payloadKey)
     {
         var s = Load();

@@ -5,10 +5,11 @@ Source code of **SBGModSwitcher.exe**, a mod installer for God of War Ragnarök 
 You download the app once. Then you install mod packs with it (for example
 [Straight To Tyr](https://www.nexusmods.com/godofwarragnarok/mods/292)). A mod pack is a data-only zip: patch
 recipes and Lua files, no programs. The app checks each pack, shows what it will change, and turns its mods on
-and off. It builds each modded file from the player's own game files, so it ships **no game files**. It needs the
-mod loader GoWR MIO.
+and off. It builds each modded file from the player's own game files, so it ships **no game files**. The
+mods need a mod loader: the app installs the SBG loader (it is in the zip). GoWR MIO works too.
 
-This repo holds only the app's code. It holds no mods, no mod packs and no game data.
+This repo holds the app's code and the finished SBG loader (`src/loader/version.dll`, with its own license beside it).
+It holds no mods, no mod packs and no game data.
 
 ## Build
 
@@ -18,13 +19,14 @@ Needs Windows and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/
 dotnet publish src/ModSwitcher2.csproj -c Release -r win-x64 --self-contained true -o out -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:DebugType=None -p:DebugSymbols=false -p:ContinuousIntegrationBuild=true -p:Deterministic=true
 ```
 
-The result is one file, `out/SBGModSwitcher.exe`. It is the same file that is in the release zip.
+The result is `out/SBGModSwitcher.exe` and the folder `out/loader` with the SBG loader. Both are in the release zip.
 
 ## Layout
 
 - `src/`: the WPF app (C#, .NET 8).
   - `PackManifest.cs`, `PackInstaller.cs`, `Packs*.cs`: check, preview, install, update and remove mod packs.
-  - `GuideView.cs`: the first-start guide (game folder, GoWR MIO, first mod).
+  - `GuideView.cs`: the first-start guide (game folder, mod loader, first mod).
+  - `LoaderInstall.cs`: puts the SBG loader into the game, updates it and takes it out.
   - `Apply.cs`, `Recipe.cs`: turn mods on and off from patch recipes.
 - `switcher/GowrTools.cs`: shared helpers (LZ4, wad size table, hashes). The `.csproj` links it in.
 
@@ -32,7 +34,7 @@ The experimental Lab (`src/Lab.cs`, `src/LabView.cs`) is a stub here. Releases n
 
 ## Download
 
-- [Nexus Mods](https://www.nexusmods.com/godofwarragnarok/mods/292): the release zip.
+- [Nexus Mods](https://www.nexusmods.com/godofwarragnarok/mods/297): the release zip.
 - [GitHub Releases](https://github.com/skillboundgamer/SBGModSwitcher/releases): the same files.
 
 Signed releases are built by this repo's GitHub Actions workflow (`.github/workflows/build.yml`) from the code here
@@ -57,5 +59,6 @@ opens a web link in your browser when you click a link button.
 
 MIT, see `LICENSE.txt`. Credits: `CREDITS.md`.
 
-The licence covers the SBG Mod Switcher's own code and files only. It gives no rights to God of War Ragnarök or any
+The licence covers the SBG Mod Switcher's own code and files only. The SBG loader in `src/loader` has its own license:
+free to use, please ask before you share it (`src/loader/LICENSE.txt`). The MIT licence gives no rights to God of War Ragnarök or any
 of its files, which belong to Sony Interactive Entertainment. The app builds its mods from the user's own game files.
