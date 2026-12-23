@@ -245,7 +245,9 @@ public partial class App : Application
                 switch (a.Length > 1 ? a[1] : "")
                 {
                     case "check":
-                        o.WriteLine($"problem\t{Loader.Problem(g) ?? "-"}");
+                        var why = Loader.Problem(g);
+                        o.WriteLine($"problem\t{why ?? "-"}");
+                        o.WriteLine($"card\t{(why == null ? "-" : LoaderWhy.Short(why))}");   // the words on the Overview's card
                         o.WriteLine($"effective\t{SbgLoader.Effective(g)}");   // the words of SbgLoader.Effective
                         o.WriteLine($"present\t{(Loader.Present(g) ? "true" : "false")}");
                         foreach (var rec in Loader.Records().Where(x => x.Root == Loader.RootKey(g))) o.WriteLine($"record\t{rec.Game}\t{rec.Backup ?? "-"}");

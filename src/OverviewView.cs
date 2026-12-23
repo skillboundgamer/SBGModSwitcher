@@ -137,7 +137,7 @@ public partial class MainWindow
                   + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.")
                   + (s.Sbg ? "\nThe SBG loader (version.dll) runs them." : "");
         }
-        else if (s.Problem != null) { value = "Off · cannot run"; tone = "ThWarn"; tip = s.Problem; }
+        else if (s.Problem != null) { value = "Off · " + LoaderWhy.Short(s.Problem); tone = "ThWarn"; tip = s.Problem; }
         else { value = "Off"; tone = "ThAccent"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
         if (s?.Dll is { Ok: true, Managed: true } mine && !_extra.ContainsKey("loaderdll") && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderon"))
         {
