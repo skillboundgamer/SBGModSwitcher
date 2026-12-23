@@ -80,9 +80,9 @@ public static partial class CleanState
         Safe("the loader files", () => CheckChain(game, data, stale));
         var steps = new Steps(game);
         Safe("the mod lists", () => steps.Load(data));
-        var done = new HashSet<string>();
-        if (receipt) Safe("the other mod loader's backups", () => CheckOtherLoader(game, data, steps, foreign, done));
-        Safe("the backups of game files", () => CheckExec(game, data, steps, stale, foreign, done));
+        HashSet<string> done = new(), untouched = new();
+        if (receipt) Safe("the other mod loader's backups", () => CheckOtherLoader(game, data, steps, foreign, done, untouched));
+        Safe("the backups of game files", () => CheckExec(game, data, steps, stale, foreign, done, untouched));
         if (leftovers)
             foreign.Add(new(Norm(OtherLoaderMarks.BackupDir), "The backup folder of another mod loader that is not installed any more. Repair leaves it alone.", "none") { Kind = "leftovers" });
 
@@ -254,25 +254,32 @@ public static partial class CleanState
     }
 
     /// <summary>The other loader installed: an exec\ file whose bytes differ from its own backup copy and are not ours = its mod changed
-    /// it. A note only (Fix none). It goes into <paramref name="done"/>, so CheckExec never calls it stale or foreign (= a repair).</summary>
-    static void CheckOtherLoader(string game, string? data, Steps steps, List<CleanItem> foreign, HashSet<string> done)
+    /// it. A note only (Fix none). It goes into <paramref name="done"/>, so CheckExec never calls it stale or foreign (= a repair).
+    /// <paramref name="untouched"/>: files that still have the bytes of its backup copy.</summary>
+    static void CheckOtherLoader(string game, string? data, Steps steps, List<CleanItem> foreign, HashSet<string> done, HashSet<string> untouched)
     {
         foreach (var (rel, copy) in OtherLoaderCopies(game))
         {
             var g = Path.Combine(game, rel);
-            if (steps.InPlace.Contains(rel) || !File.Exists(g) || Same(g, copy)) continue;
+            if (steps.InPlace.Contains(rel) || !File.Exists(g)) continue;
+            if (Same(g, copy)) { untouched.Add(rel); continue; }
             var ours = OurBackup(data, rel);
             if (ours != null && Same(g, ours)) continue;
             if (steps.MatchesOurs(rel)) continue;
             done.Add(rel);
-            foreign.Add(new(rel, "Changed by the mod of another mod loader. Repair leaves it alone.", "none") { Kind = "other" });
+            foreign.Add(TheirNote(rel));
         }
     }
 
+    static CleanItem TheirNote(string rel) =>
+        new(rel, "Changed by the mod of another mod loader. Repair leaves it alone.", "none") { Kind = "other" };
+
     /// <summary>exec\ files we have a backup of: same as the backup = fine; as a preset of ours makes it = fine; else stale
-    /// (a preset of ours writes it) or foreign (none does).</summary>
-    static void CheckExec(string game, string? data, Steps steps, List<CleanItem> stale, List<CleanItem> foreign, HashSet<string> done)
+    /// (a preset of ours writes it) or foreign (none does). A changed file the other loader's receipt or backup folder names is a
+    /// note, also when its backup copy is gone or could not be read (CheckOtherLoader did not see it then).</summary>
+    static void CheckExec(string game, string? data, Steps steps, List<CleanItem> stale, List<CleanItem> foreign, HashSet<string> done, HashSet<string> untouched)
     {
+        var theirs = OtherLoader.BackupList(game) ?? new();
         foreach (var dir in BackupDirs(data))
             foreach (var b in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
             {
@@ -281,7 +288,9 @@ public static partial class CleanState
                 var g = Path.Combine(game, rel);
                 if (Same(g, b) || steps.MatchesOurs(rel)) continue;
                 bool there = File.Exists(g);
-                if (steps.Owned(rel))
+                if (there && theirs.Contains(rel) && !untouched.Contains(rel))
+                    foreign.Add(TheirNote(rel));
+                else if (steps.Owned(rel))
                     stale.Add(new(rel, there ? "Changed: the file is neither one of our mods nor our backup of the original." : "Missing: our backup has the original.", "restore") { Kind = "exec", Source = b });
                 else if (there)   // a missing file no mod of ours writes is never created: the player or a tool removed it, or the backup entry is junk
                     foreign.Add(new(rel, "Changed by another mod or tool (no mod of ours writes it); our backup has the original.", "restore") { Kind = "foreign", Source = b });
