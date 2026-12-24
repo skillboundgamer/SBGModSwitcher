@@ -53,9 +53,15 @@ public partial class App
 /// to run). The window opens off screen in pack mode (SBG_PACKS_ONLY=1, no dev data root) like a player's app.
 /// STEPS = one step per line: loader-on (the Overview button's handler), apply (Apply, no confirm box), update on / update off
 /// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle).
+/// Clicks on the window's own buttons (a button that is not on screen or is greyed is an error, as for a player):
+///   preset GROUP N       opens the mod's tab and clicks preset N of its card
+///   click ID             the button with this automation id (PcClickable: Apply, Review, discard, restore all, loader links)
+///   click-as ID TEXT     the same, with the button's text changed to TEXT first: a click must not depend on the words
 /// After "start" and after each step, OUT gets key TAB value lines: packmode, dataroot, toast (all toasts since the last
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
-/// log (activity lines since the last step), other (the note about another mod loader), update, files.
+/// log (activity lines since the last step), other (the note about another mod loader), update, files,
+/// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
+/// ">N" = preset N picked, not applied), bar (the Apply bar), review (the open Review box), guide (open or -).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -69,6 +75,50 @@ public partial class MainWindow
     internal bool DevInSandbox => _settings.GamePath is { Length: > 0 } g && File.Exists(Path.Combine(g, "sbg_sandbox.txt"));
     readonly List<string> PlayerCheckNotes = new();   // a wait that ran out: written into the report, never silent
     int _pcLogAt;                                     // the activity log written so far (each report has the new lines only)
+    string? _pcClicked;
+    /// <summary>The buttons a click step may press. Nothing that opens a dialog, a folder, a web page or the clipboard, and
+    /// nothing that can change the game folder.</summary>
+    static readonly string[] PcClickable =
+    {
+        "nav.home", "apply.go", "apply.discard", "review.apply", "review.cancel", "home.restoreAll",
+        "home.loader.link", "home.loader.dll", "home.need.turnOn",
+    };
+
+    static DependencyObject? PcFind(DependencyObject root, string id)
+    {
+        if (System.Windows.Automation.AutomationProperties.GetAutomationId(root) == id) return root;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (PcFind(child, id) is { } hit) return hit;
+        return null;
+    }
+
+    void PcClick(ButtonBase b, string name)
+    {
+        if (!b.IsVisible || !b.IsEnabled)
+            throw new InvalidOperationException($"a player cannot click {name} now ({(b.IsVisible ? "greyed" : "not on screen")})");
+        _pcClicked = $"{name} | {b.Content as string ?? "-"}";
+        if (b is RadioButton tab) tab.IsChecked = true;   // a tab: what a click does to a radio button
+        else b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    /// <summary>A click step (see the class comment); false = not one of them.</summary>
+    bool PcClickStep(string step)
+    {
+        var w = step.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length == 3 && w[0] == "preset")
+        {
+            if (!_cards.TryGetValue(w[1], out var card)) throw new InvalidOperationException("no mod card " + w[1]);
+            (TabFor(card.Group.Tab) ?? TabBoss).IsChecked = true;
+            PcClick((ButtonBase)card.Presets[int.Parse(w[2])].Box.Parent, $"preset {w[1]} {w[2]}");
+            return true;
+        }
+        if (!(w.Length == 2 && w[0] == "click" || w.Length == 3 && w[0] == "click-as")) return false;
+        if (!PcClickable.Contains(w[1])) throw new InvalidOperationException("not a button a click step may press: " + w[1]);
+        var button = PcFind(this, w[1]) as ButtonBase ?? throw new InvalidOperationException("no button with the id " + w[1]);
+        if (w[0] == "click-as") button.Content = w[2];
+        PcClick(button, w[1]);
+        return true;
+    }
 
     /// <summary>The status reads a normal start does, and a wait until their answers are on screen.</summary>
     async Task PcStartAsync()
@@ -111,6 +161,7 @@ public partial class MainWindow
                 var step = raw.Trim();
                 if (step.Length == 0 || step.StartsWith("#")) continue;
                 n++;
+                if (!DevInSandbox) throw new InvalidOperationException("stopped: the game folder is no longer a sandbox");
                 switch (step)
                 {
                     case "loader-on": StageLoaderOn(); break;
@@ -122,12 +173,14 @@ public partial class MainWindow
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
 #endif
-                    default: throw new InvalidOperationException("unknown step: " + step);
+                    default:
+                        if (!PcClickStep(step)) throw new InvalidOperationException("unknown step: " + step);
+                        break;
                 }
                 await PcSettle();
                 if (step.StartsWith("update on"))   // wait for the check to end (a closed port: a few ms)
-                    for (int i = 0; i < 200 && _updStatus.Text == "Checking..."; i++) await Task.Delay(100);
-                if (_updStatus.Text == "Checking...") o.Add("timeout\tthe update check did not end in 20 s");
+                    for (int i = 0; i < 200 && PcUpdateChecking; i++) await Task.Delay(100);
+                if (PcUpdateChecking) o.Add("timeout\tthe update check did not end in 20 s");
                 await PcSettle();
                 PcReport(o, $"{n} {step}", game);
             }
@@ -137,11 +190,21 @@ public partial class MainWindow
         Application.Current.Shutdown(0);
     }
 
+#if SBG_NEXUS
+    bool PcUpdateChecking => false;   // that build has no update check
+#else
+    bool PcUpdateChecking => _updChecked && _updLast == null && _settings.CheckUpdates;
+#endif
+
     async Task PcSettle()
     {
         await Idle();
         for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy); i++) await Task.Delay(100);
         if (_modChecking || _otherLoaderBusy) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
+        // a click starts Apply or Restore all and returns at once: wait until it is through
+        bool Writing() => _restoring || _reviewOpen && Confirm.Visibility != Visibility.Visible;
+        for (int i = 0; i < 300 && Writing(); i++) await Task.Delay(100);
+        if (Writing()) PlayerCheckNotes.Add("timeout\tApply or Restore all did not end in 30 s");
         await Task.Delay(250);
         await Idle();
     }
@@ -166,6 +229,15 @@ public partial class MainWindow
         o.Add("update\t" + _updStatus.Text);
         o.Add("files\t" + string.Join(" | ", Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(game, f).Replace('\\', '/')).OrderBy(x => x)));
+        o.Add("clicked\t" + (_pcClicked ?? "-"));
+        _pcClicked = null;
+        o.Add("dll\t" + (ScriptLoaderDll.Visibility == Visibility.Visible ? ScriptLoaderDll.Content as string : "-"));
+        o.Add("cards\t" + string.Join(" | ", _cards.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k =>
+            $"{k}={(_active.TryGetValue(k, out var on) ? on : -1)}" + (_pending.TryGetValue(k, out var pick) ? $">{pick}" : ""))));
+        o.Add("bar\t" + (ApplyBar.Visibility == Visibility.Visible ? ApplyBarText.Text : "-"));
+        o.Add("review\t" + (Confirm.Visibility == Visibility.Visible
+            ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));
+        o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
     }
 }
 #endif
