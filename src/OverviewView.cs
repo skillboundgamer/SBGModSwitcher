@@ -78,6 +78,9 @@ public partial class MainWindow
     /// <summary>Group id -> the "loader" preset whose files are in while the loader is out (ModsView RefreshModsAsync).</summary>
     readonly Dictionary<string, int> _loaderWait = new();
     Action? _heroAction;
+    /// <summary>What a click on the loader card's two links does. Set in UpdateScriptLoaderCard, where their text is set:
+    /// a click never reads the text back, so the words (or an icon instead of them) can change without changing the action.</summary>
+    bool _loaderLinkRemoves, _loaderDllRemoves;
 
     /// <summary>An icon tile + its stroke in one tone (Theme.xaml ThOk / ThWarn / ThBad / ThAccent).</summary>
     void OvTone(Border box, System.Windows.Shapes.Path icon, string tone)
@@ -119,20 +122,21 @@ public partial class MainWindow
         var s = _ldr;
         string value, tone, tip;
         string? link = null, dll = null;   // dll = the second link: our version.dll (LoaderInstall.cs)
+        bool linkRemoves = false, dllRemoves = false;   // false: the link turns the loader on, the second one opens the guide
         if (s == null) { value = "—"; tone = "ThAccent"; tip = "Set the game folder first"; }
         else if (_extra.ContainsKey("loader")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the loader files out"; }
         else if (_extra.ContainsKey("loaderdll")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the SBG loader out"; }
         else if (s.Dll is { Ok: false } bad)
         {
             value = bad.Kind == LoaderKind.None ? "Not installed" : "Blocked"; tone = "ThWarn"; tip = bad.Status;
-            if (bad.Managed) dll = "Remove loader";
-            else { if (bad.Enabled) dll = "Set up"; if (s.Mine) link = "Remove"; }   // our files without a loader: they can still go out
+            if (bad.Managed) { dll = "Remove loader"; dllRemoves = true; }
+            else { if (bad.Enabled) dll = "Set up"; if (s.Mine) { link = "Remove"; linkRemoves = true; } }   // our files without a loader: they can still go out
         }
         else if (_extra.ContainsKey("loaderon")) { value = "Turn on waits for Apply"; tone = "ThWarn"; tip = "Apply puts the loader files in"; }
         else if (s.Present)
         {
             value = s.Mine ? "Ours" : "In place"; tone = "ThOk";
-            link = s.Mine ? "Remove" : null;
+            link = s.Mine ? "Remove" : null; linkRemoves = s.Mine;
             tip = "Kratos' script loads our Lua plug-ins (" + string.Join(", ", Loader.Files.Select(f => System.IO.Path.GetFileName(f.Game))) + ")"
                   + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.")
                   + (s.Sbg ? "\nThe SBG loader (version.dll) runs them." : "");
@@ -141,20 +145,18 @@ public partial class MainWindow
         else { value = "Off"; tone = "ThAccent"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
         if (s?.Dll is { Ok: true, Managed: true } mine && !_extra.ContainsKey("loaderdll") && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderon"))
         {
-            dll = mine.Button ?? "Remove loader";
-            if (link == "Remove") link = null;   // Remove loader takes the loader files out too
+            dll = mine.Button ?? "Remove loader"; dllRemoves = mine.Button == null;   // a button of its own = update: the guide
+            if (linkRemoves) { link = null; linkRemoves = false; }   // Remove loader takes the loader files out too
         }
-        ScriptLoaderDll.Content = dll;
+        ScriptLoaderDll.Content = dll; _loaderDllRemoves = dllRemoves;
         ScriptLoaderDll.Visibility = dll == null ? Visibility.Collapsed : Visibility.Visible;
-        ScriptLoaderDll.ToolTip = dll switch
-        {
-            null => null, "Remove loader" => "Takes our version.dll and the loader files out at Apply; mod\\sbg_loader.ini stays",
-            _ => "Opens the guide's loader step",
-        };
+        ScriptLoaderDll.ToolTip = dll == null ? null
+            : dllRemoves ? "Takes our version.dll and the loader files out at Apply; mod\\sbg_loader.ini stays"
+            : "Opens the guide's loader step";
         ScriptLoaderValue.Text = value;
         ScriptLoaderCard.ToolTip = tip;
         OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
-        ScriptLoaderLink.Content = link;
+        ScriptLoaderLink.Content = link; _loaderLinkRemoves = linkRemoves;
         ScriptLoaderLink.Visibility = ScriptLoaderDot.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
 
         GameVerTitle.Text = s?.ExeVersion is { } v ? "Game v" + v : "Game";
@@ -232,13 +234,13 @@ public partial class MainWindow
 
     void ScriptLoaderLink_Click(object sender, RoutedEventArgs e)
     {
-        if ((ScriptLoaderLink.Content as string) == "Remove") StageLoaderRemove();
+        if (_loaderLinkRemoves) StageLoaderRemove();
         else StageLoaderOn();
     }
 
     void ScriptLoaderDll_Click(object sender, RoutedEventArgs e)
     {
-        if ((ScriptLoaderDll.Content as string) == "Remove loader") StageDllRemove();
+        if (_loaderDllRemoves) StageDllRemove();
         else ShowGuide(1);
     }
 
