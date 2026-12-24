@@ -17,6 +17,34 @@ public partial class App
         ModSwitcher2.MainWindow.PlayerCheckSteps = stepsFile;
         new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, ShowActivated = false, ShowInTaskbar = false }.Show();
     }
+
+    /// <summary>The start of a hidden test mode that needs a sandbox game (--ui-walk, --ui-shots). Refuses (exit code 2) a GAME
+    /// folder without sbg_sandbox.txt, and this PC's own settings folder as APPDATA. Else GAME becomes the game path in
+    /// APPDATA's settings, the window opens like --player-check (off screen, pack mode) and <paramref name="run"/> gets it once
+    /// the status reads are in; its result is the exit code.</summary>
+    void StartDevRun(string mode, string outPath, string appData, string game, Func<MainWindow, Task<int>> run)
+    {
+        string? why = null;
+        var full = Path.GetFullPath(game);
+        var own = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SBGModSwitcher");
+        if (!File.Exists(Path.Combine(full, "sbg_sandbox.txt")))
+            why = $"the game folder {full} has no sbg_sandbox.txt (sandbox game folders only, never the real game)";
+        else if (string.Equals(Path.GetFullPath(appData).TrimEnd(Path.DirectorySeparatorChar), own, StringComparison.OrdinalIgnoreCase))
+            why = "APPDATA is this PC's own settings folder (give a test folder)";
+        if (why != null)
+        {
+            Console.Error.WriteLine($"{mode} refused: {why}");
+            Console.Error.Flush();
+            Shutdown(2);
+            return;
+        }
+        AppSettings.DirOverride = appData;
+        var settings = AppSettings.Load();
+        settings.GamePath = full;
+        settings.Save();
+        ModSwitcher2.MainWindow.DevRun = run;
+        StartPlayerCheck(outPath, appData, "");
+    }
 }
 
 /// <summary>
@@ -34,22 +62,48 @@ public partial class MainWindow
 {
     public static string? PlayerCheckOut, PlayerCheckSteps;
     public static List<string>? PlayerCheckToasts;
+    /// <summary>Another hidden test mode that uses this start-up (App.StartDevRun); null = --player-check itself.</summary>
+    internal static Func<MainWindow, Task<int>>? DevRun;
+    /// <summary>True while the window's game folder is still a sandbox. A test mode asks before every click that can write,
+    /// because a click can change the game folder (Detect, Browse).</summary>
+    internal bool DevInSandbox => _settings.GamePath is { Length: > 0 } g && File.Exists(Path.Combine(g, "sbg_sandbox.txt"));
     readonly List<string> PlayerCheckNotes = new();   // a wait that ran out: written into the report, never silent
     int _pcLogAt;                                     // the activity log written so far (each report has the new lines only)
 
+    /// <summary>The status reads a normal start does, and a wait until their answers are on screen.</summary>
+    async Task PcStartAsync()
+    {
+        PlayerCheckToasts = new List<string>();
+        RefreshStatus();
+        await RefreshScriptLoaderAsync();
+        _otherLoaderScanned = null; await RefreshOtherLoaderAsync();
+        await PcSettle();
+    }
+
+    async Task RunDevAsync(Func<MainWindow, Task<int>> run)
+    {
+        int code = 1;
+        try
+        {
+            await PcStartAsync();
+            foreach (var note in PlayerCheckNotes) Console.Error.WriteLine(note);
+            code = await run(this);
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); }
+        Console.Error.Flush();
+        Application.Current.Shutdown(code);
+    }
+
     async Task RunPlayerCheckAsync()
     {
+        if (DevRun is { } run) { await RunDevAsync(run); return; }
         var o = new List<string>();
         try
         {
-            var game = _settings.GamePath;
-            if (string.IsNullOrEmpty(game) || !File.Exists(Path.Combine(game, "sbg_sandbox.txt")))
+            if (!DevInSandbox)
                 throw new InvalidOperationException("refused: the game folder has no sbg_sandbox.txt (never the real game)");
-            PlayerCheckToasts = new List<string>();
-            RefreshStatus();
-            await RefreshScriptLoaderAsync();
-            _otherLoaderScanned = null; await RefreshOtherLoaderAsync();
-            await PcSettle();
+            var game = _settings.GamePath!;
+            await PcStartAsync();
             PcReport(o, "start", game);
             int n = 0;
             foreach (var raw in File.ReadAllLines(PlayerCheckSteps!))
