@@ -1,7 +1,7 @@
 <Window x:Class="ModSwitcher2.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SBG Mod Switcher" Width="1180" Height="760" MinWidth="960" MinHeight="640"
+        Title="SBG Mod Switcher" AutomationProperties.AutomationId="shell.window" Width="1180" Height="760" MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen" Background="{StaticResource ThBg}"
         Foreground="{StaticResource Txt}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
         AllowDrop="True" DragEnter="Pack_DragEnter" DragOver="Pack_DragOver" DragLeave="Pack_DragLeave" Drop="Pack_Drop">
@@ -73,17 +73,17 @@
       <!-- Top bar: search everything (Ctrl+K) + status chips -->
       <Border Grid.Row="0" Height="{StaticResource ThTopHeight}" BorderBrush="{StaticResource ThLine}" BorderThickness="0,0,0,1" Padding="22,0">
         <DockPanel LastChildFill="False">
-          <StackPanel x:Name="TopChips" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Border x:Name="GameChip" Style="{StaticResource ThChip}" ToolTip="Is God of War Ragnarök running?">
+          <StackPanel x:Name="TopChips" AutomationProperties.AutomationId="top.chips" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border x:Name="GameChip" AutomationProperties.AutomationId="top.game" Style="{StaticResource ThChip}" ToolTip="Is God of War Ragnarök running?">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse x:Name="GameDot" Width="7" Height="7" Fill="{StaticResource ThMuted}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="GameDotText" Text="Checking" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
+                <Ellipse x:Name="GameDot" AutomationProperties.AutomationId="top.game.dot" Width="7" Height="7" Fill="{StaticResource ThMuted}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="GameDotText" AutomationProperties.AutomationId="top.game.state" Text="Checking" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
               </StackPanel>
             </Border>
-            <Border x:Name="LoaderChip" Style="{StaticResource ThChip}" ToolTip="Mod loader: the SBG loader (version.dll) or GoWR MIO">
+            <Border x:Name="LoaderChip" AutomationProperties.AutomationId="top.loader" Style="{StaticResource ThChip}" ToolTip="Mod loader: the SBG loader (version.dll) or GoWR MIO">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse x:Name="LoaderDot" Width="7" Height="7" Fill="{StaticResource ThMuted}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="LoaderChipText" Text="Loader" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
+                <Ellipse x:Name="LoaderDot" AutomationProperties.AutomationId="top.loader.dot" Width="7" Height="7" Fill="{StaticResource ThMuted}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="LoaderChipText" AutomationProperties.AutomationId="top.loader.state" Text="Loader" Foreground="{StaticResource ThMuted}" FontSize="12.5" Margin="7,0,0,1" VerticalAlignment="Center"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -91,7 +91,7 @@
           <!-- the search field: the outer border is the focus glow, the inner one the box -->
           <Border x:Name="TopSearchGlow" DockPanel.Dock="Left" Width="526" Margin="-3,0,0,0" CornerRadius="15" BorderThickness="3"
                   BorderBrush="Transparent" VerticalAlignment="Center">
-            <Border x:Name="TopSearchBox" Height="38" CornerRadius="{StaticResource ThRadiusMd}" Background="{StaticResource ThCard}"
+            <Border x:Name="TopSearchBox" AutomationProperties.AutomationId="top.searchBox" Height="38" CornerRadius="{StaticResource ThRadiusMd}" Background="{StaticResource ThCard}"
                     BorderBrush="{StaticResource ThLine}" BorderThickness="1" Padding="12,0" Cursor="IBeam"
                     MouseLeftButtonDown="TopSearchBox_MouseDown">
               <DockPanel>
@@ -100,12 +100,12 @@
                   <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
                 </Path>
                 <Border x:Name="TopSearchKbd" DockPanel.Dock="Right" Style="{StaticResource ThKbd}" Margin="8,0,0,0">
-                  <TextBlock x:Name="TopSearchKbdText" Text="Ctrl K" FontSize="11" Foreground="{StaticResource ThMuted}"/>
+                  <TextBlock x:Name="TopSearchKbdText" AutomationProperties.AutomationId="top.search.key" Text="Ctrl K" FontSize="11" Foreground="{StaticResource ThMuted}"/>
                 </Border>
                 <Grid>
                   <TextBlock x:Name="TopSearchHint" Text="Search mods, tweaks, settings..." Foreground="{StaticResource ThFaint}"
                              FontSize="14" VerticalAlignment="Center" Margin="2,0,0,1" IsHitTestVisible="False"/>
-                  <TextBox x:Name="TopSearch" Style="{StaticResource ThSearchText}" TextChanged="TopSearch_Changed"
+                  <TextBox x:Name="TopSearch" AutomationProperties.AutomationId="top.search" Style="{StaticResource ThSearchText}" TextChanged="TopSearch_Changed"
                            PreviewKeyDown="TopSearch_KeyDown" GotKeyboardFocus="TopSearch_GotFocus" LostKeyboardFocus="TopSearch_LostFocus"
                            AutomationProperties.Name="Search mods, tweaks, settings"/>
                 </Grid>
@@ -116,48 +116,48 @@
       </Border>
 
       <!-- Warning banner: only shown when something needs attention -->
-      <Border x:Name="Banner" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource WarnBg}"
+      <Border x:Name="Banner" AutomationProperties.AutomationId="banner" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource WarnBg}"
               BorderBrush="#5A4214" BorderThickness="0,0,0,1" Padding="20,9">
         <DockPanel>
-          <Path x:Name="BannerIcon" Style="{StaticResource Icon}" Data="{StaticResource IcWarn}"
+          <Path x:Name="BannerIcon" AutomationProperties.AutomationId="banner.icon" Style="{StaticResource Icon}" Data="{StaticResource IcWarn}"
                 Stroke="{StaticResource Warn}" Margin="0,0,10,0"/>
-          <Button x:Name="BannerAction" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5"
+          <Button x:Name="BannerAction" AutomationProperties.AutomationId="banner.action" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5"
                   Visibility="Collapsed" Click="BannerAction_Click"/>
-          <TextBlock x:Name="BannerText" Foreground="{StaticResource Warn}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="BannerText" AutomationProperties.AutomationId="banner.text" Foreground="{StaticResource Warn}" VerticalAlignment="Center"/>
         </DockPanel>
       </Border>
 
       <DockPanel Grid.Row="2" Margin="28,20,28,6">
         <!-- the Game Tweaks / mod tabs' own card filter (Ctrl+F); stays until batch C -->
-        <Border x:Name="SearchBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="260" CornerRadius="18"
+        <Border x:Name="SearchBox" AutomationProperties.AutomationId="page.filterBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="260" CornerRadius="18"
                 Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12,0">
           <DockPanel>
             <Path Style="{StaticResource Icon}" Data="{StaticResource IcSearch}" Stroke="{StaticResource Dim}" Margin="0,0,6,0">
               <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
             </Path>
-            <TextBox x:Name="SearchText" BorderThickness="0" Background="Transparent" Padding="2,8"
+            <TextBox x:Name="SearchText" AutomationProperties.AutomationId="page.filter" BorderThickness="0" Background="Transparent" Padding="2,8"
                      TextChanged="Search_Changed" ToolTip="Filter the cards (Ctrl+F)"/>
           </DockPanel>
         </Border>
-        <TextBlock x:Name="PageTitle" Text="Overview" FontSize="{StaticResource ThFontTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock x:Name="PageTitle" AutomationProperties.AutomationId="page.title" Text="Overview" FontSize="{StaticResource ThFontTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
 
       <!-- Background: without it the empty space between cards is not hit-testable and the wheel does nothing there
            (UI walk 2026-10-17: 3 real notches beside a card moved 0 px) -->
-      <ScrollViewer x:Name="PageScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False" Background="Transparent">
+      <ScrollViewer x:Name="PageScroll" AutomationProperties.AutomationId="page.scroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False" Background="Transparent">
         <Grid Margin="28,6,12,28">
 
           <!-- Overview -->
           <!-- Overview (revamp batch B, OverviewView.cs): hero, four status cards, one-line banners, active mods -->
-          <StackPanel x:Name="ViewOverview" Margin="0,0,16,0">
-            <Border x:Name="Hero" Style="{StaticResource ThHero}">
+          <StackPanel x:Name="ViewOverview" AutomationProperties.AutomationId="page.home" Margin="0,0,16,0">
+            <Border x:Name="Hero" AutomationProperties.AutomationId="home.hero" Style="{StaticResource ThHero}">
               <DockPanel>
-                <Border x:Name="HeroIconBox" Style="{StaticResource ThIco}" Width="48" Height="48" CornerRadius="12" Background="{StaticResource ThOkBg}">
+                <Border x:Name="HeroIconBox" AutomationProperties.AutomationId="home.hero.icon" Style="{StaticResource ThIco}" Width="48" Height="48" CornerRadius="12" Background="{StaticResource ThOkBg}">
                   <Path x:Name="HeroIcon" Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Stroke="{StaticResource ThOk}"/>
                 </Border>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button x:Name="HeroAction" Style="{StaticResource Btn}" Padding="12,7" Margin="0,0,8,0" Visibility="Collapsed" Click="HeroAction_Click"/>
-                  <Button Style="{StaticResource Btn}" Padding="12,7" Click="OpenGameFolder_Click" ToolTip="Open the game folder in Explorer">
+                  <Button x:Name="HeroAction" AutomationProperties.AutomationId="home.hero.action" Style="{StaticResource Btn}" Padding="12,7" Margin="0,0,8,0" Visibility="Collapsed" Click="HeroAction_Click"/>
+                  <Button Style="{StaticResource Btn}" Padding="12,7" Click="OpenGameFolder_Click" AutomationProperties.AutomationId="home.openFolder" ToolTip="Open the game folder in Explorer">
                     <StackPanel Orientation="Horizontal">
                       <Path Style="{StaticResource IconFg}" Data="{StaticResource IcFolder}" Margin="0,-4,6,-4">
                         <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
@@ -165,7 +165,7 @@
                       <TextBlock Text="Open folder"/>
                     </StackPanel>
                   </Button>
-                  <Button Style="{StaticResource BtnPri}" Padding="12,7" Margin="8,0,0,0" Click="Refresh_Click" ToolTip="Check the game files again">
+                  <Button Style="{StaticResource BtnPri}" Padding="12,7" Margin="8,0,0,0" Click="Refresh_Click" AutomationProperties.AutomationId="home.refresh" ToolTip="Check the game files again">
                     <StackPanel Orientation="Horizontal">
                       <Path Style="{StaticResource IconFg}" Data="{StaticResource IcRefresh}" Margin="0,-4,6,-4">
                         <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
@@ -175,8 +175,8 @@
                   </Button>
                 </StackPanel>
                 <StackPanel Margin="16,0,12,0" VerticalAlignment="Center">
-                  <TextBlock x:Name="HeroTitle" Text="Checking…" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource ThText}"/>
-                  <TextBlock x:Name="HeroSub" Foreground="{StaticResource ThMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="HeroTitle" AutomationProperties.AutomationId="home.hero.title" Text="Checking…" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource ThText}"/>
+                  <TextBlock x:Name="HeroSub" AutomationProperties.AutomationId="home.hero.sub" Foreground="{StaticResource ThMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </DockPanel>
             </Border>
@@ -188,28 +188,28 @@
               </Grid.ColumnDefinitions>
               <Border Grid.Column="0" Style="{StaticResource ThStatCard}">
                 <DockPanel>
-                  <Border x:Name="FolderIco" Style="{StaticResource ThIco}"><Path x:Name="FolderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcFolder}"/></Border>
+                  <Border x:Name="FolderIco" AutomationProperties.AutomationId="home.folder.icon" Style="{StaticResource ThIco}"><Path x:Name="FolderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcFolder}"/></Border>
                   <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Game folder" Style="{StaticResource ThStatTitle}"/>
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock x:Name="FolderValue" Text="…" Style="{StaticResource ThStatLine}"/>
+                      <TextBlock x:Name="FolderValue" AutomationProperties.AutomationId="home.folder.state" Text="…" Style="{StaticResource ThStatLine}"/>
                       <TextBlock Text=" · " Style="{StaticResource ThStatLine}"/>
-                      <Button Style="{StaticResource ThLink}" Content="Change" Click="ChangeFolder_Click" ToolTip="Pick the folder that holds GoWR.exe"/>
+                      <Button Style="{StaticResource ThLink}" Content="Change" Click="ChangeFolder_Click" AutomationProperties.AutomationId="home.folder.change" ToolTip="Pick the folder that holds GoWR.exe"/>
                     </StackPanel>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border Grid.Column="1" x:Name="ScriptLoaderCard" Style="{StaticResource ThStatCard}">
+              <Border Grid.Column="1" x:Name="ScriptLoaderCard" AutomationProperties.AutomationId="home.loader" Style="{StaticResource ThStatCard}">
                 <DockPanel>
-                  <Border x:Name="ScriptLoaderIco" Style="{StaticResource ThIco}"><Path x:Name="ScriptLoaderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlug}"/></Border>
+                  <Border x:Name="ScriptLoaderIco" AutomationProperties.AutomationId="home.loader.icon" Style="{StaticResource ThIco}"><Path x:Name="ScriptLoaderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlug}"/></Border>
                   <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Script loader" Style="{StaticResource ThStatTitle}"/>
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock x:Name="ScriptLoaderValue" Text="…" Style="{StaticResource ThStatLine}"/>
+                      <TextBlock x:Name="ScriptLoaderValue" AutomationProperties.AutomationId="home.loader.state" Text="…" Style="{StaticResource ThStatLine}"/>
                       <TextBlock x:Name="ScriptLoaderDot" Text=" · " Style="{StaticResource ThStatLine}" Visibility="Collapsed"/>
-                      <Button x:Name="ScriptLoaderLink" Style="{StaticResource ThLink}" Visibility="Collapsed" Click="ScriptLoaderLink_Click"/>
+                      <Button x:Name="ScriptLoaderLink" AutomationProperties.AutomationId="home.loader.link" Style="{StaticResource ThLink}" Visibility="Collapsed" Click="ScriptLoaderLink_Click"/>
                     </StackPanel>
-                    <Button x:Name="ScriptLoaderDll" Style="{StaticResource ThLink}" HorizontalAlignment="Left" Visibility="Collapsed" Click="ScriptLoaderDll_Click"/>
+                    <Button x:Name="ScriptLoaderDll" AutomationProperties.AutomationId="home.loader.dll" Style="{StaticResource ThLink}" HorizontalAlignment="Left" Visibility="Collapsed" Click="ScriptLoaderDll_Click"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -217,8 +217,8 @@
                 <DockPanel>
                   <Border x:Name="GameVerIco" Style="{StaticResource ThIco}"><Path x:Name="GameVerIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlay}" Stroke="{StaticResource ThAccent}"/></Border>
                   <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="GameVerTitle" Text="Game" Style="{StaticResource ThStatTitle}"/>
-                    <TextBlock x:Name="GameVerValue" Text="…" Style="{StaticResource ThStatLine}"/>
+                    <TextBlock x:Name="GameVerTitle" AutomationProperties.AutomationId="home.game.title" Text="Game" Style="{StaticResource ThStatTitle}"/>
+                    <TextBlock x:Name="GameVerValue" AutomationProperties.AutomationId="home.game.state" Text="…" Style="{StaticResource ThStatLine}"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
@@ -227,58 +227,58 @@
             <!-- one-line banners: "mods need the script loader" (warn) and the note about another mod loader -->
             <StackPanel x:Name="OvBanners" Margin="0,14,0,0">
               <!-- clean-state check (OverviewView.cs CleanView): old or foreign files found; hidden when clean -->
-              <Border x:Name="CleanBanner" Style="{StaticResource ThBanner}" Background="{StaticResource ThWarnBg}" BorderBrush="{StaticResource ThWarnLine}" Visibility="Collapsed">
+              <Border x:Name="CleanBanner" AutomationProperties.AutomationId="home.clean" Style="{StaticResource ThBanner}" Background="{StaticResource ThWarnBg}" BorderBrush="{StaticResource ThWarnLine}" Visibility="Collapsed">
                 <DockPanel>
                   <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcWarn}" Stroke="{StaticResource ThWarn}" Margin="0,-3,10,-3">
                     <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
                   </Path>
-                  <Button x:Name="CleanRepair" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Repair" Click="CleanRepair_Click"
+                  <Button x:Name="CleanRepair" AutomationProperties.AutomationId="home.clean.repair" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Repair" Click="CleanRepair_Click"
                           ToolTip="Puts our old files right. Files of other tools are only changed after you say Yes."/>
-                  <Button x:Name="CleanCheck" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Check again" Margin="0,0,8,0" Click="CleanCheck_Click"/>
+                  <Button x:Name="CleanCheck" AutomationProperties.AutomationId="home.clean.check" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Check again" Margin="0,0,8,0" Click="CleanCheck_Click"/>
                   <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="CleanText" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="CleanLog" Foreground="{StaticResource ThText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="CleanText" AutomationProperties.AutomationId="home.clean.text" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="CleanLog" AutomationProperties.AutomationId="home.clean.log" Foreground="{StaticResource ThText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border x:Name="NeedBanner" Style="{StaticResource ThBanner}" Background="{StaticResource ThWarnBg}" BorderBrush="{StaticResource ThWarnLine}" Visibility="Collapsed">
+              <Border x:Name="NeedBanner" AutomationProperties.AutomationId="home.need" Style="{StaticResource ThBanner}" Background="{StaticResource ThWarnBg}" BorderBrush="{StaticResource ThWarnLine}" Visibility="Collapsed">
                 <DockPanel>
                   <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcWarn}" Stroke="{StaticResource ThWarn}" Margin="0,-3,10,-3">
                     <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
                   </Path>
-                  <Button x:Name="NeedAction" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn loader on" Click="TurnLoaderOn_Click"/>
-                  <TextBlock x:Name="NeedText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
+                  <Button x:Name="NeedAction" AutomationProperties.AutomationId="home.need.turnOn" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn loader on" Click="TurnLoaderOn_Click"/>
+                  <TextBlock x:Name="NeedText" AutomationProperties.AutomationId="home.need.text" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
-              <Border x:Name="OtherLoaderBanner" Style="{StaticResource ThBanner}" Visibility="Collapsed">
+              <Border x:Name="OtherLoaderBanner" AutomationProperties.AutomationId="home.other" Style="{StaticResource ThBanner}" Visibility="Collapsed">
                 <DockPanel>
                   <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcInfo}" Stroke="{StaticResource ThAccent}" Margin="0,-3,10,-3">
                     <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
                   </Path>
-                  <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Copy diagnostic info" Click="CopyBugReport_Click"
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Copy diagnostic info" Click="CopyBugReport_Click" AutomationProperties.AutomationId="home.other.copy"
                           ToolTip="Versions, game folder, loader, active mods and the last activity lines, ready to paste"/>
-                  <Button x:Name="KratosHookOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
+                  <Button x:Name="KratosHookOff" AutomationProperties.AutomationId="home.other.hookOff" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed"
                           Click="KratosHookOff_Click" ToolTip="Takes our hook files out; the other mod's files stay as they are"/>
-                  <TextBlock x:Name="OtherLoaderText" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="OtherLoaderText" AutomationProperties.AutomationId="home.other.text" VerticalAlignment="Center" Foreground="{StaticResource ThText}" FontSize="13.5" TextWrapping="Wrap"/>
                 </DockPanel>
               </Border>
             </StackPanel>
 
             <DockPanel>
-              <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Margin="0,14,0,0" Click="RestoreAll_Click"
+              <Button DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Margin="0,14,0,0" Click="RestoreAll_Click" AutomationProperties.AutomationId="home.restoreAll"
                       Foreground="{StaticResource ThBad}" ToolTip="Put every mod back to vanilla" Content="Restore all"/>
-              <TextBlock x:Name="ActiveHeader" Text="Active mods" Style="{StaticResource ThSec}"/>
+              <TextBlock x:Name="ActiveHeader" AutomationProperties.AutomationId="home.active.header" Text="Active mods" Style="{StaticResource ThSec}"/>
             </DockPanel>
-            <WrapPanel x:Name="ActiveChips"/>
-            <ContentControl x:Name="ActiveEmpty" Style="{StaticResource Empty}" Tag="{StaticResource IcCheck}"
+            <WrapPanel x:Name="ActiveChips" AutomationProperties.AutomationId="home.active.chips"/>
+            <ContentControl x:Name="ActiveEmpty" AutomationProperties.AutomationId="home.active.empty" Style="{StaticResource Empty}" Tag="{StaticResource IcCheck}"
                             Content="Checking your game files…" HorizontalAlignment="Left" MinWidth="420"/>
             <!-- mod packs: built in PacksView.cs (installed packs + the install drop zone) -->
-            <StackPanel x:Name="PacksSection"/>
-            <StackPanel x:Name="CommunityRow" Visibility="Collapsed">
+            <StackPanel x:Name="PacksSection" AutomationProperties.AutomationId="home.packs"/>
+            <StackPanel x:Name="CommunityRow" AutomationProperties.AutomationId="home.community" Visibility="Collapsed">
               <TextBlock Text="Community" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,18,0,10"
                          Typography.Capitals="AllSmallCaps"/>
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="DiscordButton" Style="{StaticResource Btn}" Padding="10,6" Visibility="Collapsed"
+                <Button x:Name="DiscordButton" AutomationProperties.AutomationId="home.discord" Style="{StaticResource Btn}" Padding="10,6" Visibility="Collapsed"
                         Click="Community_Click" ToolTip="Help, bug reports and votes on the next mod">
                   <StackPanel Orientation="Horizontal">
                     <Path Style="{StaticResource IconFg}" Data="{StaticResource IcUsers}" Margin="0,-4,6,-4">
@@ -287,7 +287,7 @@
                     <TextBlock Text="Discord"/>
                   </StackPanel>
                 </Button>
-                <Button x:Name="NexusButton" Style="{StaticResource Btn}" Padding="10,6" Margin="8,0,0,0" Visibility="Collapsed"
+                <Button x:Name="NexusButton" AutomationProperties.AutomationId="home.nexus" Style="{StaticResource Btn}" Padding="10,6" Margin="8,0,0,0" Visibility="Collapsed"
                         Click="Community_Click" ToolTip="Updates and new versions">
                   <StackPanel Orientation="Horizontal">
                     <Path Style="{StaticResource IconFg}" Data="{StaticResource IcHome}" Margin="0,-4,6,-4">
@@ -300,13 +300,13 @@
             </StackPanel>
           </StackPanel>
 
-          <WrapPanel x:Name="ViewBoss" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewCompanions" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewValhalla" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewTweaks" Visibility="Collapsed"/>
+          <WrapPanel x:Name="ViewBoss" AutomationProperties.AutomationId="page.boss" Visibility="Collapsed"/>
+          <WrapPanel x:Name="ViewCompanions" AutomationProperties.AutomationId="page.companions" Visibility="Collapsed"/>
+          <WrapPanel x:Name="ViewValhalla" AutomationProperties.AutomationId="page.valhalla" Visibility="Collapsed"/>
+          <WrapPanel x:Name="ViewTweaks" AutomationProperties.AutomationId="page.tweaks" Visibility="Collapsed"/>
 
           <!-- Settings -->
-          <WrapPanel x:Name="ViewSettings" Visibility="Collapsed">
+          <WrapPanel x:Name="ViewSettings" AutomationProperties.AutomationId="page.settings" Visibility="Collapsed">
             <Border Style="{StaticResource CardBox}" Width="460">
               <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
@@ -315,15 +315,15 @@
                   </Border>
                   <TextBlock Text="Game folder" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBox x:Name="PathBox" IsReadOnly="True"/>
+                <TextBox x:Name="PathBox" AutomationProperties.AutomationId="settings.gamePath" IsReadOnly="True"/>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                  <Button Style="{StaticResource Btn}" Click="Browse_Click" ToolTip="Pick the folder that holds GoWR.exe">
+                  <Button Style="{StaticResource Btn}" Click="Browse_Click" AutomationProperties.AutomationId="settings.browse" ToolTip="Pick the folder that holds GoWR.exe">
                     <StackPanel Orientation="Horizontal">
                       <Path Style="{StaticResource IconFg}" Data="{StaticResource IcFolder}" Margin="0,-3,8,-3"/>
                       <TextBlock Text="Browse"/>
                     </StackPanel>
                   </Button>
-                  <Button Style="{StaticResource Btn}" Click="Detect_Click" Margin="8,0,0,0" ToolTip="Search the Steam libraries again">
+                  <Button Style="{StaticResource Btn}" Click="Detect_Click" AutomationProperties.AutomationId="settings.detect" Margin="8,0,0,0" ToolTip="Search the Steam libraries again">
                     <StackPanel Orientation="Horizontal">
                       <Path Style="{StaticResource IconFg}" Data="{StaticResource IcSearch}" Margin="0,-3,8,-3"/>
                       <TextBlock Text="Detect"/>
@@ -339,18 +339,18 @@
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IcInfo}" Stroke="{StaticResource Warn}"/>
                   </Border>
                   <TextBlock Text="About" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="VersionValue" Text="v2" Foreground="{StaticResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"
+                  <TextBlock x:Name="VersionValue" AutomationProperties.AutomationId="settings.version" Text="v2" Foreground="{StaticResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"
                              ToolTip="Mod Switcher version"/>
                 </StackPanel>
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Dim}"
                            Text="Unofficial fan tool. Not affiliated with Santa Monica Studio or Sony Interactive Entertainment. Use at your own risk."/>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                  <Button Style="{StaticResource Btn}" Content="Disclaimer" Click="ShowDisclaimer_Click"/>
-                  <Button x:Name="GuideButton" Style="{StaticResource Btn}" Content="Guide" Margin="8,0,0,0" Click="ShowGuide_Click"
+                  <Button Style="{StaticResource Btn}" Content="Disclaimer" Click="ShowDisclaimer_Click" AutomationProperties.AutomationId="settings.disclaimer"/>
+                  <Button x:Name="GuideButton" AutomationProperties.AutomationId="settings.guide" Style="{StaticResource Btn}" Content="Guide" Margin="8,0,0,0" Click="ShowGuide_Click"
                           ToolTip="The first-start guide: game folder, mod loader, first mod"/>
-                  <Button Style="{StaticResource Btn}" Content="Copy bug report" Margin="8,0,0,0" Click="CopyBugReport_Click"
+                  <Button Style="{StaticResource Btn}" Content="Copy bug report" AutomationProperties.AutomationId="settings.copyReport" Margin="8,0,0,0" Click="CopyBugReport_Click"
                           ToolTip="Version, game folder, active mods and the last 50 activity lines, ready to paste"/>
-                  <Button Style="{StaticResource Btn}" Content="Settings folder" Margin="8,0,0,0" Click="OpenSettingsDir_Click"
+                  <Button Style="{StaticResource Btn}" Content="Settings folder" Margin="8,0,0,0" Click="OpenSettingsDir_Click" AutomationProperties.AutomationId="settings.dataFolder"
                           ToolTip="Where this app keeps its settings"/>
                 </StackPanel>
               </StackPanel>
@@ -361,14 +361,14 @@
       </ScrollViewer>
 
       <!-- Apply bar: shown on every tab while there are edits; nothing is written before Apply -->
-      <Border x:Name="ApplyBar" Grid.Row="3" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+      <Border x:Name="ApplyBar" AutomationProperties.AutomationId="apply.bar" Grid.Row="3" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
               Margin="0,0,0,18" Padding="18,10,10,10" CornerRadius="16" Background="{StaticResource Panel}"
               BorderBrush="{StaticResource Warn}" BorderThickness="1" Panel.ZIndex="5">
         <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.6" Color="Black"/></Border.Effect>
         <StackPanel Orientation="Horizontal">
           <Ellipse Width="9" Height="9" Fill="{StaticResource Warn}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-          <TextBlock x:Name="ApplyBarText" VerticalAlignment="Center" Margin="0,0,18,0"/>
-          <Button Style="{StaticResource Btn}" Padding="12,7" Click="DiscardAll_Click" ToolTip="Undo every edit (nothing was written yet)">
+          <TextBlock x:Name="ApplyBarText" AutomationProperties.AutomationId="apply.count" VerticalAlignment="Center" Margin="0,0,18,0"/>
+          <Button Style="{StaticResource Btn}" Padding="12,7" Click="DiscardAll_Click" AutomationProperties.AutomationId="apply.discard" ToolTip="Undo every edit (nothing was written yet)">
             <StackPanel Orientation="Horizontal">
               <Path Style="{StaticResource IconFg}" Data="{StaticResource IcUndo}" Margin="0,-4,6,-4">
                 <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
@@ -376,7 +376,7 @@
               <TextBlock Text="Discard"/>
             </StackPanel>
           </Button>
-          <Button Style="{StaticResource BtnPri}" Padding="14,7" Margin="8,0,0,0" Click="ReviewApply_Click"
+          <Button Style="{StaticResource BtnPri}" Padding="14,7" Margin="8,0,0,0" Click="ReviewApply_Click" AutomationProperties.AutomationId="apply.go"
                   ToolTip="Review the list, then apply (Ctrl+S)">
             <StackPanel Orientation="Horizontal">
               <Path Style="{StaticResource IconFg}" Data="{StaticResource IcCheck}" Margin="0,-4,6,-4">
@@ -391,26 +391,26 @@
       <!-- Activity: last action on one line; click to open the full list -->
       <Border Grid.Row="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
         <StackPanel>
-          <Border x:Name="ActivityList" Visibility="Collapsed" Height="170" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+          <Border x:Name="ActivityList" AutomationProperties.AutomationId="activity.list" Visibility="Collapsed" Height="170" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8">
                 <Button Style="{StaticResource Btn}" Content="Report a problem" Padding="10,5"
-                        Click="ReportProblem_Click" ToolTip="Copies a report (version, errors, MIO log; no personal paths) and opens Discord. Paste it in #bug-reports."/>
+                        Click="ReportProblem_Click" AutomationProperties.AutomationId="activity.report" ToolTip="Copies a report (version, errors, MIO log; no personal paths) and opens Discord. Paste it in #bug-reports."/>
                 <Button Style="{StaticResource Btn}" Content="Copy log" Padding="10,5" Margin="0,6,0,0"
-                        Click="CopyLog_Click" ToolTip="Copy the whole activity log"/>
+                        Click="CopyLog_Click" AutomationProperties.AutomationId="activity.copyLog" ToolTip="Copy the whole activity log"/>
               </StackPanel>
-              <ScrollViewer x:Name="ActivityScroll" VerticalScrollBarVisibility="Auto" Padding="20,8,0,8" Background="Transparent">
+              <ScrollViewer x:Name="ActivityScroll" AutomationProperties.AutomationId="activity.scroll" VerticalScrollBarVisibility="Auto" Padding="20,8,0,8" Background="Transparent">
                 <!-- the hint shows until the first line: Log() replaces the whole text -->
-                <TextBlock x:Name="ActivityText" Foreground="{StaticResource Dim}" FontFamily="Consolas" FontSize="12"
+                <TextBlock x:Name="ActivityText" AutomationProperties.AutomationId="activity.text" Foreground="{StaticResource Dim}" FontFamily="Consolas" FontSize="12"
                            Text="Nothing yet in this session. Applied changes, checks and errors show up here; Copy log copies the full log file."/>
               </ScrollViewer>
             </DockPanel>
           </Border>
-          <Button Style="{StaticResource Bare}" Click="ActivityToggle_Click" ToolTip="Show / hide the activity log">
+          <Button Style="{StaticResource Bare}" Click="ActivityToggle_Click" AutomationProperties.AutomationId="activity.toggle" ToolTip="Show / hide the activity log">
             <DockPanel Margin="20,8" Background="Transparent">
-              <TextBlock x:Name="ActivityArrow" DockPanel.Dock="Right" Text="Activity ▴" Foreground="{StaticResource Dim}"/>
-              <Ellipse x:Name="ActivityDot" Width="8" Height="8" Fill="{StaticResource Dim}" Margin="0,0,10,0"/>
-              <TextBlock x:Name="ActivityLast" Text="Ready" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="ActivityArrow" AutomationProperties.AutomationId="activity.arrow" DockPanel.Dock="Right" Text="Activity ▴" Foreground="{StaticResource Dim}"/>
+              <Ellipse x:Name="ActivityDot" AutomationProperties.AutomationId="activity.dot" Width="8" Height="8" Fill="{StaticResource Dim}" Margin="0,0,10,0"/>
+              <TextBlock x:Name="ActivityLast" AutomationProperties.AutomationId="activity.last" Text="Ready" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
           </Button>
         </StackPanel>
@@ -418,16 +418,16 @@
 
       <!-- ===== Search results (SearchIndex.cs): a dim layer over the page + the panel under the box.
            The rows are made once (MainWindow.xaml.cs SearchRowsBuild) and only refilled per key press. ===== -->
-      <Border x:Name="SearchScrim" Grid.Row="1" Grid.RowSpan="4" Background="{StaticResource ThScrim}" Visibility="Collapsed"
+      <Border x:Name="SearchScrim" AutomationProperties.AutomationId="search.scrim" Grid.Row="1" Grid.RowSpan="4" Background="{StaticResource ThScrim}" Visibility="Collapsed"
               Panel.ZIndex="30" MouseLeftButtonDown="SearchScrim_MouseDown"/>
-      <Border x:Name="SearchPanel" Grid.Row="0" Grid.RowSpan="5" Visibility="Collapsed" Panel.ZIndex="31"
+      <Border x:Name="SearchPanel" AutomationProperties.AutomationId="search.panel" Grid.Row="0" Grid.RowSpan="5" Visibility="Collapsed" Panel.ZIndex="31"
               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="22,54,0,0" Width="560" Padding="8"
               Background="{StaticResource ThPopup}" BorderBrush="{StaticResource ThLine2}" BorderThickness="1"
               CornerRadius="{StaticResource ThRadius}">
         <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="12" Opacity="0.75" Color="Black"/></Border.Effect>
         <StackPanel>
-          <StackPanel x:Name="SearchRows"/>
-          <TextBlock x:Name="SearchNone" Text="Nothing found" Foreground="{StaticResource ThMuted}" Margin="10,10,10,8" Visibility="Collapsed"/>
+          <StackPanel x:Name="SearchRows" AutomationProperties.AutomationId="search.rows"/>
+          <TextBlock x:Name="SearchNone" AutomationProperties.AutomationId="search.none" Text="Nothing found" Foreground="{StaticResource ThMuted}" Margin="10,10,10,8" Visibility="Collapsed"/>
           <Border BorderBrush="{StaticResource ThLine}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="10,8,10,2">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="↑↓ move" Foreground="{StaticResource ThFaint}" FontSize="12" Margin="0,0,16,0"/>
@@ -442,7 +442,7 @@
     <!-- ========== Left sidebar: 64 px icon buttons; a short hover slides it open OVER the page (RailOpen / RailClose)
          to show the page names. Column 0 stays 64 px, so the page is never pushed. The Ctrl+N hint of each page is set
          in code (NavTip, MainWindow.xaml.cs) so an edition's renumbered Ctrl+N stays right. ========== -->
-    <Border x:Name="Rail" Grid.Column="0" Grid.ColumnSpan="2" Width="64" HorizontalAlignment="Left" Panel.ZIndex="35" ClipToBounds="True"
+    <Border x:Name="Rail" AutomationProperties.AutomationId="nav.rail" Grid.Column="0" Grid.ColumnSpan="2" Width="64" HorizontalAlignment="Left" Panel.ZIndex="35" ClipToBounds="True"
             Background="{StaticResource ThPanel}" BorderBrush="{StaticResource ThLine}" BorderThickness="0,0,1,0">
       <Border.Effect><DropShadowEffect x:Name="RailShade" BlurRadius="24" ShadowDepth="0" Opacity="0" Color="Black" RenderingBias="Performance"/></Border.Effect>
       <Border.Triggers>
@@ -456,75 +456,75 @@
               <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
             </Path>
           </Border>
-          <TextBlock x:Name="RailTitle" Text="Mod Switcher" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource ThText}"
+          <TextBlock x:Name="RailTitle" AutomationProperties.AutomationId="nav.title" Text="Mod Switcher" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource ThText}"
                      Margin="12,0,0,1" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <RadioButton x:Name="TabSettings" DockPanel.Dock="Bottom" Style="{StaticResource ThNav}" Tag="Settings" Checked="Tab_Checked"
+        <RadioButton x:Name="TabSettings" AutomationProperties.AutomationId="nav.settings" DockPanel.Dock="Bottom" Style="{StaticResource ThNav}" Tag="Settings" Checked="Tab_Checked"
                      AutomationProperties.Name="Settings">
           <Path Style="{StaticResource ThIcon}" Data="{StaticResource IcGear}"/>
         </RadioButton>
 
         <StackPanel>
-          <RadioButton x:Name="TabOverview" Style="{StaticResource ThNav}" Tag="Overview" IsChecked="True" Checked="Tab_Checked"
+          <RadioButton x:Name="TabOverview" AutomationProperties.AutomationId="nav.home" Style="{StaticResource ThNav}" Tag="Overview" IsChecked="True" Checked="Tab_Checked"
                        AutomationProperties.Name="Overview">
             <Path Style="{StaticResource ThIcon}" Data="{StaticResource IcHome}"/>
           </RadioButton>
-          <RadioButton x:Name="TabBoss" Style="{StaticResource ThNav}" Tag="Boss Fights" Checked="Tab_Checked" AutomationProperties.Name="Boss Fights">
-            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcSword}"/><Ellipse x:Name="DotBoss" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
+          <RadioButton x:Name="TabBoss" AutomationProperties.AutomationId="nav.boss" Style="{StaticResource ThNav}" Tag="Boss Fights" Checked="Tab_Checked" AutomationProperties.Name="Boss Fights">
+            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcSword}"/><Ellipse x:Name="DotBoss" AutomationProperties.AutomationId="nav.boss.dot" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
           </RadioButton>
-          <RadioButton x:Name="TabCompanions" Style="{StaticResource ThNav}" Tag="Companions" Checked="Tab_Checked" AutomationProperties.Name="Companions">
-            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcUsers}"/><Ellipse x:Name="DotCompanions" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
+          <RadioButton x:Name="TabCompanions" AutomationProperties.AutomationId="nav.companions" Style="{StaticResource ThNav}" Tag="Companions" Checked="Tab_Checked" AutomationProperties.Name="Companions">
+            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcUsers}"/><Ellipse x:Name="DotCompanions" AutomationProperties.AutomationId="nav.companions.dot" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
           </RadioButton>
-          <RadioButton x:Name="TabValhalla" Style="{StaticResource ThNav}" Tag="Valhalla" Checked="Tab_Checked" AutomationProperties.Name="Valhalla">
-            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcShield}"/><Ellipse x:Name="DotValhalla" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
+          <RadioButton x:Name="TabValhalla" AutomationProperties.AutomationId="nav.valhalla" Style="{StaticResource ThNav}" Tag="Valhalla" Checked="Tab_Checked" AutomationProperties.Name="Valhalla">
+            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcShield}"/><Ellipse x:Name="DotValhalla" AutomationProperties.AutomationId="nav.valhalla.dot" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
           </RadioButton>
-          <RadioButton x:Name="TabTweaks" Style="{StaticResource ThNav}" Tag="Game Tweaks" Checked="Tab_Checked" AutomationProperties.Name="Game Tweaks">
-            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcSliders}"/><Ellipse x:Name="DotTweaks" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
+          <RadioButton x:Name="TabTweaks" AutomationProperties.AutomationId="nav.tweaks" Style="{StaticResource ThNav}" Tag="Game Tweaks" Checked="Tab_Checked" AutomationProperties.Name="Game Tweaks">
+            <Grid><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcSliders}"/><Ellipse x:Name="DotTweaks" AutomationProperties.AutomationId="nav.tweaks.dot" Width="7" Height="7" Fill="{StaticResource ThWarn}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-2,0" Visibility="Collapsed"/></Grid>
           </RadioButton>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <!-- ========== Toast: result of the last action, fades out ========== -->
-    <Border x:Name="Toast" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="40" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+    <Border x:Name="Toast" AutomationProperties.AutomationId="toast" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="40" HorizontalAlignment="Right" VerticalAlignment="Bottom"
             Margin="0,0,22,56" CornerRadius="12" Padding="16,11" BorderThickness="1" MaxWidth="520" IsHitTestVisible="False">
       <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" Color="Black"/></Border.Effect>
       <StackPanel Orientation="Horizontal">
-        <Path x:Name="ToastIcon" Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Margin="0,0,10,0"/>
-        <TextBlock x:Name="ToastText" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"/>
+        <Path x:Name="ToastIcon" AutomationProperties.AutomationId="toast.icon" Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Margin="0,0,10,0"/>
+        <TextBlock x:Name="ToastText" AutomationProperties.AutomationId="toast.text" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"/>
       </StackPanel>
     </Border>
 
     <!-- ========== Review box: the edits that Apply will write, one row each, with a delete button ========== -->
-    <Grid x:Name="Confirm" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="45">
+    <Grid x:Name="Confirm" AutomationProperties.AutomationId="review.overlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="45">
       <Border Width="600" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
               CornerRadius="18" Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel>
           <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="14" Background="{StaticResource OkBg}">
             <Path Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Stroke="{StaticResource Ok}"/>
           </Border>
-          <TextBlock x:Name="ConfirmTitle" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,12"/>
+          <TextBlock x:Name="ConfirmTitle" AutomationProperties.AutomationId="review.title" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,12"/>
           <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" Background="Transparent">
-            <StackPanel x:Name="ConfirmRows"/>
+            <StackPanel x:Name="ConfirmRows" AutomationProperties.AutomationId="review.rows"/>
           </ScrollViewer>
-          <TextBlock x:Name="ConfirmNote" Foreground="{StaticResource Dim}" FontSize="12" TextWrapping="Wrap"
+          <TextBlock x:Name="ConfirmNote" AutomationProperties.AutomationId="review.note" Foreground="{StaticResource Dim}" FontSize="12" TextWrapping="Wrap"
                      HorizontalAlignment="Center" Margin="0,10,0,0"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
-            <Button x:Name="ConfirmNo" Style="{StaticResource Btn}" Content="Cancel" Padding="18,9" IsCancel="True" Click="ConfirmNo_Click"/>
-            <Button x:Name="ConfirmYes" Style="{StaticResource BtnPri}" Padding="18,9" Margin="10,0,0,0" Click="ConfirmYes_Click"/>
+            <Button x:Name="ConfirmNo" AutomationProperties.AutomationId="review.cancel" Style="{StaticResource Btn}" Content="Cancel" Padding="18,9" IsCancel="True" Click="ConfirmNo_Click"/>
+            <Button x:Name="ConfirmYes" AutomationProperties.AutomationId="review.apply" Style="{StaticResource BtnPri}" Padding="18,9" Margin="10,0,0,0" Click="ConfirmYes_Click"/>
           </StackPanel>
         </StackPanel>
       </Border>
     </Grid>
 
     <!-- ========== Mod pack install / remove overlay and the drag-over glow (PacksView.cs) ========== -->
-    <Grid x:Name="GuideOverlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#D00D1014" Panel.ZIndex="45"/>
-    <Grid x:Name="PackOverlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="46"/>
-    <Grid x:Name="DropGlow" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="47" IsHitTestVisible="False"/>
+    <Grid x:Name="GuideOverlay" AutomationProperties.AutomationId="guide.overlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#D00D1014" Panel.ZIndex="45"/>
+    <Grid x:Name="PackOverlay" AutomationProperties.AutomationId="pack.overlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="46"/>
+    <Grid x:Name="DropGlow" AutomationProperties.AutomationId="pack.dropGlow" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="47" IsHitTestVisible="False"/>
 
     <!-- ========== First-run disclaimer (over everything) ========== -->
-    <Grid x:Name="Disclaimer" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="50">
+    <Grid x:Name="Disclaimer" AutomationProperties.AutomationId="disclaimer" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#C0000000" Panel.ZIndex="50">
       <Border Width="470" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
               CornerRadius="18" Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel>
@@ -548,8 +548,8 @@
             <Path Style="{StaticResource Icon}" Data="{StaticResource IcRestart}"/>
             <TextBlock Text="Turn mods off before reporting game bugs." Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Dim}"/>
           </StackPanel>
-          <CheckBox x:Name="AgreeBox" Content="I understand" HorizontalAlignment="Center" Margin="0,18,0,14"/>
-          <Button x:Name="AgreeButton" Style="{StaticResource BtnPri}" Content="Continue" HorizontalAlignment="Center"
+          <CheckBox x:Name="AgreeBox" AutomationProperties.AutomationId="disclaimer.agree" Content="I understand" HorizontalAlignment="Center" Margin="0,18,0,14"/>
+          <Button x:Name="AgreeButton" AutomationProperties.AutomationId="disclaimer.continue" Style="{StaticResource BtnPri}" Content="Continue" HorizontalAlignment="Center"
                   Padding="22,10" IsEnabled="{Binding IsChecked, ElementName=AgreeBox}" Click="Agree_Click"/>
         </StackPanel>
       </Border>
