@@ -61,7 +61,7 @@ public partial class App
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), bar (the Apply bar), review (the open Review box), guide (open or -).
+/// ">N" = preset N picked, not applied), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -234,6 +234,8 @@ public partial class MainWindow
         o.Add("dll\t" + (ScriptLoaderDll.Visibility == Visibility.Visible ? ScriptLoaderDll.Content as string : "-"));
         o.Add("cards\t" + string.Join(" | ", _cards.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k =>
             $"{k}={(_active.TryGetValue(k, out var on) ? on : -1)}" + (_pending.TryGetValue(k, out var pick) ? $">{pick}" : ""))));
+        o.Add("half\t" + string.Join(" | ", _cards.Values.Where(c => c.CustomPill.Visibility == Visibility.Visible)
+            .Select(c => $"{c.Group.Id}: {c.CustomPill.ToolTip} / {c.WarnLine.Text}").OrderBy(x => x, StringComparer.Ordinal)));
         o.Add("bar\t" + (ApplyBar.Visibility == Visibility.Visible ? ApplyBarText.Text : "-"));
         o.Add("review\t" + (Confirm.Visibility == Visibility.Visible
             ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));

@@ -88,9 +88,14 @@ public partial class App : Application
                 var data = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("mods.json not found");
                 var cat = ModCatalog.Load(DataRoot.CatalogPath(data), Edition.Load(data));
                 var m = new ModMatcher(game, data);
+                // --data = an installed pack: read and turned off as in the window, beside the other packs (PackClash.cs)
+                var full = Path.GetFullPath(data).TrimEnd('\\', '/');
+                bool installed = string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(Packs.Dir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                var clash = installed ? PackClash.Installed(game) : null;
+                if (installed) foreach (var g in cat.Groups) { g.Root = full; g.PackId = Path.GetFileName(full); }
                 if (a[0] == "--status")
                 {
-                    foreach (var g in cat.Groups) o.WriteLine($"{g.Id}\t{m.Check(g)}\t{g.Presets.Count}");
+                    foreach (var g in cat.Groups) o.WriteLine($"{g.Id}\t{clash?.Read(g).Index ?? m.Check(g)}\t{g.Presets.Count}");
                     return 0;
                 }
                 // --apply <group id> <preset index> --game D [--data D] [--recycle D]
@@ -98,7 +103,13 @@ public partial class App : Application
                 // through tools/install.py; this mode is for sandbox tests).
                 if (Opt("--game") == null) throw new ArgumentException("--apply needs --game <folder>");
                 var grp = cat.Groups.FirstOrDefault(g => g.Id == a[1]) ?? throw new ArgumentException("no group " + a[1]);
-                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader") }.Apply(grp.Presets[int.Parse(a[2])]);
+                var preset = grp.Presets[int.Parse(a[2])];
+                if (clash != null && preset == grp.Presets[grp.Vanilla])
+                {
+                    (preset, var left) = clash.ForOff(grp, packGoes: false);
+                    foreach (var line in left) o.WriteLine(line);
+                }
+                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader") }.Apply(preset);
                 foreach (var line in r.Log) o.WriteLine(line);
                 foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
@@ -392,14 +403,20 @@ public partial class App : Application
             case "--rules":
             {
                 // --rules FILE [--data D] [--pack ZIP]... : FILE = a RuleState as JSON; prints "key<TAB>warning" lines
-                // (tests only). Each --pack zip adds its rules the way PacksView.AddPackGroups does.
+                // (tests only). Each --pack zip adds its rules and its groups the way PacksView.AddPackGroups does.
                 var d = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("data root not found");
                 var rcat = ModCatalog.Load(DataRoot.CatalogPath(d), Edition.Load(d));
                 for (int i = 2; i + 1 < a.Length; i++)
-                    if (a[i] == "--pack") rcat.Rules.AddRange(PackManifest.FromZip(a[i + 1], PackManifest.AppVersion).Catalog.Rules);
+                    if (a[i] == "--pack")
+                    {
+                        var man = PackManifest.FromZip(a[i + 1], PackManifest.AppVersion);
+                        foreach (var g in man.Catalog.Groups) g.PackId = man.Info.Id;
+                        rcat.Rules.AddRange(man.Catalog.Rules);
+                        rcat.Groups.AddRange(man.Catalog.Groups);
+                    }
                 var st = System.Text.Json.JsonSerializer.Deserialize<RuleState>(File.ReadAllText(a[1]),
                     new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new RuleState();
-                foreach (var kv in Rules.Check(rcat.Rules, st).OrderBy(k => k.Key, StringComparer.Ordinal))
+                foreach (var kv in Rules.Check(rcat.Rules, st, rcat.Groups).OrderBy(k => k.Key, StringComparer.Ordinal))
                     foreach (var w in kv.Value) o.WriteLine($"{kv.Key}\t{w}");
                 return 0;
             }

@@ -55,6 +55,7 @@ public partial class MainWindow
             text.FontWeight = on || picked ? FontWeights.SemiBold : FontWeights.Normal;
         }
         c.CustomPill.Visibility = idx == -1 ? Visibility.Visible : Visibility.Collapsed;
+        c.CustomPill.ToolTip = _lostTo.TryGetValue(c.Group.Id, out var others) ? others + " now uses some files of this mod" : CustomTip;
         c.EditedTag.Visibility = hasEdit ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -222,9 +223,10 @@ public partial class MainWindow
         }
         int ok = 0, failed = 0; bool full = false;
         _otherLoaderAsk = null;
-        foreach (var g in _catalog.Groups.ToList())
+        // all Off first, then On: an Off after an On could take a file away the new mod just wrote (PackClash.cs)
+        foreach (var g in _catalog.Groups.Where(g => reviewed.ContainsKey(g.Id)).OrderBy(g => reviewed[g.Id] == g.Vanilla ? 0 : 1).ToList())
         {
-            if (!reviewed.TryGetValue(g.Id, out var to)) continue;
+            int to = reviewed[g.Id];
             var r = await ApplyAsync(g, g.Presets[to]);
             if (r == null) failed++; // the edit stays in the list, so the player can retry
             else { ok++; full |= r.Value; _pending.Remove(g.Id); RenderCard(_cards[g.Id]); }

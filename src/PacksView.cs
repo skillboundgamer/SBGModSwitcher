@@ -22,6 +22,7 @@ public partial class MainWindow
     bool _packMode;
     List<InstalledPack> _packs = new();
     bool _packBusy, _loadoutBuilt;
+    readonly SortedSet<string> _packLeftTo = new(StringComparer.Ordinal);   // remove: mods of other packs that kept a shared file
     StackPanel? _packRows;
     TextBlock? _packHeader;
     readonly Dictionary<string, Border> _packRowById = new();
@@ -291,6 +292,7 @@ public partial class MainWindow
                 shownId = pack.Info.Id;
                 AddInstalledPack(pack, cat, old != null);
                 UpdatePendingUi();
+                RebuildSearch();   // Ctrl+K finds the new mods at once (before: only after a new start)
                 PackPerf("install: new cards + row added", sw);
             },
         };
@@ -443,6 +445,7 @@ public partial class MainWindow
         {
             PackStep(p, 0, 0.05);
             bool forced = false;
+            _packLeftTo.Clear();
             bool turnedOff = await TurnPackOffAsync(pack);
             if (!turnedOff)
             {
@@ -485,9 +488,12 @@ public partial class MainWindow
             UpdatePackHeader();
             UpdateActiveChips();
             UpdatePendingUi();
+            RebuildSearch();   // its mods are gone from Ctrl+K too
             PackPerf("remove: cards + row taken away", sw);
             Log($"removed {pack.Info.Title} {pack.Info.Version}" + (forced ? " (a mod was left as it was)" : ""), forced ? "Warn" : "Ok");
-            var sub = forced ? "The mod that could not be turned off kept its files (see Activity)." : "Its game files are vanilla again.";
+            var sub = forced ? "The mod that could not be turned off kept its files (see Activity)."
+                : _packLeftTo.Count > 0 ? $"Its game files are vanilla again. The files that \"{string.Join("\" and \"", _packLeftTo)}\" uses now were left alone."
+                : "Its game files are vanilla again.";
             PackFinish(p, true, pack.Info.Title + " is removed", sub, ("Done", true, ClosePackPanel));
         }
         catch (Exception ex)   // every failure ends in the panel, never a stuck overlay
@@ -502,6 +508,7 @@ public partial class MainWindow
     /// <summary>
     /// Every group of the pack back to its vanilla preset (the normal apply, with its backups); with "loadout", the loader
     /// chain too when no other pack needs it. False when one failed (the pack is then kept). Pending edits of it are dropped.
+    /// A file a mod of another pack uses now stays (PackClash.cs); those mods' names go into _packLeftTo.
     /// </summary>
     async Task<bool> TurnPackOffAsync(InstalledPack pack)
     {
@@ -514,28 +521,33 @@ public partial class MainWindow
         }
         foreach (var g in groups) _pending.Remove(g.Id);
         bool ok = true;
+        var clash = Clash();
         foreach (var g in groups)
         {
-            int idx;
+            PackClash.State st;
             await _io.WaitAsync();   // never check while a preset is being written (same as RefreshModsAsync)
-            try { idx = await Task.Run(() => Matcher(g.Root).Check(g)); }
+            try { st = await Task.Run(() => clash.Read(g)); }
             finally { _io.Release(); }
-            if (idx == g.Vanilla) continue;
-            var r = await ApplyAsync(g, g.Presets[g.Vanilla]);
+            _packLeftTo.UnionWith(st.Others);
+            if (st.Index == g.Vanilla) continue;   // also: all of its files are off or another mod's
+            var r = await ApplyAsync(g, g.Presets[g.Vanilla], packGoes: true);
             ok &= r != null;
         }
         return ok;
     }
 
-    /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout.</summary>
+    /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout or a mod that
+    /// runs through it. When it stays for such a mod, the loadout is switched Off: its card goes, and it would run on.</summary>
     async Task RemoveLoaderIfLastAsync(InstalledPack pack)
     {
         if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return;
         var game = _settings.GamePath!;
+        bool stays = _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
         await _io.WaitAsync();
-        try { foreach (var line in await Task.Run(() => Loader.Remove(game))) Log("  " + line); }
+        try { foreach (var line in await Task.Run(() => stays ? Loadout.SwitchOff(game, pack.Root) : Loader.Remove(game))) Log("  " + line); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("  loader: " + ex.Message, "Bad"); }
         finally { _io.Release(); }
+        if (stays) LoadLoadoutFromDisk();   // the hidden card must not think it is still on
     }
 
     /// <summary>After a turn-off that stopped half-way: cards, chips and the Apply bar show what is on the disk now.</summary>
@@ -559,6 +571,7 @@ public partial class MainWindow
             }
             _active.Remove(g.Id);
             _pending.Remove(g.Id);
+            _lostTo.Remove(g.Id);
         }
         var ids = gone.Select(g => g.Id).ToHashSet();
         _catalog.Groups.RemoveAll(g => ids.Contains(g.Id));

@@ -117,24 +117,22 @@ public sealed partial class ModMatcher
     {
         if (p.Disabled) return false;
         if (p.UsesLoader && !ignoreLoader && !Loader.Present(_game)) return false;   // three File.Exists: the plug-in would not run
-        foreach (var s in p.Steps)
-        {
-            bool ok = s[0] switch
-            {
-                "put" or "putrestart" => SameFile(Path.Combine(_data, s[1]), Path.Combine(_game, s[2])),
-                "rm" => !File.Exists(Path.Combine(_game, s[1])),
-                "recipe" or "reciperestart" => RecipeMatches(s[1], s[2]),
-                "recipe2018" => !Pending2018(s[1], s[2]),   // optional: without 2018 the mod counts as on
-                "restore" or "restorerestart" => RestoreMatches(s[1]),
-                "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
-                "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
-                "waistpatch" => WaistMatches(s[1], s[2]),
-                _ => throw new InvalidDataException("unknown step kind " + s[0]),
-            };
-            if (!ok) return false;
-        }
-        return true;
+        return p.Steps.All(Holds);
     }
+
+    /// <summary>The game is already as this one step wants it.</summary>
+    internal bool Holds(string[] s) => s[0] switch
+    {
+        "put" or "putrestart" => SameFile(Path.Combine(_data, s[1]), Path.Combine(_game, s[2])),
+        "rm" => !File.Exists(Path.Combine(_game, s[1])),
+        "recipe" or "reciperestart" => RecipeMatches(s[1], s[2]),
+        "recipe2018" => !Pending2018(s[1], s[2]),   // optional: without 2018 the mod counts as on
+        "restore" or "restorerestart" => RestoreMatches(s[1]),
+        "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
+        "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
+        "waistpatch" => WaistMatches(s[1], s[2]),
+        _ => throw new InvalidDataException("unknown step kind " + s[0]),
+    };
 
     // ---------- recipes (phase 8a): no game files shipped ----------
 

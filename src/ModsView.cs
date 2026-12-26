@@ -23,6 +23,10 @@ public partial class MainWindow
         public readonly Dictionary<int, string> Missing = new();  // preset index -> source file not found
     }
 
+    const string CustomTip = "The files match none of these presets (changed by hand or by another tool)";
+    /// <summary>Group id -> the names of the mods that have some of its files now, while it is only half in (PackClash.cs).</summary>
+    readonly Dictionary<string, string> _lostTo = new();
+
     ModCatalog? _catalog;
     string? _dataRoot;
     readonly Dictionary<string, ModMatcher> _matchers = new(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +120,7 @@ public partial class MainWindow
         var custom = new Border
         {
             Style = (Style)FindResource("Pill"), Background = Brush("WarnBg"), Visibility = Visibility.Collapsed,
-            ToolTip = "The files match none of these presets (changed by hand or by another tool)",
+            ToolTip = CustomTip,
             Child = new TextBlock { Text = "Custom", Foreground = Brush("Warn") },
         };
         var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
@@ -287,6 +291,8 @@ public partial class MainWindow
                     // Each group is checked on the thread pool; each card updates as soon as its own answer is in.
                     string gameNow = _settings.GamePath!;
                     _loaderWait.Clear();   // a removed pack's group never answers again: start empty, each group sets its own
+                    var clash = Clash();
+                    var custom = new List<ModGroup>();   // asked again below, when every other answer is in
                     await Task.WhenAll(_catalog.Groups.ToList().Select(async g =>
                     {
                         var m = Matcher(g.Root);
@@ -303,9 +309,11 @@ public partial class MainWindow
                         });
                         if (!_cards.TryGetValue(g.Id, out var card)) return;   // its pack was removed meanwhile
                         if (wait >= 0) _loaderWait[g.Id] = wait; else _loaderWait.Remove(g.Id);
-                        _active[g.Id] = idx;
-                        ShowActive(card, idx);
+                        if (idx < 0 && wait < 0) { custom.Add(g); return; }
+                        ShowState(g, new(idx, new()));
                     }));
+                    // no preset fits: another mod may have its files (the hashes are cached now, so this is quick)
+                    foreach (var (g, st) in await Task.Run(() => custom.Select(g => (g, clash.Read(g))).ToList())) ShowState(g, st);
                 }
                 finally { _io.Release(); }
                 _lastModCheck = DateTime.UtcNow;
@@ -335,6 +343,23 @@ public partial class MainWindow
     {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);    }
+
+    /// <summary>The installed mods for one piece of file work. Made on the UI thread (a copy of the list), used off it.</summary>
+    PackClash Clash()
+    {
+        var groups = _catalog!.Groups.ToList();
+        var matchers = groups.Select(g => g.Root).Distinct().ToDictionary(r => r, r => Matcher(r));
+        return new PackClash(groups, r => matchers[r]);
+    }
+
+    /// <summary>What the disk says about one mod, into its card (a mod whose pack was removed meanwhile is skipped).</summary>
+    void ShowState(ModGroup g, PackClash.State st)
+    {
+        if (!_cards.TryGetValue(g.Id, out var card)) return;
+        _active[g.Id] = st.Index;
+        if (st.Index < 0 && st.Others.Count > 0) _lostTo[g.Id] = string.Join(" and ", st.Others.Select(n => $"\"{n}\"")); else _lostTo.Remove(g.Id);
+        ShowActive(card, st.Index);
+    }
 
     void ShowActive(Card c, int idx)
     {

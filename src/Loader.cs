@@ -92,6 +92,15 @@ public static partial class Loader
     internal static bool Shipped(LoaderFile f, byte[] have) =>
         ShippedLf.TryGetValue(f.Game, out var list) && list.Contains(LfSha(have));
 
+    /// <summary>True when one version of a chain file of ours is newer than another. Packs carry their own copies, so an older
+    /// pack must not put its older file over a newer one. A version this app does not know was made after it.</summary>
+    internal static bool Newer(LoaderFile f, byte[] have, byte[] than)
+    {
+        if (!ShippedLf.TryGetValue(f.Game, out var list)) return false;
+        int h = Array.IndexOf(list, LfSha(have)), t = Array.IndexOf(list, LfSha(than));   // newest first, -1 = not known
+        return t >= 0 && h < t;
+    }
+
     /// <summary>The full path of a record's saved earlier file; null = none.</summary>
     internal static string? RecordBackupPath(LoaderRecord r) => r.Backup == null ? null : Path.Combine(Dir, r.Backup);
 
@@ -239,6 +248,7 @@ public static partial class Loader
                 if (File.ReadAllBytes(src).AsSpan().SequenceEqual(have)) continue;
                 // a developer's own copy (not our earlier version) is kept by Install: nothing to write either
                 bool appWrote = recs.Any(r => r.Root == root && r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase) && r.Matches(Sha(have)));
+                if (appWrote && Newer(f, have, File.ReadAllBytes(src))) continue;   // Install keeps the newer one
                 if (appWrote || !Encoding.UTF8.GetString(have).Contains(f.Ours, StringComparison.Ordinal)) return false;
             }
             return true;
@@ -302,6 +312,11 @@ public static partial class Loader
             if (have != null && !appWrote && Encoding.UTF8.GetString(have).Contains(f.Ours, StringComparison.Ordinal))
             {
                 log.Add($"{f.Game}: your own copy is kept");                              // a developer's probe / live.lua
+                continue;
+            }
+            if (appWrote && Newer(f, have!, want))                                         // another pack put a newer one of ours in
+            {
+                log.Add($"{f.Game}: a newer version of ours is in the game, kept");
                 continue;
             }
             // an update keeps the first backup; so does a retired stub whose place is empty now (the file before ours stays known)

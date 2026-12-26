@@ -136,7 +136,8 @@ public static partial class CleanState
             var rec = recs.FirstOrDefault(r => r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase) && r.Matches(sha));
             if (rec == null && !Loader.Shipped(f, have)) continue;
             var want = Loader.SourceBytes(SourceRoot(data), f.Src);
-            bool current = want != null && Loader.LfSha(want) == Loader.LfSha(have);
+            // a newer one (a newer pack put it in) is not old: Repair would put the older one back
+            bool current = want != null && (Loader.LfSha(want) == Loader.LfSha(have) || Loader.Newer(f, have, want));
             bool starter = f.Game == Loader.KratosMain || f.Ours == "SBG hook";
             var rel = Norm(f.Game);
             CleanItem Item(string why, string fix) => new(rel, why, fix) { Kind = "chain", Record = rec };

@@ -5,6 +5,7 @@ namespace ModSwitcher2;
 /// <summary>
 /// Headless pack steps for the scenario tests (batch B, 2026-10-27): the mods-off part of the window's update and
 /// Remove (PacksView.cs TurnPackOffAsync), without the window. Used only by App.xaml.cs --pack-* modes (sandbox tests).
+/// A file another installed pack uses now is left alone, as in the window (PackClash.cs).
 /// Not done here: the Kratos loader chain of the last loadout pack (window: RemoveLoaderIfLastAsync), and a broken
 /// pack folder is an error (the window skips it). Next cut: one UI-free "turn off" core shared with the window.
 /// </summary>
@@ -25,13 +26,15 @@ public static class PackCli
     {
         if (!GameLocator.IsGameDir(game)) throw new PackError("Set the game folder first: its mods must be turned off before it can go.");
         bool ok = true;
-        foreach (var g in PackManifest.FromFolder(p.Root, PackManifest.AppVersion).Catalog.Groups)
+        var clash = PackClash.Installed(game);
+        foreach (var g in PackClash.GroupsOf(p.Root, p.Info.Id))
         {
-            var m = new ModMatcher(game, p.Root);
-            if (m.Check(g) == g.Vanilla) continue;
+            if (clash.Read(g).Index == g.Vanilla) continue;
             try
             {
-                foreach (var line in new ModApplier(game, p.Root, recycle, m).Apply(g.Presets[g.Vanilla]).Log) log.WriteLine(line);
+                var (off, left) = clash.ForOff(g, packGoes: true);
+                foreach (var line in left) log.WriteLine(line);
+                foreach (var line in new ModApplier(game, p.Root, recycle, new ModMatcher(game, p.Root)).Apply(off).Log) log.WriteLine(line);
                 log.WriteLine($"off\t{g.Id}");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)

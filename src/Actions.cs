@@ -27,16 +27,22 @@ public partial class MainWindow
 
     // ---------- apply ----------
 
-    /// <summary>Applies one preset with its card busy. Returns null on failure, else whether a full restart is needed.</summary>
-    async Task<bool?> ApplyAsync(ModGroup g, ModPreset p)
+    /// <summary>Applies one preset with its card busy. Returns null on failure, else whether a full restart is needed.
+    /// Off leaves a file alone that a mod of another pack uses now (PackClash.cs); packGoes = Off for an update or a remove.</summary>
+    async Task<bool?> ApplyAsync(ModGroup g, ModPreset p, bool packGoes = false)
     {
-        var c = _cards[g.Id];
-        c.Spinner.Visibility = Visibility.Visible;
+        _cards[g.Id].Spinner.Visibility = Visibility.Visible;
         var m = Matcher(g.Root);
+        var clash = Clash();
         var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m);
         await _io.WaitAsync();
         try
         {
+            if (p == g.Presets[g.Vanilla])
+            {
+                (p, var left) = await Task.Run(() => clash.ForOff(g, packGoes));
+                foreach (var line in left) Log("  " + line);
+            }
             await Ask2018Async(p, m);
             ApplyResult r;
             try { r = await Task.Run(() => applier.Apply(p)); }
@@ -66,10 +72,10 @@ public partial class MainWindow
         finally
         {
             // read the card's state back while still holding the lock, so a queued apply cannot write under it
-            int idx = await Task.Run(() => m.Check(g));
+            // and the cards of the mods that share a file with it: one of them may have lost it, or got its place back
+            var states = await Task.Run(() => clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList());
             _io.Release();
-            _active[g.Id] = idx;
-            ShowActive(c, idx);
+            foreach (var (x, st) in states) ShowState(x, st);
             UpdateActiveChips();
             _ = RefreshSetupAsync();
         }

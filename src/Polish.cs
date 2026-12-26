@@ -26,7 +26,7 @@ public partial class MainWindow
             Active = new Dictionary<string, int>(_active), Pending = new Dictionary<string, int>(_pending),
             Extras = _extra.Keys.ToList(), NamesUsed = namesUsed, MsgsOn = msgsOn, ProbeUnavailable = ProbeOnMissing(),
         };
-        return Rules.Check(_catalog.Rules, st);
+        return Rules.Check(_catalog.Rules, st, _catalog.Groups);
     }
 
     /// <summary>The amber line under a card's presets: what the edit will cause (never a block).</summary>
@@ -36,6 +36,11 @@ public partial class MainWindow
         foreach (var c in _cards.Values)
         {
             bool has = w.TryGetValue(c.Group.Id, out var list);
+            if (!has && !_pending.ContainsKey(c.Group.Id) && _lostTo.TryGetValue(c.Group.Id, out var others))
+            {
+                has = true;
+                list = new List<string> { $"{others} now uses some of the same game files, so this mod is only half in. Turn it off, or apply it again" };
+            }
             c.WarnLine.Text = has ? "⚠ " + string.Join("\n⚠ ", list!) : "";
             c.WarnLine.Visibility = Show(has);
         }

@@ -203,6 +203,14 @@ public static class Loadout
         }
     }
 
+    /// <summary>The loadout Off with the same picks (its pack is removed while the loader stays for other mods): the plug-in then
+    /// gives the player's own items back. Nothing is written when it is not on.</summary>
+    public static List<string> SwitchOff(string gameRoot, string dataRoot)
+    {
+        var s = Read(gameRoot);
+        return s.On ? Write(gameRoot, dataRoot, false, s.Glyphs, s.Stats, s.Slots, s.Burdens, s.Breaching) : new();
+    }
+
     /// <summary>
     /// mod\live.lua must call the loadout file. When the installed live.lua does not mention sbg_loadout, the block in
     /// switcher\loadout_stub.lua goes in front of "L.tick = function(C, SBG)" and one call line right after it.
