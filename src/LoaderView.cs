@@ -53,7 +53,7 @@ public partial class MainWindow
         _loLoader.Children.Add(IconPath(icon, tone, 0.5));
         _loLoader.Children.Add(new TextBlock { Text = text, Foreground = Brush(tone), FontSize = 12, Margin = new Thickness(5, 0, 0, 0),
                                                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
-        _loLoader.ToolTip = tip + "\nTurn the script loader on or off on the Overview page.";
+        _loLoader.ToolTip = tip + "\nTurn the script loader on or off in Settings, card Mod loader.";
     }
 
     /// <summary>"Remove" on the Overview's script loader card (or Restore all): one row of the Apply list that names the

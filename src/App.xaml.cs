@@ -73,6 +73,9 @@ public partial class App : Application
             case "--repair":   // --repair --game D [--data D] [--appdata D] [--yes-foreign] : exit 3 = the game runs (nothing written)
                 return CleanState.CliRepair(Opt("--game") ?? throw new ArgumentException("--repair needs --game <folder>"), Opt("--data") ?? DataRoot.Find(),
                                             a.Contains("--yes-foreign"), o);
+            case "--play":   // --play --game D : what the Play button would do; a command line never starts the game (HomeView.cs GameStart; tests)
+                o.WriteLine(GameStart.Run(Opt("--game") ?? throw new ArgumentException("--play needs --game <folder>")));
+                return 0;
             case "--palette":   // every colour of the three themes (Palette.cs; the theme test)
                 return Palette.Cli(o);
             case "--search":   // --search QUERY [--data D] [--game D] : the top search box's hits (SearchIndex.cs; tests), UTF-8

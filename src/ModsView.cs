@@ -440,15 +440,15 @@ public partial class MainWindow
     /// <summary>Help, "Check the files": mods, both loader cards and the clean check again, with one answer at the end.</summary>
     async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (!GameLocator.IsGameDir(_settings.GamePath)) { CheckAnswer.Text = "Set the game folder first."; return; }
+        if (!GameLocator.IsGameDir(_settings.GamePath)) { SayChecked("Set the game folder first."); return; }
         CheckFiles.IsEnabled = false;
-        CheckAnswer.Text = "Checking…";
+        SayChecked("Checking…");
         try
         {
             _ = RefreshModsAsync();
             _ = RefreshScriptLoaderAsync();
             _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
-            if (!await RunCleanCheckAsync(false)) CheckAnswer.Text = "The check did not work this time. The list below says why.";
+            if (!await RunCleanCheckAsync(false)) SayChecked("The check did not work this time. The list below says why.");
         }
         finally { CheckFiles.IsEnabled = true; }
     }

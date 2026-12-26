@@ -152,7 +152,7 @@ public sealed class PackManifest
         {
             if (!Version.TryParse(info.NeedsSwitcher, out var need)) throw new PackError("pack.json: \"needsSwitcher\" is not a version.");
             if (Norm(need) > Norm(app))
-                throw new PackError($"{info.Title} needs Mod Switcher {info.NeedsSwitcher} or newer. You have {app.ToString(3)}: download the new Mod Switcher first.");
+                throw new PackError($"{info.Title} needs {Brand.Name} {info.NeedsSwitcher} or newer. You have {app.ToString(3)}: get the new version first.");
         }
     }
 

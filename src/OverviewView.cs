@@ -245,6 +245,13 @@ public partial class MainWindow
         TrySave();
     }
 
+    /// <summary>The answer under "Check the files"; empty = no line.</summary>
+    void SayChecked(string text)
+    {
+        CheckAnswer.Text = text;
+        CheckAnswer.Visibility = Show(text.Length > 0);
+    }
+
     async void CleanCheck_Click(object sender, RoutedEventArgs e) => await RunCleanCheckAsync(true);
 
     /// <summary>true = the check ran and its report is shown.</summary>
@@ -265,7 +272,7 @@ public partial class MainWindow
             int theirs = rep.Foreign.Count(i => i.Kind == "other");   // a note: Repair never writes them
             var fine = theirs == 0 ? "Nothing to repair. All files are right."
                 : $"Nothing to repair. {theirs} game file{(theirs == 1 ? " was" : "s were")} changed by another mod: not touched.";
-            CheckAnswer.Text = rep.IsClean ? fine : "";
+            SayChecked(rep.IsClean ? fine : "");
             if (byPlayer && rep.IsClean) ShowToast(fine, "Ok");
             return true;
         }

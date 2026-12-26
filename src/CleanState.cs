@@ -88,7 +88,7 @@ public static partial class CleanState
 
         // hints: plain words, nothing to repair by itself
         if (receipt && winmm == SbgLoader.Mio)
-            hints.Add("Files of another mod loader are in the game folder, but winmm.dll is GoWR MIO's. The Switcher changes neither.");
+            hints.Add("Files of another mod loader are in the game folder, but winmm.dll is GoWR MIO's. This app changes neither.");
         if (receipt && winmm == SbgLoader.None)
             hints.Add("Files of another mod loader are in the game folder, but its winmm.dll is missing. Our mods need the SBG loader: remove the other one first.");
         // only GoWR MIO needs its dump folder; the SBG loader's dumps are off by default (the app reads the player's own wads)

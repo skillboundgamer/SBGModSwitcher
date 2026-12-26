@@ -1072,6 +1072,7 @@ sealed class UiWalker
         var before = Take();
         var noise = LineDiff(first.Screen, before.Screen).ToHashSet();   // lines that move by themselves
         var explained = Explained(f);
+        string themeBefore = Palette.Now.Theme, motionBefore = Motion.Level.ToString().ToLowerInvariant();
         string? textBefore = f.El is TextBox tb ? tb.Text : null;
         SafeClick(f.El);
         var effects = Diff(before, Take(), noise);
@@ -1079,6 +1080,8 @@ sealed class UiWalker
         void More() { foreach (var e in Diff(before, Take(), noise)) if (!effects.Any(x => x.Split(':')[0] == e.Split(':')[0])) effects.Add(e); }
         More();
         if (effects.Count == 0) { await Task.Delay(500); await Settle(20); More(); }   // a panel that fades out
+        if (row.Key == "settings.theme." + themeBefore || row.Key == "settings.motion." + motionBefore) explained ??= "the picked one already";
+        if (row.Key == "top.searchBox") explained ??= "only there while the search is open, and then it has the focus";
         if (f.El is TextBox box && box.IsReadOnly && box.Text == textBefore) explained ??= "a read-only box";
         row.Status = "clicked";
         row.Effects = effects;
@@ -1232,6 +1235,8 @@ sealed class UiWalker
         var wanted = SearchIndex.TabName(tab);
         if (target == "action:disclaimer") return (Shown("Disclaimer"), Shown("Disclaimer") ? "opened the disclaimer" : "no disclaimer shown");
         if (target == "action:activity") return (Shown("ActivityList"), Shown("ActivityList") ? "opened the activity log" : "no activity log shown");
+        if (target.StartsWith("page:")) return (page == wanted, page == wanted ? $"opened {wanted}" : $"page '{page}' (wanted '{wanted}')");
+        if (target == "action:alloff") return (Shown("Confirm") || El<TextBlock>("ToastText")?.Text.StartsWith("Nothing to restore") == true, Shown("Confirm") ? "opened the review list" : "said there is nothing to turn off");
         if (target.StartsWith("action:guide"))
         {
             int want = target.Split(':') is [_, _, var n] ? int.Parse(n) : 0;
@@ -1280,7 +1285,7 @@ sealed class UiWalker
         await Reset();
         UiWalkGuard.During = "keyboard";
         var tabs = PageTabs();
-        var numbered = tabs.Where(t => TabName(t) != "settings").ToList();
+        var numbered = tabs.Where(t => TabName(t) is not ("settings" or "add" or "help")).ToList();
         // the window's own shortcuts (the KeyBinding is run: a real Ctrl press needs the window in front)
         for (int i = 1; i <= 6; i++)
         {

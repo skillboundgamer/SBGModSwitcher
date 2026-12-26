@@ -176,13 +176,14 @@ public sealed class SearchIndex
         list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Settings", "settings", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Settings", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Game folder", "Settings", "settings", "card:Game folder", "IcFolder", "path folder browse detect steam"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "What is on", "Home", "overview", "card:What is on", "IcCheck", "active mods on off restore turn all off"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "What is on", "Home", "overview", "page:overview", "IcCheck", "active mods on off restore turn all off"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Settings folder", "Settings", "", "action:settingsdir", "IcFolder", "appdata settings folder"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy bug report", "Settings", "", "action:bugreport", "IcInfo", "bug report log copy help"));
         list.Add(new SearchEntry(SearchGroup.Help, "Activity log", "Help", "", "action:activity", "IcFile", "log activity history errors"));
         list.Add(new SearchEntry(SearchGroup.Help, "Disclaimer", "About", "", "action:disclaimer", "IcInfo", "risk unofficial about"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Look", "Settings", "settings", "card:Look", "IcEye", "theme sky night fire motion animation colour picture"));
         list.Add(new SearchEntry(SearchGroup.Help, "Check and repair files", "Help", "help", "card:Check and repair files", "IcShield", "refresh check repair clean verify files"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Turn all mods off", "Help", "", "action:alloff", "IcUndo", "restore all vanilla remove off everything reset"));
         if (guideSteps != null)
         {
             int i = 0;

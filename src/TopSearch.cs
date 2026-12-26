@@ -210,6 +210,8 @@ public partial class MainWindow
         LeaveTopSearch();
         if (en.Target.StartsWith("action:")) { RunSearchAction(en.Target[7..]); return; }
 
+        if (en.Target.StartsWith("page:") && TabFor(en.Tab) is { } only) { only.IsChecked = true; only.Focus(); return; }
+
         FrameworkElement? card = null;
         if (en.Target.StartsWith("group:")) card = _cards.TryGetValue(en.Target[6..], out var c) ? c.Root : null;
         else if (en.Target.StartsWith("card:") && ViewFor(en.Tab) is { } view) card = FindCard(view, en.Target[5..]);
@@ -281,6 +283,7 @@ public partial class MainWindow
         if (a == "settingsdir") OpenSettingsDir_Click(this, ev);
         else if (a == "bugreport") CopyBugReport_Click(this, ev);
         else if (a == "disclaimer") ShowDisclaimer();
+        else if (a == "alloff") RestoreAll_Click(this, ev);
         else if (a == "activity") { TabHelp.IsChecked = true; if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
         else if (a.StartsWith("guide")) ShowGuide(a.Length > 6 && int.TryParse(a[6..], out int n) ? n : 0);
     }

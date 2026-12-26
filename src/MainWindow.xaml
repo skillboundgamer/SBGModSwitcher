@@ -256,8 +256,10 @@
                         <TextBlock Text="Check the files"/>
                       </StackPanel>
                     </Button>
-                    <TextBlock x:Name="CheckAnswer" AutomationProperties.AutomationId="help.repair.answer" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap" MaxWidth="250"/>
+                    <Button Style="{StaticResource Btn}" Content="Turn all mods off" Padding="14,8" Margin="8,0,0,0" Click="RestoreAll_Click" AutomationProperties.AutomationId="help.allOff"
+                            ToolTip="Puts everything into the Apply list as Off, also our mod loader"/>
                   </StackPanel>
+                  <TextBlock x:Name="CheckAnswer" AutomationProperties.AutomationId="help.repair.answer" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                 </StackPanel>
               </Border>
               <Border x:Name="CommunityRow" AutomationProperties.AutomationId="home.community" Style="{StaticResource CardBox}" Width="460" Visibility="Collapsed">

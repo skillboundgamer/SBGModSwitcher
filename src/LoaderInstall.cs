@@ -61,7 +61,7 @@ public static class LoaderInstall
         var dll = Path.Combine(game, SbgLoader.Dll);
         if (!File.Exists(dll))
             return File.Exists(SrcDll) ? new(LoaderKind.None, false, install, How, "No mod loader in your game folder", InstallText, true)
-                : Blocked(LoaderKind.None, "No mod loader in your game folder, and this app's loader folder is missing. Unpack the whole Switcher zip again.");
+                : Blocked(LoaderKind.None, "No mod loader in your game folder, and this app's loader folder is missing. Unpack the app's whole zip again.");
         if (SbgLoader.Info(dll) is not { Ours: true } v) return Blocked(LoaderKind.Foreign, "Another version.dll is in your game folder. Remove it first.");
         if (!SbgLoader.Runs(game))
             return new(LoaderKind.OursOff, false, have, "The SBG loader is in your game, but it is switched off.", @"In mod\sbg_loader.ini set mode=auto under [loader].", Managed: v.Player);
@@ -79,7 +79,7 @@ public static class LoaderInstall
         if (!st.Enabled) throw new InvalidOperationException(st.Status);
         var bytes = File.ReadAllBytes(SrcDll);
         if (Sha(bytes) != PlayerSha)
-            throw new InvalidDataException("The app's loader file is damaged (wrong checksum). Download the Switcher zip again (nothing was changed).");
+            throw new InvalidDataException("The app's loader file is damaged (wrong checksum). Download the app's zip again (nothing was changed).");
         var log = new List<string>();
         var ini = Path.Combine(game, SbgLoader.Ini);
         bool newIni = !File.Exists(ini) && File.Exists(SrcIni);

@@ -281,7 +281,6 @@ public partial class MainWindow
             await PerfCase($"tab first visit: {t.Name}", 1, _ => () => t.Tab.IsChecked = true, hit: () => t.View.IsVisible, into: first);
         PerfLine("tabs: first visit (all tabs)", first);
         await PerfTabsLater("tab later visit", "tabs: later visit (all tabs)");
-        await PerfThemes();
         TabOverview.IsChecked = true; await Idle();
     }
 
@@ -290,8 +289,37 @@ public partial class MainWindow
     {
         TabSettings.IsChecked = true; await Idle();
         var order = new[] { "night", "fire", "sky" };
-        await PerfCase("settings: theme click", 12, i => () => PickTheme(order[i % 3]), hit: () => ((SolidColorBrush)Brush("Acc")).Color == Palette.Now["Acc"], noHit: "the brushes did not follow");
-        TabOverview.IsChecked = true; await Idle();
+        await PerfCase("theme: switch", 12, i => () => PickTheme(order[i % 3]), hit: () => ((SolidColorBrush)Brush("Acc")).Color == Palette.Now["Acc"], noHit: "the brushes did not follow");
+        TabOverview.IsChecked = true; await Task.Delay(2500);   // the pictures are read off the UI thread, then cleaned up
+        await PerfMemory("after 12 theme clicks");
+    }
+
+    /// <summary>The app's brushes are not frozen (Palette.cs), so each could hold every chip it ever painted: 200 rebuilds, then who is left?</summary>
+    async Task PerfChipMemory()
+    {
+        var groups = _catalog?.Groups.Take(4).ToList() ?? new();
+        if (groups.Count == 0) { _perf.Add("chips: 200 rebuilds: VOID no mod in this state"); return; }
+        var gone = new List<WeakReference>();
+        void Round(int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                _chipsShown = "\0";
+                ShowHomeChips(groups.Select(g => new HomeMod(g, "On", i % 2 == 0, "")).ToList());
+                foreach (var b in ActiveChips.Children) gone.Add(new WeakReference(b));
+                UpdateLayout();
+            }
+        }
+        async Task<double> Mb() { await Idle(); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true) / 1048576.0; }
+        Round(20);
+        double before = await Mb();
+        gone.Clear();
+        Round(200);
+        double after = await Mb();
+        int alive = gone.Count(g => g.IsAlive), shown = ActiveChips.Children.Count;
+        _perf.Add($"chips: 200 rebuilds: {alive} of {gone.Count} chips still in memory ({shown} are shown), {after - before:+0.00;-0.00} MB: {(alive <= shown * 2 ? "OK" : "FAIL")}");
+        _chipsShown = "\0";
+        UpdateActiveChips();
     }
 
     async Task PerfTabsLater(string each, string all)
@@ -1006,6 +1034,8 @@ public partial class MainWindow
             await PerfGroup("tabs", PerfTabsFirstAndLater);
             await PerfGroup("memory", () => PerfMemory("after all tabs"));
             await PerfGroup("tabs", PerfTabClicks);
+            await PerfGroup("theme", PerfThemes);
+            await PerfGroup("theme", PerfChipMemory);
             await PerfGroup("scroll", PerfScroll);
             await PerfGroup("hover", PerfHover);
             await PerfGroup("presets", PerfPresets);
