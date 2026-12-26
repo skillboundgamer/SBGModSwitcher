@@ -27,7 +27,8 @@ public static class Motion
     static readonly List<Action<double>> Running = new();
 #if SBG_DEV
     /// <summary>For measuring: the window counts as in front, so nobody at the PC loses the focus.</summary>
-    static readonly bool AsFront = Environment.GetEnvironmentVariable("SBG_MOTION_FRONT") == "1";
+    internal static bool AsFront { get => _asFront; set { _asFront = value; Check(); } }
+    static bool _asFront = Environment.GetEnvironmentVariable("SBG_MOTION_FRONT") == "1";
 #else
     const bool AsFront = false;
 #endif

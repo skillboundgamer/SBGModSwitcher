@@ -58,11 +58,12 @@ public sealed class LivingArt : Grid
     /// <summary>"live" / "still: why" / "drawn: why", for tests.</summary>
     public string State { get; private set; } = "drawn: nothing asked yet";
 
-    /// <summary>Test only: the moment of the picture, to compare frames.</summary>
-    internal double Time { get => _time; set { _time = value; if (_fx != null) _fx.Time = value; } }
-    internal double Grow { set { _grow = value; if (_fx != null) _fx.Grow = value; } }
-    internal double Power { set { if (_fx != null) _fx.Power = value; } }
-    internal static long Steps { get; private set; }
+#if SBG_DEV
+    /// <summary>Tests (research probe) only: one exact moment, as if there were no graphics card, and a call on every beat.</summary>
+    internal void Moment(double time, double grow, double power) { if (_fx != null) (_fx.Time, _fx.Grow, _fx.Power) = (time, grow, power); }
+    internal bool NoShader { set { _refused = value; Update(); } }
+    internal static Action? Stepped;
+#endif
 
     static bool Shaders => RenderCapability.Tier >> 16 > 0 && RenderCapability.IsPixelShaderVersionSupported(3, 0);
 
@@ -107,14 +108,15 @@ public sealed class LivingArt : Grid
         _photo.Background = _brush;
         Place();
         Update();
-        if (files != null) await CleanUp();
+        if (files != null) _ = CleanUp();
     }
 
-    /// <summary>The decoded originals are far bigger than what is kept.</summary>
+    /// <summary>The decoded originals are far bigger than what is kept, and Windows only gets them back when they are collected.
+    /// In the background: a full stop of the app would be felt in the click after a theme change.</summary>
     static async Task CleanUp()
     {
         await Task.Delay(1500);
-        await Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, true, true));
+        await Task.Run(() => { GC.Collect(2, GCCollectionMode.Forced, false); GC.WaitForPendingFinalizers(); });
     }
 
     /// <summary>Photo pixels across that the window can show; never more than the photo has.</summary>
@@ -212,8 +214,10 @@ public sealed class LivingArt : Grid
     {
         if (_fx == null || _look == null) return;
         _time = (_time + dt) % Look.Loop;
-        Steps++;
         _fx.Time = _time;
+#if SBG_DEV
+        Stepped?.Invoke();
+#endif
         if (_power < 1) { _power = Math.Min(1, _power + dt / .6); _fx.Power = _power; }     // comes alive softly instead of with a jump
         if (_look.Ice && _grow < 1) { _grow = Math.Min(1, _grow + dt / 7); _fx.Grow = _grow; }
         if (Motion.Level != MotionLevel.Full || !GetCursorPos(out var at)) return;
@@ -293,25 +297,46 @@ sealed record Look(string Name, double Focus, bool Ice, double[] To, byte[] Glow
 /// </summary>
 sealed record Sheet(BitmapSource Picture, Point4D[] At)
 {
+    [DllImport("kernel32")] static extern void RtlMoveMemory(IntPtr to, IntPtr from, nint bytes);
+
     public static Sheet Of(List<BitmapSource> parts)
     {
-        // shelves: the highest first, a new row when the widest picture's width is full
+        // shelves: the highest first, each picture on the first shelf that still has room; the width that wastes least
         const int gap = 2;
-        int full = parts.Max(p => p.PixelWidth), x = 0, y = 0, row = 0;
-        var at = new Int32Rect[parts.Count];
-        foreach (int i in Enumerable.Range(0, parts.Count).OrderByDescending(i => parts[i].PixelHeight))
+        var order = Enumerable.Range(0, parts.Count).OrderByDescending(i => parts[i].PixelHeight).ThenByDescending(i => parts[i].PixelWidth).ToArray();
+        int widest = parts.Max(p => p.PixelWidth);
+        var at = Array.Empty<Int32Rect>();
+        long best = long.MaxValue;
+        for (int full = widest; full <= Math.Min(4096, widest * 3); full += 32)
         {
-            int w = parts[i].PixelWidth, h = parts[i].PixelHeight;
-            if (x > 0 && x + w > full * 1.35) { y += row + gap; x = 0; row = 0; }
-            at[i] = new(x, y, w, h);
-            x += w + gap;
-            row = Math.Max(row, h);
+            var place = new Int32Rect[parts.Count];
+            var shelves = new List<(int X, int Y, int H)>();
+            foreach (int i in order)
+            {
+                int w = parts[i].PixelWidth, h = parts[i].PixelHeight, s = shelves.FindIndex(r => r.X + w <= full);
+                if (s < 0) { s = shelves.Count; shelves.Add((0, s == 0 ? 0 : shelves[^1].Y + shelves[^1].H + gap, h)); }
+                place[i] = new(shelves[s].X, shelves[s].Y, w, h);
+                shelves[s] = (shelves[s].X + w + gap, shelves[s].Y, shelves[s].H);
+            }
+            long area = (long)place.Max(r => r.X + r.Width) * place.Max(r => r.Y + r.Height);
+            if (area < best) (best, at) = (area, place);
         }
         int width = at.Max(r => r.X + r.Width), height = at.Max(r => r.Y + r.Height);
-        var px = new int[width * height];
-        for (int i = 0; i < parts.Count; i++)
-            new FormatConvertedBitmap(parts[i], PixelFormats.Bgr32, null, 0).CopyPixels(Int32Rect.Empty, px, width * 4, at[i].Y * width + at[i].X);
-        var b = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, px, width * 4);
+        int row4 = width * 4, size = row4 * height;
+        var px = Marshal.AllocHGlobal(size);                          // not a managed array: that would stay in the heap for minutes
+        BitmapSource b;
+        try
+        {
+            Marshal.Copy(new byte[row4], 0, px, row4);
+            for (int y1 = 1; y1 < height; y1++) RtlMoveMemory(px + y1 * row4, px, row4);      // the gaps are black
+            for (int i = 0; i < parts.Count; i++)
+            {
+                int from = at[i].Y * row4 + at[i].X * 4;
+                new FormatConvertedBitmap(parts[i], PixelFormats.Bgr32, null, 0).CopyPixels(Int32Rect.Empty, px + from, size - from, row4);
+            }
+            b = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, px, size, row4);
+        }
+        finally { Marshal.FreeHGlobal(px); }
         b.Freeze();
         return new(b, at.Select(r => new Point4D((r.X + .5) / width, (r.Y + .5) / height, (r.Width - 1.0) / width, (r.Height - 1.0) / height)).ToArray());
     }
