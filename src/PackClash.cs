@@ -139,10 +139,18 @@ public sealed class PackClash
         var off = g.Presets[g.Vanilla];
         var kept = Kept(g, off, m);
         // the player turns off a mod whose files are all the other mod's too (the same bytes): leaving them would do nothing
-        if (kept.Count > 0 && !packGoes && m.Check(g) is var now && now >= 0 && now != g.Vanilla
+        if (kept.Count > 0 && !packGoes && m.Check(g, true) is var now && now >= 0 && now != g.Vanilla
             && off.Steps.All(s => IsKept(s, kept) || Holds(m, s))) kept.Clear();
         return kept.Count == 0 ? (off, new())
             : (Without(off, kept), kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"left alone: {k.Key} (\"{k.Value.Name}\" uses it now)").ToList());
+    }
+
+    /// <summary>After an Apply: every pack's matcher forgets the files of this preset. Each pack root has its own cache (path, size,
+    /// time), and a copied file keeps its time: two packs' files of one size and time looked the same to the other matcher.</summary>
+    public void Forget(ModPreset p)
+    {
+        foreach (var m in _groups.Select(g => g.Root).Distinct().Select(_matcher))
+            foreach (var f in SetsOf(p).Touched) m.Forget(f);
     }
 
     /// <summary>The files of this preset that would change now but belong to another mod; onlyStock = only those it puts back or removes.</summary>

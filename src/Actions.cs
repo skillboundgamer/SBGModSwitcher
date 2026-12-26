@@ -73,7 +73,12 @@ public partial class MainWindow
         {
             // read the card's state back while still holding the lock, so a queued apply cannot write under it
             // and the cards of the mods that share a file with it: one of them may have lost it, or got its place back
-            var states = await Task.Run(() => clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList());
+            var written = p;
+            var states = await Task.Run(() =>
+            {
+                clash.Forget(written);
+                return clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList();
+            });
             _io.Release();
             foreach (var (x, st) in states) ShowState(x, st);
             UpdateActiveChips();

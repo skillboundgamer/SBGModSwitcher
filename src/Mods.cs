@@ -238,6 +238,9 @@ public sealed partial class ModMatcher
     uint WadSize(string table, string wadName) =>
         GowrTools.GetWadSize(Cached(new FileInfo(table), () => GowrTools.Lz4Read(table)), wadName);
 
+    /// <summary>The same for a path relative to the game.</summary>
+    internal void Forget(string rel) => Invalidate(Path.Combine(_game, rel));
+
     /// <summary>Forget what is cached for a file we just wrote (a copy keeps the source's write time).</summary>
     internal void Invalidate(string path)
     {
