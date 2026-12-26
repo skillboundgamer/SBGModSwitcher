@@ -278,7 +278,7 @@ public partial class MainWindow : Window
     {
         bool folder = GameLocator.IsGameDir(_settings.GamePath), bad = !folder || _loaderState is { Ok: false };
         SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
-        SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mod loader missing" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
+        SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mods do not load" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
         GameChip.Visibility = Show(_gameRunning == true && !OnHome);
         LoaderChip.Visibility = Show(bad && !OnHome);
     }

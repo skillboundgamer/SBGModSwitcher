@@ -272,6 +272,7 @@ public partial class MainWindow
         if (_loaderBusy) return;
         _loaderBusy = true;
         GuideRefresh();
+        UpdateBanner();   // Home's button says it too
         await _io.WaitAsync();
         try
         {

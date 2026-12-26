@@ -86,7 +86,7 @@
                 Stroke="{StaticResource Warn}" Margin="0,0,10,0"/>
           <Button x:Name="BannerAction" AutomationProperties.AutomationId="banner.action" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5"
                   Visibility="Collapsed" Click="BannerAction_Click"/>
-          <TextBlock x:Name="BannerText" AutomationProperties.AutomationId="banner.text" Foreground="{StaticResource Warn}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="BannerText" AutomationProperties.AutomationId="banner.text" Foreground="{StaticResource Warn}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
       </Border>
 
@@ -328,7 +328,7 @@
           <StackPanel x:Name="HomeStatus" AutomationProperties.AutomationId="home.hero" Margin="0,22,0,24">
             <StackPanel Orientation="Horizontal" MinHeight="28">
               <Ellipse x:Name="HeroDot" AutomationProperties.AutomationId="home.hero.icon" Width="9" Height="9" Fill="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,1,13,0"/>
-              <TextBlock x:Name="HeroTitle" AutomationProperties.AutomationId="home.hero.title" Text="Checking…" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="HeroTitle" AutomationProperties.AutomationId="home.hero.title" Text="Checking…" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
               <Button x:Name="HeroAction" AutomationProperties.AutomationId="home.hero.action" Style="{StaticResource ThLink}" FontSize="14" VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed" Click="HeroAction_Click"/>
             </StackPanel>
             <TextBlock x:Name="HeroSub" AutomationProperties.AutomationId="home.hero.sub" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,4" Visibility="Collapsed"/>
