@@ -42,6 +42,17 @@
     <!-- The app logo (switcher-identity): window icon (set in code) and sidebar picture -->
     <Resource Include="logo\app.ico" />
     <Resource Include="logo\logo_72.png" />
+    <!-- The title font (licenses\Cinzel-OFL.txt), use: pack://application:,,,/fonts/#Cinzel -->
+    <Resource Include="fonts\Cinzel-Regular.ttf;fonts\Cinzel-Bold.ttf" />
+    <!-- The living photo's shaders, compiled beforehand from the .hlsl beside them: the build server has no shader compiler.
+         shaders\list.txt holds the sha256 of each source, so an old .ps shows -->
+    <Resource Include="shaders\sky.ps;shaders\night.ps;shaders\fire.ps" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pictures and licence texts lie as files beside the exe, for build and publish: the exe stays small, and a player can
+         delete the pictures (the app then draws a plain background) -->
+    <None Update="pictures\**;licenses\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,7 @@
+About the pictures in this folder
+
+These are screenshots of God of War Ragnarok, taken and edited by SkillBoundGamer, the author of this app.
+They are not under the MIT licence of the code. The game and everything seen in it belong to their owners.
+This is an unofficial fan project. It is not connected to Sony Interactive Entertainment or Santa Monica Studio.
+
+You can delete this folder. The app still works, it then draws a plain background.
