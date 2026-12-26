@@ -26,7 +26,7 @@ public sealed class LivingArt : Grid
     Look? _look;
     string _want = "";
     int _turn, _width;                                                // number of the newest ShowAsync; how wide the photo was read
-    bool _playing, _dim, _live, _refused;
+    bool _playing, _dim, _live, _refused, _fresh;                     // _fresh: the ice of this theme has not grown yet
     Rect _text = Rect.Empty;
     double _time = 20, _grow = 1, _power, _mx, _my;
     string? _broken;
@@ -61,6 +61,7 @@ public sealed class LivingArt : Grid
 #if SBG_DEV
     /// <summary>Tests (research probe) only: one exact moment, as if there were no graphics card, and a call on every beat.</summary>
     internal void Moment(double time, double grow, double power) { if (_fx != null) (_fx.Time, _fx.Grow, _fx.Power) = (time, grow, power); }
+    internal (double Time, double Grow, double Power) Now => _fx == null ? default : (_fx.Time, _fx.Grow, _fx.Power);
     internal bool NoShader { set { _refused = value; Update(); } }
     internal static Action? Stepped;
 #endif
@@ -101,12 +102,14 @@ public sealed class LivingArt : Grid
         {
             _brush = new ImageBrush(files.Photo) { Stretch = Stretch.Fill };
             _fx = files.Effect();
-            if (fresh && look.Ice) _grow = Motion.Open ? .12 : 1; else if (!look.Ice) _grow = 1;
-            _fx.Grow = _grow;
-            _fx.Time = _time;
+            _fresh = look.Ice && (fresh || _fresh);
+            if (fresh || !_live) (_grow, _power) = (1, 0);
+            (_fx.Time, _fx.Grow, _fx.Power) = (_time, _grow, _power);
         }
         _photo.Background = _brush;
         Place();
+        _live = false;                                                // a new effect: Update starts it as if nothing had moved before
+        Motion.Leave(Beat);
         Update();
         if (files != null) _ = CleanUp();
     }
@@ -222,11 +225,15 @@ public sealed class LivingArt : Grid
             return;
         }
         _live = live;
-        if (live) { _power = 0; Motion.Join(Beat); }
+        if (live)
+        {
+            if (_fresh) { _fresh = false; _fx!.Grow = _grow = .12; }      // also when the theme was picked on another page: it grows on Home
+            Motion.Join(Beat);
+        }
         else { Motion.Leave(Beat); if (_fx != null) Rest(); }
     }
 
-    void Rest() { _fx!.Power = 0; _grow = 1; _fx.Grow = 1; }
+    void Rest() { _fx!.Power = _power = 0; _fx.Grow = _grow = 1; }
 
     [DllImport("user32")] static extern bool GetCursorPos(out POINT p);
     struct POINT { public int X, Y; }
