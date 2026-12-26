@@ -82,11 +82,11 @@ public partial class MainWindow
     /// a click never reads the text back, so the words (or an icon instead of them) can change without changing the action.</summary>
     bool _loaderLinkRemoves, _loaderDllRemoves;
 
-    /// <summary>An icon tile + its stroke in one tone (Theme.xaml ThOk / ThWarn / ThBad / ThAccent).</summary>
+    /// <summary>An icon tile + its stroke in one tone (Theme.xaml Ok / Warn / Bad / Acc).</summary>
     void OvTone(Border box, System.Windows.Shapes.Path icon, string tone)
     {
         icon.Stroke = Brush(tone);
-        box.Background = Brush(tone switch { "ThOk" => "ThOkBg", "ThWarn" => "ThWarnBg", "ThBad" => "ThBadBg", _ => "ThAccentBg" });
+        box.Background = Brush(tone switch { "Ok" => "OkBg", "Warn" => "WarnBg", "Bad" => "BadBg", _ => "AccBg" });
     }
 
     async Task RefreshScriptLoaderAsync()
@@ -123,26 +123,26 @@ public partial class MainWindow
         string value, tone, tip;
         string? link = null, dll = null;   // dll = the second link: our version.dll (LoaderInstall.cs)
         bool linkRemoves = false, dllRemoves = false;   // false: the link turns the loader on, the second one opens the guide
-        if (s == null) { value = "—"; tone = "ThAccent"; tip = "Set the game folder first"; }
-        else if (_extra.ContainsKey("loader")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the loader files out"; }
-        else if (_extra.ContainsKey("loaderdll")) { value = "Remove waits for Apply"; tone = "ThWarn"; tip = "Apply takes the SBG loader out"; }
+        if (s == null) { value = "—"; tone = "Acc"; tip = "Set the game folder first"; }
+        else if (_extra.ContainsKey("loader")) { value = "Remove waits for Apply"; tone = "Warn"; tip = "Apply takes the loader files out"; }
+        else if (_extra.ContainsKey("loaderdll")) { value = "Remove waits for Apply"; tone = "Warn"; tip = "Apply takes the SBG loader out"; }
         else if (s.Dll is { Ok: false } bad)
         {
-            value = bad.Kind == LoaderKind.None ? "Not installed" : "Blocked"; tone = "ThWarn"; tip = bad.Status;
+            value = bad.Kind == LoaderKind.None ? "Not installed" : "Blocked"; tone = "Warn"; tip = bad.Status;
             if (bad.Managed) { dll = "Remove loader"; dllRemoves = true; }
             else { if (bad.Enabled) dll = "Set up"; if (s.Mine) { link = "Remove"; linkRemoves = true; } }   // our files without a loader: they can still go out
         }
-        else if (_extra.ContainsKey("loaderon")) { value = "Turn on waits for Apply"; tone = "ThWarn"; tip = "Apply puts the loader files in"; }
+        else if (_extra.ContainsKey("loaderon")) { value = "Turn on waits for Apply"; tone = "Warn"; tip = "Apply puts the loader files in"; }
         else if (s.Present)
         {
-            value = s.Mine ? "Ours" : "In place"; tone = "ThOk";
+            value = s.Mine ? "Ours" : "In place"; tone = "Ok";
             link = s.Mine ? "Remove" : null; linkRemoves = s.Mine;
             tip = "Kratos' script loads our Lua plug-ins (" + string.Join(", ", Loader.Files.Select(f => System.IO.Path.GetFileName(f.Game))) + ")"
                   + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.")
                   + (s.Sbg ? "\nThe SBG loader (version.dll) runs them." : "");
         }
-        else if (s.Problem != null) { value = "Off · " + LoaderWhy.Short(s.Problem); tone = "ThWarn"; tip = s.Problem; }
-        else { value = "Off"; tone = "ThAccent"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
+        else if (s.Problem != null) { value = "Off · " + LoaderWhy.Short(s.Problem); tone = "Warn"; tip = s.Problem; }
+        else { value = "Off"; tone = "Acc"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
         if (s?.Dll is { Ok: true, Managed: true } mine && !_extra.ContainsKey("loaderdll") && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderon"))
         {
             dll = mine.Button ?? "Remove loader"; dllRemoves = mine.Button == null;   // a button of its own = update: the guide
@@ -198,17 +198,17 @@ public partial class MainWindow
             int cut = q.Text.IndexOf(':');
             title = cut > 0 ? q.Text[..cut] : q.Text;
             sub = cut > 0 ? q.Text[(cut + 1)..].Trim() : "";
-            tone = q.Tone == "Bad" ? "ThBad" : "ThWarn"; icon = "IcWarn";
+            tone = q.Tone == "Bad" ? "Bad" : "Warn"; icon = "IcWarn";
             action = q.Action; _heroAction = q.OnAction;
         }
         else if (_loaderWait.Count > 0 && _ldr is { Present: false })
         {
-            title = "Almost ready"; tone = "ThWarn"; icon = "IcWarn";
+            title = "Almost ready"; tone = "Warn"; icon = "IcWarn";
             sub = $"{_loaderWait.Count} mod{(_loaderWait.Count == 1 ? "" : "s")} wait{(_loaderWait.Count == 1 ? "s" : "")} for the script loader.";
         }
         else
         {
-            title = "Ready to play"; tone = "ThOk"; icon = "IcCheck";
+            title = "Ready to play"; tone = "Ok"; icon = "IcCheck";
             sub = active == 0 ? "No mods active: the game is vanilla." : $"{active} mod{(active == 1 ? "" : "s")} active. Start the game from Steam.";
         }
         HeroTitle.Text = title;

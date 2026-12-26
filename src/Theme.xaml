@@ -8,26 +8,29 @@
   <!-- colours -->
   <Color x:Key="ThBgC">#0B0E14</Color>
   <Color x:Key="ThAccentC">#6EA8FF</Color>
-  <SolidColorBrush x:Key="ThBg" Color="#0B0E14"/>
-  <SolidColorBrush x:Key="ThPanel" Color="#11151D"/>
-  <SolidColorBrush x:Key="ThCard" Color="#151A24"/>
-  <SolidColorBrush x:Key="ThCard2" Color="#1A2030"/>
-  <SolidColorBrush x:Key="ThPopup" Color="#141A27"/>
-  <SolidColorBrush x:Key="ThTip" Color="#252D40"/>
-  <SolidColorBrush x:Key="ThLine" Color="#232B3B"/>
-  <SolidColorBrush x:Key="ThLine2" Color="#2E384D"/>
-  <SolidColorBrush x:Key="ThText" Color="#E8ECF4"/>
-  <SolidColorBrush x:Key="ThMuted" Color="#8A94A8"/>
-  <SolidColorBrush x:Key="ThFaint" Color="#5D6779"/>
-  <SolidColorBrush x:Key="ThAccent" Color="#6EA8FF"/>
-  <SolidColorBrush x:Key="ThAccentBg" Color="#1F6EA8FF"/>
-  <SolidColorBrush x:Key="ThOk" Color="#4ADE9A"/>
-  <SolidColorBrush x:Key="ThOkBg" Color="#1A4ADE9A"/>
-  <SolidColorBrush x:Key="ThWarn" Color="#F5B94A"/>
-  <SolidColorBrush x:Key="ThWarnBg" Color="#1AF5B94A"/>
-  <SolidColorBrush x:Key="ThBad" Color="#FF6B6B"/>
-  <SolidColorBrush x:Key="ThBadBg" Color="#1AFF6B6B"/>
-  <SolidColorBrush x:Key="ThScrim" Color="#B005070B"/>
+  <SolidColorBrush x:Key="Bg" Color="#0B0E14"/>
+  <SolidColorBrush x:Key="Panel" Color="#11151D"/>
+  <SolidColorBrush x:Key="Card" Color="#151A24"/>
+  <SolidColorBrush x:Key="Card2" Color="#1A2030"/>
+  <SolidColorBrush x:Key="Popup" Color="#141A27"/>
+  <SolidColorBrush x:Key="Tip" Color="#252D40"/>
+  <SolidColorBrush x:Key="Line" Color="#232B3B"/>
+  <SolidColorBrush x:Key="LineHi" Color="#2E384D"/>
+  <SolidColorBrush x:Key="Txt" Color="#E8ECF4"/>
+  <SolidColorBrush x:Key="Dim" Color="#8A94A8"/>
+  <SolidColorBrush x:Key="Faint" Color="#5D6779"/>
+  <SolidColorBrush x:Key="Acc" Color="#6EA8FF"/>
+  <SolidColorBrush x:Key="AccBg" Color="#1F6EA8FF"/>
+  <SolidColorBrush x:Key="Ok" Color="#4ADE9A"/>
+  <SolidColorBrush x:Key="OkBg" Color="#173327"/>
+  <SolidColorBrush x:Key="Warn" Color="#F5B94A"/>
+  <SolidColorBrush x:Key="WarnBg" Color="#3A2A0C"/>
+  <SolidColorBrush x:Key="Bad" Color="#FF6B6B"/>
+  <SolidColorBrush x:Key="BadBg" Color="#3A1D22"/>
+  <SolidColorBrush x:Key="Scrim" Color="#B005070B"/>
+  <SolidColorBrush x:Key="Well" Color="#11161C"/>
+  <SolidColorBrush x:Key="Acc2" Color="#2A5D8A"/>
+  <SolidColorBrush x:Key="IcoBg" Color="#22303E"/>
   <LinearGradientBrush x:Key="ThLogo" StartPoint="0,0" EndPoint="1,1">
     <GradientStop Color="#6EA8FF" Offset="0"/>
     <GradientStop Color="#8B7BFF" Offset="1"/>
@@ -57,12 +60,12 @@
   <Style x:Key="ThNavTip" TargetType="ToolTip">
     <Setter Property="Placement" Value="Right"/>
     <Setter Property="HorizontalOffset" Value="2"/>
-    <Setter Property="Foreground" Value="{StaticResource ThText}"/>
+    <Setter Property="Foreground" Value="{StaticResource Txt}"/>
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToolTip">
-          <Border Background="{StaticResource ThTip}" BorderBrush="{StaticResource ThLine2}" BorderThickness="1"
+          <Border Background="{StaticResource Tip}" BorderBrush="{StaticResource LineHi}" BorderThickness="1"
                   CornerRadius="8" Padding="9,5">
             <ContentPresenter/>
           </Border>
@@ -76,7 +79,7 @@
     <Setter Property="Control.Template">
       <Setter.Value>
         <ControlTemplate>
-          <Border Margin="9,-1" CornerRadius="13" BorderThickness="1.5" BorderBrush="{StaticResource ThAccent}"/>
+          <Border Margin="9,-1" CornerRadius="13" BorderThickness="1.5" BorderBrush="{StaticResource Acc}"/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -87,7 +90,7 @@
        by NavTip) are cut off by the tile until then, so the slide needs no extra work per button. -->
   <Style x:Key="ThNav" TargetType="RadioButton">
     <Setter Property="GroupName" Value="Tabs"/>
-    <Setter Property="Foreground" Value="{StaticResource ThMuted}"/>
+    <Setter Property="Foreground" Value="{StaticResource Dim}"/>
     <Setter Property="Height" Value="44"/>
     <Setter Property="Margin" Value="0,3"/>
     <Setter Property="Cursor" Value="Hand"/>
@@ -97,7 +100,7 @@
         <ControlTemplate TargetType="RadioButton">
           <Grid Background="Transparent">
             <Border x:Name="Bar" Width="3" Height="20" HorizontalAlignment="Left" CornerRadius="0,3,3,0"
-                    Background="{StaticResource ThAccent}" Visibility="Hidden"/>
+                    Background="{StaticResource Acc}" Visibility="Hidden"/>
             <Border x:Name="Bd" Height="44" Margin="10,0" CornerRadius="{StaticResource ThRadiusMd}" Background="Transparent"
                     BorderThickness="1" BorderBrush="Transparent" ClipToBounds="True">
               <Grid>
@@ -110,19 +113,19 @@
                 <TextBlock Grid.Column="1" Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}" FontSize="13.5"
                            VerticalAlignment="Center" Margin="4,0,0,1"/>
                 <TextBlock Grid.Column="2" Text="{Binding (AutomationProperties.HelpText), RelativeSource={RelativeSource TemplatedParent}}"
-                           Foreground="{StaticResource ThFaint}" FontSize="11" VerticalAlignment="Center" Margin="6,0,10,0"/>
+                           Foreground="{StaticResource Faint}" FontSize="11" VerticalAlignment="Center" Margin="6,0,10,0"/>
               </Grid>
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{StaticResource ThCard2}"/>
-              <Setter Property="Foreground" Value="{StaticResource ThText}"/>
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource Card2}"/>
+              <Setter Property="Foreground" Value="{StaticResource Txt}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{StaticResource ThAccentBg}"/>
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccBg}"/>
               <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
-              <Setter Property="Foreground" Value="{StaticResource ThAccent}"/>
+              <Setter Property="Foreground" Value="{StaticResource Acc}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -151,14 +154,14 @@
     <Setter Property="Padding" Value="11,0"/>
     <Setter Property="Margin" Value="8,0,0,0"/>
     <Setter Property="CornerRadius" Value="15"/>
-    <Setter Property="Background" Value="{StaticResource ThCard}"/>
-    <Setter Property="BorderBrush" Value="{StaticResource ThLine}"/>
+    <Setter Property="Background" Value="{StaticResource Card}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
 
   <!-- keyboard hint: "Ctrl K", "Esc" -->
   <Style x:Key="ThKbd" TargetType="Border">
-    <Setter Property="BorderBrush" Value="{StaticResource ThLine2}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource LineHi}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource ThRadiusXs}"/>
     <Setter Property="Padding" Value="6,0,6,1"/>
@@ -167,9 +170,9 @@
 
   <!-- the search field: no box of its own (the outer border draws it) -->
   <Style x:Key="ThSearchText" TargetType="TextBox">
-    <Setter Property="Foreground" Value="{StaticResource ThText}"/>
-    <Setter Property="CaretBrush" Value="{StaticResource ThAccent}"/>
-    <Setter Property="SelectionBrush" Value="{StaticResource ThAccent}"/>
+    <Setter Property="Foreground" Value="{StaticResource Txt}"/>
+    <Setter Property="CaretBrush" Value="{StaticResource Acc}"/>
+    <Setter Property="SelectionBrush" Value="{StaticResource Acc}"/>
     <Setter Property="FontSize" Value="14"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
@@ -196,7 +199,7 @@
     <Setter Property="CornerRadius" Value="16"/>
     <Setter Property="Padding" Value="22,20"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="BorderBrush" Value="{StaticResource ThLine2}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource LineHi}"/>
     <Setter Property="Background">
       <Setter.Value>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.45">
@@ -209,8 +212,8 @@
 
   <!-- one status card of the row of four: icon tile + title + one short line -->
   <Style x:Key="ThStatCard" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource ThCard}"/>
-    <Setter Property="BorderBrush" Value="{StaticResource ThLine}"/>
+    <Setter Property="Background" Value="{StaticResource Card}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource ThRadius}"/>
     <Setter Property="Padding" Value="14"/>
@@ -221,23 +224,23 @@
     <Setter Property="Width" Value="38"/>
     <Setter Property="Height" Value="38"/>
     <Setter Property="CornerRadius" Value="11"/>
-    <Setter Property="Background" Value="{StaticResource ThAccentBg}"/>
+    <Setter Property="Background" Value="{StaticResource AccBg}"/>
   </Style>
 
   <Style x:Key="ThStatTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="15"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{StaticResource ThText}"/>
+    <Setter Property="Foreground" Value="{StaticResource Txt}"/>
   </Style>
   <Style x:Key="ThStatLine" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource ThFontSmall}"/>
-    <Setter Property="Foreground" Value="{StaticResource ThMuted}"/>
+    <Setter Property="Foreground" Value="{StaticResource Dim}"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
 
   <!-- a text link button ("Remove", "Change"): underlined, no box -->
   <Style x:Key="ThLink" TargetType="Button">
-    <Setter Property="Foreground" Value="{StaticResource ThText}"/>
+    <Setter Property="Foreground" Value="{StaticResource Txt}"/>
     <Setter Property="FontSize" Value="{StaticResource ThFontSmall}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template">
@@ -245,8 +248,8 @@
         <ControlTemplate TargetType="Button">
           <TextBlock x:Name="T" Text="{TemplateBinding Content}" TextDecorations="Underline" Background="Transparent"/>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Foreground" Value="{StaticResource ThAccent}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="T" Property="Foreground" Value="{StaticResource ThFaint}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Foreground" Value="{StaticResource Acc}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="T" Property="Foreground" Value="{StaticResource Faint}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -259,23 +262,22 @@
     <Setter Property="Padding" Value="14,9"/>
     <Setter Property="Margin" Value="0,0,0,8"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Background" Value="{StaticResource ThAccentBg}"/>
+    <Setter Property="Background" Value="{StaticResource AccBg}"/>
     <Setter Property="BorderBrush" Value="#306EA8FF"/>
   </Style>
-  <SolidColorBrush x:Key="ThWarnLine" Color="#40F5B94A"/>
-  <SolidColorBrush x:Key="ThNeedLine" Color="#55F5B94A"/>
+  <SolidColorBrush x:Key="WarnLine" Color="#40F5B94A"/>
 
   <!-- section head: "ACTIVE MODS · 11" -->
   <Style x:Key="ThSec" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12"/>
-    <Setter Property="Foreground" Value="{StaticResource ThFaint}"/>
+    <Setter Property="Foreground" Value="{StaticResource Faint}"/>
     <Setter Property="Typography.Capitals" Value="AllSmallCaps"/>
     <Setter Property="Margin" Value="0,20,0,10"/>
   </Style>
 
   <Style x:Key="ThGroupHead" TargetType="TextBlock">
     <Setter Property="FontSize" Value="11"/>
-    <Setter Property="Foreground" Value="{StaticResource ThFaint}"/>
+    <Setter Property="Foreground" Value="{StaticResource Faint}"/>
     <Setter Property="Margin" Value="10,8,10,4"/>
     <Setter Property="Typography.Capitals" Value="AllSmallCaps"/>
   </Style>

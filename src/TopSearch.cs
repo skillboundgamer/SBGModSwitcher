@@ -69,10 +69,10 @@ public partial class MainWindow
                                                       VerticalAlignment = VerticalAlignment.Center, LayoutTransform = new ScaleTransform(0.72, 0.72) };
             s.IconBox = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Child = s.Icon, Margin = new Thickness(0, 0, 12, 0) };
             DockPanel.SetDock(s.IconBox, Dock.Left);
-            s.Where = new TextBlock { Foreground = Brush("ThMuted"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            s.Where = new TextBlock { Foreground = Brush("Dim"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             DockPanel.SetDock(s.Where, Dock.Right);
-            s.Before = new Run(); s.Match = new Run { Foreground = Brush("ThAccent") }; s.After = new Run();
-            var title = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Brush("ThText"), VerticalAlignment = VerticalAlignment.Center,
+            s.Before = new Run(); s.Match = new Run { Foreground = Brush("Acc") }; s.After = new Run();
+            var title = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Brush("Txt"), VerticalAlignment = VerticalAlignment.Center,
                                         TextTrimming = TextTrimming.CharacterEllipsis };
             title.Inlines.Add(s.Before); title.Inlines.Add(s.Match); title.Inlines.Add(s.After);
             var dock = new DockPanel();
@@ -123,10 +123,10 @@ public partial class MainWindow
             s.Match.Text = en.Title.Substring(h.MatchStart, h.MatchLength);
             s.After.Text = en.Title[(h.MatchStart + h.MatchLength)..];
             s.Where.Text = HitWhere(en);
-            string tone = en.Group == SearchGroup.Settings ? "ThWarn" : "ThAccent";
+            string tone = en.Group == SearchGroup.Settings ? "Warn" : "Acc";
             s.Icon.Data = TryFindResource(en.Icon) as Geometry ?? (Geometry)FindResource("IcInfo");
             s.Icon.Stroke = Brush(tone);
-            s.IconBox.Background = Brush(en.Group == SearchGroup.Settings ? "ThWarnBg" : "ThAccentBg");
+            s.IconBox.Background = Brush(en.Group == SearchGroup.Settings ? "WarnBg" : "AccBg");
             s.Row.Visibility = Visibility.Visible;
         }
         SearchNone.Visibility = _hits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -149,7 +149,7 @@ public partial class MainWindow
         if (_hits.Count == 0) { _hitSel = -1; return; }
         _hitSel = Math.Clamp(i, 0, _hits.Count - 1);
         for (int k = 0; k < _slots.Count; k++)
-            _slots[k].Row.Background = k == _hitSel ? Brush("ThAccentBg") : Brushes.Transparent;
+            _slots[k].Row.Background = k == _hitSel ? Brush("AccBg") : Brushes.Transparent;
     }
 
     void TopSearch_KeyDown(object sender, KeyEventArgs e)
@@ -169,15 +169,15 @@ public partial class MainWindow
 
     void TopSearch_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        TopSearchBox.BorderBrush = Brush("ThAccent");
-        TopSearchGlow.BorderBrush = Brush("ThAccentBg");
+        TopSearchBox.BorderBrush = Brush("Acc");
+        TopSearchGlow.BorderBrush = Brush("AccBg");
         TopSearchKbdText.Text = "Esc";
         if (TopSearch.Text.Trim().Length > 0) TopSearchFill();
     }
 
     void TopSearch_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        TopSearchBox.BorderBrush = Brush("ThLine");
+        TopSearchBox.BorderBrush = Brush("Line");
         TopSearchGlow.BorderBrush = Brushes.Transparent;
         TopSearchKbdText.Text = "Ctrl K";
         SearchClose();
@@ -238,7 +238,7 @@ public partial class MainWindow
             card.BringIntoView();
             if (card is not Border b) return;
             var line = ((SolidColorBrush)Brush("Line")).Color;
-            var flash = new SolidColorBrush(((SolidColorBrush)Brush("ThAccent")).Color);
+            var flash = new SolidColorBrush(((SolidColorBrush)Brush("Acc")).Color);
             b.BorderBrush = flash;
             var anim = new ColorAnimation(line, TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(350) };
             anim.Completed += (_, _) => b.ClearValue(Border.BorderBrushProperty);

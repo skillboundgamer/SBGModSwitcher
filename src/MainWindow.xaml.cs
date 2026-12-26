@@ -167,7 +167,7 @@ public partial class MainWindow : Window
         bool ok = GameLocator.IsGameDir(path);
         PathBox.Text = ok ? path : "Not set";
         FolderValue.Text = ok ? "Found" : "Not set";
-        OvTone(FolderIco, FolderIcon, ok ? "ThOk" : "ThBad");
+        OvTone(FolderIco, FolderIcon, ok ? "Ok" : "Bad");
         FolderValue.ToolTip = ok ? path : null;
 
         bool loader = ok && GameLocator.HasAnyLoader(path!);
@@ -191,7 +191,7 @@ public partial class MainWindow : Window
             if (running == _gameRunning) return;
             _gameRunning = running;
             RestartWatch(running);
-            SetChip(GameDot, GameDotText, running ? "Game running" : "Game idle", running ? "ThWarn" : "ThOk");
+            SetChip(GameDot, GameDotText, running ? "Game running" : "Game idle", running ? "Warn" : "Ok");
             UpdateBanner();
         }
         catch (Exception) { /* a process query can fail during shutdown; try again on the next tick */ }
@@ -268,14 +268,14 @@ public partial class MainWindow : Window
     /// <summary>The top bar's loader chip: the same check as the Overview "Mod loader" tile.</summary>
     void UpdateLoaderChip(bool folderOk, bool loader) =>
         SetChip(LoaderDot, LoaderChipText, !folderOk ? "No game folder" : loader ? "Loader ready" : "Loader missing",
-                !folderOk ? "ThBad" : loader ? "ThOk" : "ThWarn");
+                !folderOk ? "Bad" : loader ? "Ok" : "Warn");
 
     /// <summary>A top-bar chip: dot colour + text (Theme.xaml tokens).</summary>
     void SetChip(System.Windows.Shapes.Ellipse dot, TextBlock text, string value, string tone)
     {
         dot.Fill = Brush(tone);
         text.Text = value;
-        text.Foreground = Brush(tone == "ThBad" || tone == "ThWarn" ? tone : "ThMuted");
+        text.Foreground = Brush(tone == "Bad" || tone == "Warn" ? tone : "Dim");
     }
 
     RadioButton? TabFor(string tab) => tab switch

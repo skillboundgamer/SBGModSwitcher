@@ -10,24 +10,6 @@
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Colours (same tokens as research/switcher2/mockup.html) -->
-    <SolidColorBrush x:Key="Bg" Color="#0D1014"/>
-    <SolidColorBrush x:Key="Panel" Color="#151A21"/>
-    <SolidColorBrush x:Key="Card" Color="#1B222B"/>
-    <SolidColorBrush x:Key="Well" Color="#11161C"/>
-    <SolidColorBrush x:Key="Line" Color="#26303B"/>
-    <SolidColorBrush x:Key="LineHi" Color="#3A4756"/>
-    <SolidColorBrush x:Key="Txt" Color="#E6EDF3"/>
-    <SolidColorBrush x:Key="Dim" Color="#8B98A7"/>
-    <SolidColorBrush x:Key="Acc" Color="#5FB4FF"/>
-    <SolidColorBrush x:Key="Acc2" Color="#2A5D8A"/>
-    <SolidColorBrush x:Key="IcoBg" Color="#22303E"/>
-    <SolidColorBrush x:Key="Ok" Color="#4AD295"/>
-    <SolidColorBrush x:Key="Warn" Color="#F0B444"/>
-    <SolidColorBrush x:Key="WarnBg" Color="#3A2A0C"/>
-    <SolidColorBrush x:Key="Bad" Color="#FF5D5D"/>
-    <SolidColorBrush x:Key="BadBg" Color="#3A1D22"/>
-    <SolidColorBrush x:Key="OkBg" Color="#173327"/>
-    <SolidColorBrush x:Key="AccBg" Color="#22303E"/>
 
     <!-- Icons: 24x24 stroke paths, drawn with the Icon style -->
     <StreamGeometry x:Key="IcAxe">M14 4l6 6M5 19L15 9M14 4c-3 0-6 2-6 6l4 4c4 0 6-3 6-6</StreamGeometry>

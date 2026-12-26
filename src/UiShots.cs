@@ -70,7 +70,7 @@ public partial class MainWindow
         _shotScreens.Add($"# frame on this PC {_shotFrame} DIP, used {FrameW}x{FrameH}; screen dpi {VisualTreeHelper.GetDpi(this).DpiScaleX * 100:0}%");
 
         _gameRunning = false;   // no process is looked at: other programs on this PC must not change a picture
-        SetChip(GameDot, GameDotText, "Game idle", "ThOk");
+        SetChip(GameDot, GameDotText, "Game idle", "Ok");
         UpdateBanner();
         await ShotSettle();
 

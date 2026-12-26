@@ -392,15 +392,15 @@ public partial class MainWindow
             if (dead) notRunning++;
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(new TextBlock { Text = g.Name, VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = what, Foreground = Brush("ThMuted"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = what, Foreground = Brush("Dim"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             if (dead || usesLoader)
                 sp.Children.Add(new TextBlock { Text = dead ? "not running" : waits ? "needs loader" : "uses loader", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
-                                                Foreground = Brush(dead || waits ? "ThWarn" : "ThFaint"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                                                Foreground = Brush(dead || waits ? "Warn" : "Faint"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             var chip = new Button { Style = (Style)FindResource("Chip"), Content = sp,
                                     ToolTip = dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
                                             : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (Overview)."
                                             : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod" };
-            if (dead || waits) { chip.Background = Brush("ThWarnBg"); chip.BorderBrush = Brush("ThNeedLine"); }
+            if (dead || waits) { chip.Background = Brush("WarnBg"); chip.BorderBrush = Brush("WarnLine"); }
             chip.Click += (_, _) => GoToCard(g);
             ActiveChips.Children.Add(chip);
         }
