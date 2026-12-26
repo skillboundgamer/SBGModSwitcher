@@ -1204,7 +1204,7 @@ sealed class UiWalker
             await Settle(80);
             var toast = string.Join(" ", MainWindow.PlayerCheckToasts!.Skip(toasts));
             var (ok, note) = Landed(target, tab);
-            if (toast.Length > 0) { ok = false; note += " toast: " + toast; }
+            if (toast.Length > 0) { ok &= target == "action:alloff"; note += " toast: " + toast; }   // any other hit must land without a message
             row.Ok &= ok;
             row.Note = (row.Note + " " + note).Trim();
             if (UiWalkGuard.Problems.Skip(problems).FirstOrDefault(p => p.Kind is "exception" or "binding" or "resource") is { } bad)

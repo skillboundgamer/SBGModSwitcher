@@ -109,12 +109,16 @@ public partial class MainWindow
         {
             if (!_cards.TryGetValue(w[1], out var card)) throw new InvalidOperationException("no mod card " + w[1]);
             (TabFor(card.Group.Tab) ?? TabBoss).IsChecked = true;
+            UpdateLayout();   // a page shown for the first time has its content only after a layout
             PcClick((ButtonBase)card.Presets[int.Parse(w[2])].Box.Parent, $"preset {w[1]} {w[2]}");
             return true;
         }
         if (!(w.Length == 2 && w[0] == "click" || w.Length == 3 && w[0] == "click-as")) return false;
         if (!PcClickable.Contains(w[1])) throw new InvalidOperationException("not a button a click step may press: " + w[1]);
         var button = PcFind(this, w[1]) as ButtonBase ?? throw new InvalidOperationException("no button with the id " + w[1]);
+        // the button is on another page: go there first, as a player would (a button of a closed box stays refused)
+        foreach (var page in new[] { "overview", "settings", "help", "add" })
+            if (ViewFor(page) is { IsVisible: false } view && PcFind(view, w[1]) != null) { TabFor(page)!.IsChecked = true; UpdateLayout(); }
         if (w[0] == "click-as") button.Content = w[2];
         PcClick(button, w[1]);
         return true;
