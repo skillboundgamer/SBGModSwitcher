@@ -545,7 +545,8 @@ public partial class MainWindow
         bool stays = _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
         await _io.WaitAsync();
         try { foreach (var line in await Task.Run(() => stays ? Loadout.SwitchOff(game, pack.Root) : Loader.Remove(game))) Log("  " + line); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("  loader: " + ex.Message, "Bad"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException || (stays && ex is InvalidDataException or ArgumentException or InvalidOperationException))
+        { Log((stays ? "  Kratos loadout: could not be switched off: " : "  loader: ") + ex.Message, "Bad"); }
         finally { _io.Release(); }
         if (stays) LoadLoadoutFromDisk();   // the hidden card must not think it is still on
     }

@@ -118,7 +118,7 @@ public sealed class PackClash
             var p = g.Presets[i];
             if (i == g.Vanilla || SetsOf(p).Modded.Count == 0) continue;
             var stock = Kept(g, p, m, onlyStock: true);
-            if (stock.Count > 0 && Matches(m, Without(p, stock))) return new(i, new());
+            if (stock.Count > 0 && Matches(m, Without(p, stock))) return new(i, Names(stock));
         }
         var off = g.Presets[g.Vanilla];
         var kept = Kept(g, off, m);
