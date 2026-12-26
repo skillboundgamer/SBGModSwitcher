@@ -66,7 +66,7 @@ public static class UpdateCli
         try
         {
             if (pid is { } id && !WaitExit(id, TimeSpan.FromSeconds(60)))
-                throw new UpdateError("The Mod Switcher did not close, so the update was not installed. Nothing was changed.");
+                throw new UpdateError("The app did not close, so the update was not installed. Nothing was changed.");
             files = UpdateHelper.Apply(from, to, l => o.WriteLine(l));
             o.WriteLine("files\t" + files);
             o.WriteLine("ok");
@@ -86,13 +86,13 @@ public static class UpdateCli
         }
         Note(fail == null ? $"Update installed ({files} files; the old ones are kept as .old)" : "Update failed: " + fail);
         if (gui && fail != null)
-            MessageBox.Show(fail, "Mod Switcher update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(fail, Brand.Name + " update", MessageBoxButton.OK, MessageBoxImage.Warning);
         if (restart != null)
         {
             // always the updated exe, never a renamed old copy that Apply did not replace (review 2026-11-20)
             var exe = Path.Combine(to, UpdateHelper.AppExe);
             try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = to })?.Dispose(); }
-            catch (Exception ex) { if (gui) MessageBox.Show("Could not start the Mod Switcher again: " + ex.Message, "Mod Switcher update"); }
+            catch (Exception ex) { if (gui) MessageBox.Show("Could not start the app again: " + ex.Message, Brand.Name + " update"); }
         }
         return code;
     }

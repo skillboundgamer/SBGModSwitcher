@@ -150,8 +150,8 @@ public partial class MainWindow
             _setupNames[key] = name;
         }
         var card = new Border { Style = (Style)FindResource("CardBox"), Width = 640, HorizontalAlignment = HorizontalAlignment.Left,
-                                Margin = new Thickness(0, 18, 16, 0), Child = stack };
-        ViewOverview.Children.Insert(ViewOverview.Children.IndexOf(OvBanners) + 1, card);   // under the banners (revamp batch B)
+                                Child = stack };
+        ViewHelp.Children.Insert(1, card);   // under the check card
     }
     readonly Dictionary<string, TextBlock> _setupNames = new();
 

@@ -4,30 +4,32 @@
              ShutdownMode="OnMainWindowClose">
   <Application.Resources>
    <ResourceDictionary>
-    <!-- the revamp style tokens (Theme.xaml, dark only); the keys below stay for the tab cards until batch C -->
     <ResourceDictionary.MergedDictionaries>
       <ResourceDictionary Source="Theme.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
-    <!-- Colours (same tokens as research/switcher2/mockup.html) -->
-
     <!-- Icons: 24x24 stroke paths, drawn with the Icon style -->
+    <StreamGeometry x:Key="IcAdd">M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 16v3.500h15V16</StreamGeometry>
+    <StreamGeometry x:Key="IcHelp">M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M9.700 9.500a2.400 2.400 0 1 1 3.400 2.200c-.8.4-1.100.9-1.100 1.800M12 16.600v.1</StreamGeometry>
+    <StreamGeometry x:Key="IcPen">M4.500 19.500 5.500 15 16 4.500l3.500 3.500L9 18.500z</StreamGeometry>
+    <StreamGeometry x:Key="IcRune">M12 2.500 20.500 12 12 21.500 3.500 12zM12 6v12M12 9.500 15.500 13M12 13 8.500 9.500</StreamGeometry>
+    <StreamGeometry x:Key="IcClock">M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M12 7.500V12l3 2</StreamGeometry>
     <StreamGeometry x:Key="IcAxe">M14 4l6 6M5 19L15 9M14 4c-3 0-6 2-6 6l4 4c4 0 6-3 6-6</StreamGeometry>
-    <StreamGeometry x:Key="IcHome">M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z</StreamGeometry>
-    <StreamGeometry x:Key="IcSword">M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2</StreamGeometry>
-    <StreamGeometry x:Key="IcUsers">M5 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-6</StreamGeometry>
-    <StreamGeometry x:Key="IcShield">M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z</StreamGeometry>
+    <StreamGeometry x:Key="IcHome">M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.500h3V20H18V9.500</StreamGeometry>
+    <StreamGeometry x:Key="IcSword">M14.500 17.500 3 6V3h3l11.500 11.500M13 19l6-6M16 16l4 4M19 21l2-2M14.500 6.500 18 3h3v3l-3.500 3.500M5 14l4 4M7 17l-3 3M3 19l2 2</StreamGeometry>
+    <StreamGeometry x:Key="IcUsers">M9 5a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M2.500 20c0-3.500 3-5.500 6.500-5.500s6.500 2 6.500 5.500M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.800c2 .8 3.500 2.700 3.500 5.200</StreamGeometry>
+    <StreamGeometry x:Key="IcShield">M12 3.500 19.500 6v6c0 4.500-3.500 7.500-7.500 9-4-1.500-7.500-4.500-7.500-9V6zM8.800 12l2.300 2.300 4.200-4.500</StreamGeometry>
     <StreamGeometry x:Key="IcSliders">M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0</StreamGeometry>
-    <StreamGeometry x:Key="IcGear">M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1</StreamGeometry>
+    <StreamGeometry x:Key="IcGear">M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4M9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4</StreamGeometry>
     <StreamGeometry x:Key="IcRestart">M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5</StreamGeometry>
-    <StreamGeometry x:Key="IcWarn">M12 3l10 18H2zM12 10v5M12 18v0.01</StreamGeometry>
-    <StreamGeometry x:Key="IcCheck">M4 12l5 5L20 6</StreamGeometry>
-    <StreamGeometry x:Key="IcFolder">M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z</StreamGeometry>
-    <StreamGeometry x:Key="IcPlug">M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5</StreamGeometry>
-    <StreamGeometry x:Key="IcPlay">M6 4l14 8-14 8z</StreamGeometry>
-    <StreamGeometry x:Key="IcInfo">M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v6M12 7v0.01</StreamGeometry>
+    <StreamGeometry x:Key="IcWarn">M12 4 21 19.500H3zM12 10v4.500M12 17v.1</StreamGeometry>
+    <StreamGeometry x:Key="IcCheck">m5 12.500 4.500 4.500L19 7.500</StreamGeometry>
+    <StreamGeometry x:Key="IcFolder">M3.500 6.500h6l2 2.500h9v10h-17z</StreamGeometry>
+    <StreamGeometry x:Key="IcPlug">M9 3v5M15 3v5M6.500 8h11v3a5.500 5.500 0 0 1-11 0zM12 16.500V21</StreamGeometry>
+    <StreamGeometry x:Key="IcPlay">M7 4.500 19.500 12 7 19.500z</StreamGeometry>
+    <StreamGeometry x:Key="IcInfo">M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M12 11v5M12 8v.1</StreamGeometry>
     <StreamGeometry x:Key="IcFile">M6 2h9l5 5v15H6zM14 2v6h6</StreamGeometry>
-    <StreamGeometry x:Key="IcSearch">M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4</StreamGeometry>
+    <StreamGeometry x:Key="IcSearch">M11 4.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13M16 16l4 4</StreamGeometry>
     <StreamGeometry x:Key="IcTools">M14 7l3-3 3 3-3 3M17 4v0M4 20l9-9M8 4a4 4 0 0 0 4 6l-8 8 2 2 8-8a4 4 0 0 0 6-4</StreamGeometry>
 
     <StreamGeometry x:Key="IcCrown">M3 18h18M4 8l4 4 4-7 4 7 4-4-2 10H6z</StreamGeometry>
@@ -40,10 +42,10 @@
     <StreamGeometry x:Key="IcMenu">M6 4l14 8-14 8z</StreamGeometry>
     <StreamGeometry x:Key="IcFlask">M9 3h6M10 3v6L4 20h16L14 9V3</StreamGeometry>
     <StreamGeometry x:Key="IcEye">M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0</StreamGeometry>
-    <StreamGeometry x:Key="IcUndo">M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3</StreamGeometry>
-    <StreamGeometry x:Key="IcTrash">M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3</StreamGeometry>
+    <StreamGeometry x:Key="IcUndo">M8.500 5 4 9.500 8.500 14M4 9.500h10a5.500 5.500 0 0 1 0 11h-3</StreamGeometry>
+    <StreamGeometry x:Key="IcTrash">M4.500 7h15M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10.500 10.500v6M13.500 10.500v6</StreamGeometry>
     <StreamGeometry x:Key="IcPlus">M12 5v14M5 12h14</StreamGeometry>
-    <StreamGeometry x:Key="IcRefresh">M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5</StreamGeometry>
+    <StreamGeometry x:Key="IcRefresh">M20 11.500A8 8 0 0 0 6 6.500L4 8.500M4 4v4.500h4.500M4 12.500a8 8 0 0 0 14 5l2-2M20 20v-4.500h-4.500</StreamGeometry>
 
     <!-- Preset pill (read-only in phase 3: shows which preset is on the disk) -->
     <Style x:Key="Pill" TargetType="Border">
@@ -75,37 +77,7 @@
       <Setter Property="Control.Template">
         <Setter.Value>
           <ControlTemplate>
-            <Border CornerRadius="10" BorderThickness="2" BorderBrush="{StaticResource Acc}" Margin="-2"/>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- Left rail tab: icon + label; the label is clipped while the rail is narrow -->
-    <Style x:Key="RailTab" TargetType="RadioButton">
-      <Setter Property="GroupName" Value="Tabs"/>
-      <Setter Property="Foreground" Value="{StaticResource Dim}"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Height" Value="46"/>
-      <Setter Property="Margin" Value="0,2"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Bd" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
-              <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Card}"/>
-                <Setter Property="Foreground" Value="{StaticResource Txt}"/>
-              </Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Acc2}"/>
-                <Setter Property="Foreground" Value="White"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
+            <Border CornerRadius="7" BorderThickness="2" BorderBrush="{StaticResource Acc}" Margin="-2"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -126,7 +98,7 @@
       <Setter Property="Background" Value="{StaticResource Card}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="16"/>
       <Setter Property="Margin" Value="0,0,16,16"/>
       <Style.Triggers>
@@ -160,7 +132,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
+            <Border x:Name="Bd" CornerRadius="5" Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
@@ -182,12 +154,12 @@
     <Style x:Key="BtnPri" TargetType="Button" BasedOn="{StaticResource Btn}">
       <Setter Property="Background" Value="{StaticResource Acc}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Acc}"/>
-      <Setter Property="Foreground" Value="#05121E"/>
+      <Setter Property="Foreground" Value="{StaticResource OnAcc}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource Btn}">
-      <Setter Property="Background" Value="#1F2A35"/>
-      <Setter Property="BorderBrush" Value="#2D3B49"/>
+      <Setter Property="Background" Value="{StaticResource Card}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="Padding" Value="12,7"/>
       <Setter Property="Margin" Value="0,0,8,8"/>
     </Style>
@@ -202,7 +174,7 @@
             <StackPanel Orientation="Horizontal" Background="Transparent">
               <Border x:Name="Box" Width="20" Height="20" CornerRadius="5" BorderThickness="1.5"
                       BorderBrush="{StaticResource Dim}" Background="{StaticResource Well}">
-                <Path x:Name="Tick" Data="M4 12l5 5L20 6" Stroke="#05121E" StrokeThickness="2.6" Stretch="Uniform"
+                <Path x:Name="Tick" Data="M4 12l5 5L20 6" Stroke="{StaticResource OnAcc}" StrokeThickness="2.6" Stretch="Uniform"
                       Margin="4" Visibility="Collapsed" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
               </Border>
               <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -214,7 +186,7 @@
                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Txt}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -254,14 +226,14 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="Track" Width="44" Height="24" CornerRadius="12" Background="#2B3540">
-              <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="#CFD8E2" HorizontalAlignment="Left" Margin="3,0"/>
+            <Border x:Name="Track" Width="44" Height="24" CornerRadius="12" Background="{StaticResource Track}">
+              <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="{StaticResource Knob}" HorizontalAlignment="Left" Margin="3,0"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Track" Property="Background" Value="{StaticResource Acc}"/>
                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="Thumb" Property="Fill" Value="White"/>
+                <Setter TargetName="Thumb" Property="Fill" Value="{StaticResource OnAcc}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -294,13 +266,13 @@
                   <RepeatButton Style="{StaticResource SliderFill}" Background="{StaticResource Acc}" Command="Slider.DecreaseLarge"/>
                 </Track.DecreaseRepeatButton>
                 <Track.IncreaseRepeatButton>
-                  <RepeatButton Style="{StaticResource SliderFill}" Background="#2B3540" Command="Slider.IncreaseLarge"/>
+                  <RepeatButton Style="{StaticResource SliderFill}" Background="{StaticResource Track}" Command="Slider.IncreaseLarge"/>
                 </Track.IncreaseRepeatButton>
                 <Track.Thumb>
                   <Thumb>
                     <Thumb.Template>
                       <ControlTemplate TargetType="Thumb">
-                        <Ellipse Width="18" Height="18" Fill="White" Stroke="{StaticResource Acc}" StrokeThickness="2"/>
+                        <Ellipse Width="18" Height="18" Fill="{StaticResource Txt}" Stroke="{StaticResource Acc}" StrokeThickness="2"/>
                       </ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
@@ -383,8 +355,8 @@
     </Style>
 
     <Style TargetType="ToolTip">
-      <Setter Property="Background" Value="Black"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="{StaticResource Tip}"/>
+      <Setter Property="Foreground" Value="{StaticResource Txt}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="Padding" Value="8,4"/>
       <Setter Property="FontSize" Value="12"/>

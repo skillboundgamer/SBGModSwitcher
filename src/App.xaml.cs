@@ -53,7 +53,7 @@ public partial class App : Application
             }
             catch (Exception) { }
             MessageBox.Show(ev.Exception.Message + "\n\nNothing more was written. Details are in activity.log (Settings → Settings folder).",
-                            "Mod Switcher: unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            Brand.Name + ": unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);
             ev.Handled = true;
         };
         new MainWindow().Show();
@@ -73,6 +73,8 @@ public partial class App : Application
             case "--repair":   // --repair --game D [--data D] [--appdata D] [--yes-foreign] : exit 3 = the game runs (nothing written)
                 return CleanState.CliRepair(Opt("--game") ?? throw new ArgumentException("--repair needs --game <folder>"), Opt("--data") ?? DataRoot.Find(),
                                             a.Contains("--yes-foreign"), o);
+            case "--palette":   // every colour of the three themes (Palette.cs; the theme test)
+                return Palette.Cli(o);
             case "--search":   // --search QUERY [--data D] [--game D] : the top search box's hits (SearchIndex.cs; tests), UTF-8
             {
                 using var u8 = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false));

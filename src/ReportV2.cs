@@ -42,7 +42,7 @@ public static class ReportV2
         var act = i.Activity.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).ToList();
         FileOwners? owners = found ? new FileOwners(game!, i.DataRoot) : null;
 
-        sb.AppendLine("SBG Mod Switcher problem report (v2)");
+        sb.AppendLine(Brand.Name + " problem report (v2)");
         sb.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         Section(sb, "Versions");
         sb.AppendLine("  Switcher: " + i.AppVersion);

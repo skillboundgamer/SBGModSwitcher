@@ -42,7 +42,7 @@ public static class ReportText
         var act = activity.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).ToList();
         var failed = act.Where(l => FailWords.Any(w => l.Contains(w, StringComparison.OrdinalIgnoreCase))).TakeLast(15).ToList();
         var sb = new StringBuilder();
-        sb.AppendLine("SBG Mod Switcher problem report");
+        sb.AppendLine(Brand.Name + " problem report");
         sb.AppendLine("Switcher version: " + appVersion);
         sb.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
         sb.AppendLine();

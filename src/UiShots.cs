@@ -35,7 +35,7 @@ public partial class App
 /// A screen is set up in the live window (off screen). For each size and scale the window's content is moved into a root of
 /// its own with that DPI (VisualTreeHelper.SetRootDpi), laid out, checked, drawn into a bitmap and moved back. So a size
 /// larger than this PC's screen and a scale other than this PC's work the same way. The content size is the window size
-/// minus the frame of a Windows 11 window at 100 % (FrameW x FrameH).
+/// the whole window: the title bar is our own (FrameW x FrameH is 0).
 /// Frozen for equal pictures: endless animations are stopped at their start value, clock times, dates and ETA texts are
 /// replaced, the game chip says "Game idle" (no process is looked at), the toast is hidden outside its own screen.
 /// Output: OUT\&lt;screen&gt;@&lt;w&gt;x&lt;h&gt;-&lt;scale&gt;.png, OUT\checks.tsv, OUT\screens.tsv.
@@ -43,7 +43,7 @@ public partial class App
 /// </summary>
 public partial class MainWindow
 {
-    const double FrameW = 16, FrameH = 39;   // window size minus client size, Windows 11 at 100 %
+    const double FrameW = 0, FrameH = 0;   // our own title bar: the content is the whole window
 
     string _shotDir = "";
     readonly List<(int W, int H)> _shotSizes = new();
@@ -60,7 +60,7 @@ public partial class MainWindow
         { var p = s.Trim().Split('x'); _shotSizes.Add((int.Parse(p[0]), int.Parse(p[1]))); }
         foreach (var s in (Environment.GetEnvironmentVariable("SBG_SHOTS_SCALES") is { Length: > 0 } sc ? sc : "100,150").Split(','))
             _shotScales.Add(int.Parse(s.Trim()));
-        var set = (Environment.GetEnvironmentVariable("SBG_SHOTS_SET") is { Length: > 0 } st ? st : "pages,guide,disclaimer,review,search,activity,toast,drop,banner")
+        var set = (Environment.GetEnvironmentVariable("SBG_SHOTS_SET") is { Length: > 0 } st ? st : "pages,home,guide,disclaimer,review,search,activity,toast,drop,banner")
             .Split(',').Select(x => x.Trim()).ToHashSet();
         _shotScreens.Add("screen\tsize\tscale\tfile\tcontent\tpixels\tpage_scroll\tdpi");
         _shotChecks.Add("screen\tsize\tscale\tkind\telement\ttext\tdetail");
@@ -70,7 +70,13 @@ public partial class MainWindow
         _shotScreens.Add($"# frame on this PC {_shotFrame} DIP, used {FrameW}x{FrameH}; screen dpi {VisualTreeHelper.GetDpi(this).DpiScaleX * 100:0}%");
 
         _gameRunning = false;   // no process is looked at: other programs on this PC must not change a picture
-        SetChip(GameDot, GameDotText, "Game idle", "Ok");
+        UpdateChips();
+        Motion.Level = MotionLevel.Still;   // every short motion ends at once, the picture stands
+        // a picture made in memory is drawn without the graphics card, where our shader cannot run: the art takes its own way
+        // for a PC without one (the plain photo under dark gradients)
+        Art.NoShader = true;
+        await Art.ShowAsync(Palette.Now.Theme);
+        _shotScreens.Add("# art: " + Art.State);
         UpdateBanner();
         await ShotSettle();
 
@@ -86,6 +92,7 @@ public partial class MainWindow
         }
 
         await Group("pages", ShotPagesAsync);
+        await Group("home", ShotHomeStatesAsync);
         await Group("banner", ShotBannerAsync);
         await Group("search", ShotSearchAsync);
         await Group("activity", ShotActivityAsync);
@@ -93,7 +100,7 @@ public partial class MainWindow
         await Group("toast", async () =>
         {
             ShowToast("Applied 3 changes: restart the game. A second, longer sentence shows how a long result line wraps.", "Ok");
-            Toast.BeginAnimation(OpacityProperty, null); Toast.Opacity = 1;
+            _toastTimer?.Stop();
             await ShotAsync("toast", keepToast: true);
             Toast.Visibility = Visibility.Collapsed;
         });
@@ -150,7 +157,7 @@ public partial class MainWindow
     // ---------- the screen groups ----------
 
     IEnumerable<(string Name, RadioButton Tab)> ShotTabs() =>
-        new[] { ("home", TabOverview), ("boss", TabBoss), ("companions", TabCompanions), ("valhalla", TabValhalla), ("tweaks", TabTweaks), ("settings", TabSettings) }
+        new[] { ("home", TabOverview), ("boss", TabBoss), ("companions", TabCompanions), ("valhalla", TabValhalla), ("tweaks", TabTweaks), ("add", TabAdd), ("help", TabHelp), ("settings", TabSettings) }
         .Where(t => t.Item2.Visibility == Visibility.Visible);
 
     async Task ShotPagesAsync()
@@ -163,6 +170,60 @@ public partial class MainWindow
         }
         TabOverview.IsChecked = true;
     }
+
+    /// <summary>Home while the game runs, with an edit that waits, and in the other two themes; Settings and Help in them too.</summary>
+    async Task ShotHomeStatesAsync()
+    {
+        TabOverview.IsChecked = true;
+        _gameRunning = true; UpdateChips(); UpdateBanner();
+        await ShotSettle(100);
+        await ShotAsync("home-running");
+        _gameRunning = false; UpdateChips(); UpdateBanner();
+        if (_cards.Values.FirstOrDefault(c => c.Group.Presets.Count > 1 && _active.ContainsKey(c.Group.Id)) is { } card)
+        {
+            int now = _active[card.Group.Id];
+            StageEdit(card, Enumerable.Range(0, card.Group.Presets.Count).First(i => i != now && !card.Group.Presets[i].Disabled));
+            await ShotSettle(100);
+            await ShotAsync("home-edit");
+            DiscardAll_Click(this, new RoutedEventArgs());
+            ShotNoToast();
+        }
+        // chips: the answers of the disk are replaced for the picture, nothing is written
+        var disk = _active.ToDictionary(k => k.Key, k => k.Value);
+        var some = _catalog?.Groups.Where(g => g.Presets.Count > 1).ToList() ?? new();
+        foreach (var n in new[] { 1, 4, some.Count }.Where(n => n > 0 && n <= some.Count).Distinct())
+        {
+            foreach (var g in some) _active[g.Id] = g.Vanilla;
+            foreach (var g in some.Take(n)) _active[g.Id] = Enumerable.Range(0, g.Presets.Count).First(i => i != g.Vanilla);
+            UpdateActiveChips();
+            await ShotSettle(300);
+            await ShotAsync(n == some.Count ? "home-on-all" : "home-on-" + n);
+        }
+        foreach (var id in new[] { "night", "fire" })
+        {
+            Palette.Now.Theme = id;
+            _chipsShown = "\0";
+            UpdateActiveChips();
+            await Art.ShowAsync(id);
+            foreach (var (name, tab) in new[] { ("home", TabOverview), ("help", TabHelp), ("settings", TabSettings) })
+            {
+                tab.IsChecked = true;
+                ShowLook();
+                await ShotSettle(100);
+                await ShotAsync($"{name}-{id}");
+            }
+        }
+        foreach (var (id, i) in disk) _active[id] = i;
+        Palette.Now.Theme = "sky";
+        _chipsShown = "\0";
+        UpdateActiveChips();
+        ShowLook();
+        await Art.ShowAsync("sky");
+        TabOverview.IsChecked = true;
+        await ShotSettle(100);
+    }
+
+    void ShotNoToast() { _toastTimer?.Stop(); Toast.Visibility = Visibility.Collapsed; }
 
     /// <summary>The problem banner (only on pages other than Home): a restart that waits.</summary>
     async Task ShotBannerAsync()
@@ -201,7 +262,7 @@ public partial class MainWindow
 
     async Task ShotActivityAsync()
     {
-        TabOverview.IsChecked = true;
+        TabHelp.IsChecked = true;
         Log("a long activity line that shows how a full path and a long message wrap: exec\\dc\\pc_le\\gbl_wadloadtable.dcb was put back to the original file of the game", "Warn");
         if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, new RoutedEventArgs());
         await ShotSettle();
@@ -520,7 +581,8 @@ public partial class MainWindow
         void Walk(DependencyObject d, bool inControl)
         {
             if (d is UIElement u && (u.Visibility != Visibility.Visible || u.Opacity < 0.01)) return;
-            if (d == Rail) return;   // 64 px wide by design: it clips the page names until the pointer opens it
+            if (d is SpacedText st && st.ActualWidth > 0 && st.DesiredSize.Width > ((FrameworkElement)VisualTreeHelper.GetParent(st)).ActualWidth + 0.5 + st.Margin.Left)
+                Add("text-cut", st, st.Text, $"{N(st.DesiredSize.Width)} px wide");
             if (d is ScrollBar) return;
 
             if (d is ScrollViewer sv && sv.ComputedHorizontalScrollBarVisibility == Visibility.Visible)

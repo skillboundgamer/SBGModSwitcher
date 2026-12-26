@@ -278,7 +278,7 @@ public partial class MainWindow
             var pill = (Border)b.Content;
             bool on = (string)pill.Tag == _loKind;
             pill.Background = on ? Brush("Acc2") : Brush("Well");
-            ((TextBlock)pill.Child).Foreground = on ? Brushes.White : Brush("Dim");
+            ((TextBlock)pill.Child).Foreground = on ? Brush("Txt") : Brush("Dim");
         }
     }
 

@@ -219,6 +219,7 @@ static class UiWalkReach
         if (t?.Namespace == "Microsoft.Win32" && m.Name == "ShowDialog") return "opens a file dialog";
         if (t?.Name == "GameLocator" && m.Name == "Detect") return "searches this PC for the real game";
         if (t == typeof(Application) && m.Name == "Shutdown") return "closes the app";
+        if (t == typeof(Window) && m.Name is "Close" or "set_WindowState") return "closes or hides the window";
         return null;
     }
 
@@ -478,9 +479,10 @@ sealed class UiWalker
     List<RadioButton> PageTabs()
     {
         var found = new List<FrameworkElement>();
-        if (El<FrameworkElement>("Rail") is { } rail) Collect(rail, found);
-        // top of the sidebar first, the one docked at its bottom (Settings) last
-        return found.OfType<RadioButton>().OrderBy(t => DockPanel.GetDock(t) == Dock.Bottom ? 1 : 0).ToList();
+        // the sidebar, with the four mod tabs (a strip on the Mods page, hidden on the others) where its Mods button is
+        foreach (var n in new[] { "TabOverview", "TabBoss", "TabCompanions", "TabValhalla", "TabTweaks", "TabAdd", "TabHelp", "TabSettings" })
+            if (El<RadioButton>(n) is { Visibility: Visibility.Visible } t) found.Add(t);
+        return found.OfType<RadioButton>().ToList();
     }
 
     string PageId()
@@ -496,7 +498,8 @@ sealed class UiWalker
             if (a is not FrameworkElement f) continue;
             switch (f.Name)
             {
-                case "Rail": return "rail";
+                case "Rail" or "ModTabs": return "rail";
+                case "Header" or "WinButtons": return "top";
                 case "Disclaimer": return "disclaimer";
                 case "PackOverlay": return "pack";
                 case "GuideOverlay": return "guide" + (F("_guideStep") is int s ? s : 0);
@@ -505,7 +508,7 @@ sealed class UiWalker
                 case "ApplyBar": return "applybar";
                 case "ActivityList": return "activity";
                 case "Banner": return "banner";
-                case "PageScroll" or "SearchBox": return PageId();
+                case "PageScroll" or "SearchBox" or "ViewOverview": return PageId();
             }
             if (AutomationProperties.GetAutomationId(f).StartsWith("top.")) return "top";
         }
@@ -559,7 +562,7 @@ sealed class UiWalker
         foreach (var a in Ancestors(el).Skip(1))
         {
             if (++up > 5) break;
-            if (a is FrameworkElement { Name: "PageScroll" or "PackOverlay" or "GuideOverlay" }) break;
+            if (a is FrameworkElement { Name: "PageScroll" or "ViewOverview" or "PackOverlay" or "GuideOverlay" }) break;
             if (a is Border && FirstHeading(a) is { } h) return TextOf(h);
         }
         return "";
@@ -626,6 +629,7 @@ sealed class UiWalker
         CheckBox => "checkbox",
         ToggleButton => "toggle",
         ButtonBase b when key.Contains(".preset.") => b.Content is Border { Child: StackPanel { Width: 72 } } ? "tile" : "preset",
+        ButtonBase when key.StartsWith("home.active.chip.") => "chip",
         ButtonBase b when ReferenceEquals(b.Style, W.TryFindResource("Chip")) => "chip",
         ButtonBase b when ReferenceEquals(b.Style, W.TryFindResource("ThLink")) => "link",
         ButtonBase b when b.Content is Border => "pill",
@@ -1207,7 +1211,9 @@ sealed class UiWalker
 
     bool InView(FrameworkElement el)
     {
-        if (El<ScrollViewer>("PageScroll") is not { } page || !el.IsVisible || el.ActualHeight <= 0) return false;
+        if (!el.IsVisible) return false;
+        FrameworkElement? page = Ancestors(el).OfType<FrameworkElement>().FirstOrDefault(a => a.Name is "PageScroll" or "ViewOverview") ?? El<ScrollViewer>("PageScroll");
+        if (page == null || !page.IsAncestorOf(el) || el.ActualHeight <= 0) return false;
         var box = el.TransformToAncestor(page).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
         return box.Bottom > 0 && box.Top < page.ActualHeight && box.Right > 0 && box.Left < page.ActualWidth;
     }
@@ -1234,7 +1240,7 @@ sealed class UiWalker
         }
         FrameworkElement? card = null;
         if (target.StartsWith("group:") && F("_cards") is IDictionary cards && cards[target[6..]] is { } c) card = Prop(c, "Root") as FrameworkElement;
-        if (target.StartsWith("card:") && El<FrameworkElement>("PageScroll") is { } scroll)
+        if (target.StartsWith("card:") && El<FrameworkElement>(tab == "overview" ? "ViewOverview" : "PageScroll") is { } scroll)
             card = Texts(scroll).FirstOrDefault(t => TextOf(t) == target[5..] || TextOf(t).StartsWith(target[5..] + " ·"));
         if (card == null) return (false, $"page '{page}': the card is not there");
         bool onPage = page == wanted && InView(card);

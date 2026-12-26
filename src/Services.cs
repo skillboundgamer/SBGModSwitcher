@@ -28,6 +28,10 @@ public sealed class AppSettings
     public bool CheckUpdates { get; set; } = true;
     /// <summary>The app version that last ran: a new version runs the clean-state check once (OverviewView.cs).</summary>
     public string? LastSeenVersion { get; set; }
+    /// <summary>"sky", "night" or "fire" (Palette.cs).</summary>
+    public string Theme { get; set; } = "sky";
+    /// <summary>"Full", "Calm" or "Still" (Motion.cs); empty = what Windows says about animations.</summary>
+    public string Motion { get; set; } = "";
 
     /// <summary>Test only: SBG_APPDATA=D moves the settings, backups and records of a normal window to a sandbox folder.</summary>
     public static string Dir => DirOverride ?? EnvDir() ??

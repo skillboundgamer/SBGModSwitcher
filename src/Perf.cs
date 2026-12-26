@@ -266,7 +266,7 @@ public partial class MainWindow
         new (string Name, RadioButton Tab, Panel View)[]
         {
             ("Overview", TabOverview, ViewOverview), ("Boss Fights", TabBoss, ViewBoss), ("Companions", TabCompanions, ViewCompanions),
-            ("Valhalla", TabValhalla, ViewValhalla), ("Game Tweaks", TabTweaks, ViewTweaks), ("Settings", TabSettings, ViewSettings),
+            ("Valhalla", TabValhalla, ViewValhalla), ("Game Tweaks", TabTweaks, ViewTweaks), ("Settings", TabSettings, ViewSettings), ("Add mods", TabAdd, ViewAdd), ("Help", TabHelp, ViewHelp),
         }.Where(t => t.Tab.Visibility == Visibility.Visible).ToList();
 
     List<Card> PerfCards(Panel view) => _cards.Values.Where(c => view.Children.Contains(c.Root) && c.Root.Visibility == Visibility.Visible).ToList();
@@ -281,6 +281,16 @@ public partial class MainWindow
             await PerfCase($"tab first visit: {t.Name}", 1, _ => () => t.Tab.IsChecked = true, hit: () => t.View.IsVisible, into: first);
         PerfLine("tabs: first visit (all tabs)", first);
         await PerfTabsLater("tab later visit", "tabs: later visit (all tabs)");
+        await PerfThemes();
+        TabOverview.IsChecked = true; await Idle();
+    }
+
+    /// <summary>A click on a theme in Settings: every colour of the window at once.</summary>
+    async Task PerfThemes()
+    {
+        TabSettings.IsChecked = true; await Idle();
+        var order = new[] { "night", "fire", "sky" };
+        await PerfCase("settings: theme click", 12, i => () => PickTheme(order[i % 3]), hit: () => ((SolidColorBrush)Brush("Acc")).Color == Palette.Now["Acc"], noHit: "the brushes did not follow");
         TabOverview.IsChecked = true; await Idle();
     }
 
@@ -899,7 +909,7 @@ public partial class MainWindow
 
         // query -> the page it opens and the card that is in view (behaviour, not timing)
         // (no "back blades" query: the Back Blades card is dev only, so the public build would print a FAIL line)
-        var checks = new List<(string q, string page, string card)> { ("walk speed", "Game Tweaks", "Kratos walk speed"), ("loader", "Overview", "Script loader") };
+        var checks = new List<(string q, string page, string card)> { ("walk speed", "Game Tweaks", "Kratos walk speed"), ("loader", "Settings", "Script loader") };
         if (cardsShown.Count > 0 && TabFor(cardsShown[0].Group.Tab) is { Tag: string page0 })
             checks.Add((cardsShown[0].Group.Name, page0, cardsShown[0].Group.Name));
         foreach (var (q, page, card) in checks)
@@ -907,7 +917,7 @@ public partial class MainWindow
             TabOverview.IsChecked = true; TopSearch.Text = q; await Idle();
             var label = $"  shell check ('{q}' -> {page}, {card})";
             string got = _hits.Count > 0 ? _hits[0].Entry.Title : "(none)";
-            bool have = _cards.Values.Any(c => c.Group.Name == card) || (FindCard(ViewOverview, card) ?? FindCard(ViewTweaks, card)) != null;
+            bool have = _cards.Values.Any(c => c.Group.Name == card) || (FindCard(ViewSettings, card) ?? FindCard(ViewTweaks, card)) != null;
             if (!have) { _perf.Add($"{label}: VOID card not in this build or pack set (first hit '{got}')"); TopSearch.Text = ""; continue; }
             OpenHit(); await Idle(); await Task.Delay(100);
             bool ok = PageTitle.Text == page && got.StartsWith(card, StringComparison.OrdinalIgnoreCase);
@@ -918,25 +928,17 @@ public partial class MainWindow
         // pictures of the shell beside OUT.txt (OUT.shell_*.png): Overview, the results panel, Game Tweaks.
         // The chips get their real checks first (without the start reads): the process list and the sandbox's loader files.
         await CheckGameAsync();
-        bool folderOk = GameLocator.IsGameDir(_settings.GamePath);
-        UpdateLoaderChip(folderOk, folderOk && GameLocator.HasAnyLoader(_settings.GamePath!));
-        await RefreshScriptLoaderAsync();   // the Overview cards read the sandbox
+        await RefreshScriptLoaderAsync();   // the loader card and the chip read the sandbox
         await RefreshOtherLoaderAsync();    // and the note about another mod loader
         await Idle();
         // the UI part of "Check again" / Repair (the check itself runs off the UI thread): the clean-state row shows a report
         var fakeClean = new CleanReport("x", new() { new("a", "b", "restore") }, new() { new("c", "d", "restore") }, new(false, false, "none", 0), new() { "A hint." });
+        TabHelp.IsChecked = true; await Idle();
         await PerfCase("overview: clean-state row", 12, i => () => ShowClean(fakeClean, i % 2 == 0 ? "restored\ta" : null),
                        hit: () => CleanBanner.IsVisible, noHit: "the row did not show");
         ShowClean(new CleanReport("x", new(), new(), new(false, false, "none", 0), new()), null);
+        TabOverview.IsChecked = true; await Idle();
         await PerfShot("shell_overview");
-        // the sidebar slide (revamp batch B): open over the page, picture, close; the page's size must not change
-        double pageW = MainArea.ActualWidth;
-        ((System.Windows.Media.Animation.Storyboard)FindResource("RailOpen")).Begin(this);
-        await Task.Delay(650); await Idle();
-        await PerfShot("shell_rail");
-        _perf.Add($"  rail open: width {Rail.ActualWidth:0} px, page width {pageW:0} -> {MainArea.ActualWidth:0} px ({(pageW == MainArea.ActualWidth ? "OK, not pushed" : "FAIL, pushed")})");
-        ((System.Windows.Media.Animation.Storyboard)FindResource("RailClose")).Begin(this);
-        await Task.Delay(300); await Idle();
         TopSearch.Text = next; await Idle();
         await PerfShot("shell_search");
         TopSearch.Text = ""; TabTweaks.IsChecked = true; await Idle();

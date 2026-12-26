@@ -4,14 +4,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Path = System.Windows.Shapes.Path;
 
 namespace ModSwitcher2;
 
 /// <summary>
-/// Mod packs on the Overview page (Packs.cs does the file work): the installed packs, the "Install mod" drop zone, the
+/// Mod packs on the page Add mods (Packs.cs does the file work): the installed packs, the "Install mod" drop zone, the
 /// install / remove overlay with its steps, progress bar and ETA, and the glow while a zip is dragged over the window.
 /// Pack mode = no mods.json of the app's own (the release app) or env SBG_PACKS_ONLY=1 (development tests).
 /// Speed: a click only shows the overlay; checking and unpacking run on the thread pool; an install adds only the new
@@ -51,7 +50,7 @@ public partial class MainWindow
     /// <summary>All packs as one edition: their groups and tabs, the first community links. No pack = Overview only.</summary>
     Edition MergedPacksEdition()
     {
-        var ed = new Edition { Id = "packs", Title = "SBG Mod Switcher" };
+        var ed = new Edition { Id = "packs", Title = Brand.Title };
         foreach (var p in _packs) MergeIntoEdition(ed, p.Info);
         return ed;
     }
@@ -123,11 +122,7 @@ public partial class MainWindow
     void UpdatePackHeader()
     {
         if (_packHeader != null) _packHeader.Text = _packs.Count == 0 ? "Mod packs" : $"Mod packs · {_packs.Count}";
-        if (_packs.Count == 0 && _catalog?.Groups.Count == 0)
-        {
-            ActiveEmpty.Content = "No mods yet: drop a mod zip below, or press Install mod";
-            ActiveEmpty.Visibility = Visibility.Visible;
-        }
+        HomeEmpty();
     }
 
     Border MakePackRow(InstalledPack p)
@@ -228,8 +223,7 @@ public partial class MainWindow
             var glow = new Border
             {
                 Margin = new Thickness(14), CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(2),
-                BorderBrush = Brush("Acc"), Background = new SolidColorBrush(Color.FromArgb(0x38, 0x0D, 0x22, 0x38)),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x5F, 0xB4, 0xFF), BlurRadius = 40, ShadowDepth = 0, Opacity = 0.9 },
+                BorderBrush = Brush("Acc"), Background = Brush("Veil"),
             };
             var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Width = 72, Height = 72, CornerRadius = new CornerRadius(20), Background = Brush("AccBg"), Child = IconPath("IcPlus", "Acc", 1.6) });
@@ -237,13 +231,9 @@ public partial class MainWindow
             sp.Children.Add(new TextBlock { Text = "The zip is checked before anything is written", Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center });
             glow.Child = sp;
             DropGlow.Children.Add(glow);
-            // a slow breathing glow while the zip is held over the window
-            var pulse = new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
-            glow.Effect.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, pulse);
         }
         DropGlow.Visibility = Visibility.Visible;
-        DropGlow.Opacity = 0;
-        DropGlow.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
+        Motion.Fade(DropGlow, 0, 1, 160);
     }
 
     // ---------- install ----------

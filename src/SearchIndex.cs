@@ -123,12 +123,14 @@ public sealed class SearchIndex
 
     public static string TabName(string tab) => tab switch
     {
-        "overview" => "Overview",
+        "overview" => "Home",
         "boss" => "Boss Fights",
         "companions" => "Companions",
         "valhalla" => "Valhalla",
         "tweaks" => "Game Tweaks",
         "settings" => "Settings",
+        "add" => "Add mods",
+        "help" => "Help",
         _ => "Help",
     };
 
@@ -170,16 +172,17 @@ public sealed class SearchIndex
             list.Add(new SearchEntry(SearchGroup.Mods, "Kratos loadout", "Valhalla", "valhalla", "card:Kratos loadout", "IcShield", "glyphs runic relic burdens loadout"));
         }
 
-        // revamp batch B: the script loader is turned on / off on the Overview; GoWR MIO's state is the Game folder card + hero
-        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (SBG loader or GoWR MIO)", "Overview", "overview", "card:Game folder", "IcPlug", "loader sbg version.dll mio winmm"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Overview", "overview", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
-        list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Overview", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (SBG loader or GoWR MIO)", "Settings", "settings", "card:Mod loader", "IcPlug", "loader sbg version.dll mio winmm"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Settings", "settings", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Settings", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Game folder", "Settings", "settings", "card:Game folder", "IcFolder", "path folder browse detect steam"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "Active mods", "Overview", "overview", "card:Active mods", "IcCheck", "active on restore refresh"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "What is on", "Home", "overview", "card:What is on", "IcCheck", "active mods on off restore turn all off"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Settings folder", "Settings", "", "action:settingsdir", "IcFolder", "appdata settings folder"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy bug report", "Settings", "", "action:bugreport", "IcInfo", "bug report log copy help"));
-        list.Add(new SearchEntry(SearchGroup.Help, "Activity log", "Bottom bar", "", "action:activity", "IcFile", "log activity history errors"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Activity log", "Help", "", "action:activity", "IcFile", "log activity history errors"));
         list.Add(new SearchEntry(SearchGroup.Help, "Disclaimer", "About", "", "action:disclaimer", "IcInfo", "risk unofficial about"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Look", "Settings", "settings", "card:Look", "IcEye", "theme sky night fire motion animation colour picture"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Check and repair files", "Help", "help", "card:Check and repair files", "IcShield", "refresh check repair clean verify files"));
         if (guideSteps != null)
         {
             int i = 0;

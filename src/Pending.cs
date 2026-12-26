@@ -51,7 +51,7 @@ public partial class MainWindow
             box.Tag = picked ? Brush("Warn") : null;
             box.BorderBrush = (Brush?)box.Tag ?? Brushes.Transparent;
             box.BorderThickness = new Thickness(picked ? 2 : 1);
-            text.Foreground = on ? new SolidColorBrush(Color.FromRgb(0x05, 0x12, 0x1E)) : picked ? Brushes.White : Brush("Dim");
+            text.Foreground = on ? Brush("OnAcc") : picked ? Brush("Txt") : Brush("Dim");
             text.FontWeight = on || picked ? FontWeights.SemiBold : FontWeights.Normal;
         }
         c.CustomPill.Visibility = idx == -1 ? Visibility.Visible : Visibility.Collapsed;
@@ -241,7 +241,7 @@ public partial class MainWindow
         }
         UpdatePendingUi();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
-        if (OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
+        if (ProcessLook.Now().OldSwitcher) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
         if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
         ShowToast(failed > 0 ? $"Applied {ok}, {failed} failed (still listed; see Activity)"
                              : $"Applied {ok} change{(ok == 1 ? "" : "s")}" + (full ? ": restart the game" : ""),

@@ -8,7 +8,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -20,7 +19,7 @@ public partial class MainWindow : Window
     const int DisclaimerVersion = 1;
 
     readonly AppSettings _settings = AppSettings.Load();
-    readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(2) };
+    readonly DispatcherTimer _watch = new(DispatcherPriority.Background);
     bool? _gameRunning;
     bool _checking;
     Action? _bannerAction;
@@ -30,18 +29,25 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        LoadLook();   // SettingsLook.cs: theme and motion before anything is drawn
         InitializeComponent();
+        HomeTitle.Text = Brand.Name.ToUpperInvariant();
+        HomeLine.Text = Brand.Line;
+        TabOverview.IsChecked = true;
+        Motion.Attach(this);
+        Root.SizeChanged += (_, _) => HomeLayout();
+        ViewOverview.SizeChanged += (_, _) => HomeLayout();
+        StateChanged += (_, _) => FitMaximised();
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/logo/app.ico")); } catch { }   // window + taskbar icon
-        SourceInitialized += (_, _) => UseDarkTitleBar();
+        SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); };
         Loaded += OnFirstLoaded;
-        _watch.Tick += async (_, _) => { await CheckGameAsync(); await CheckOldSwitcherAsync(); };
+        _watch.Tick += async (_, _) => await CheckGameAsync();   // GameWatch.cs
 
         RadioButton[] tabs = { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks };
         for (int i = 0; i < tabs.Length; i++) NavTip(tabs[i], $"Ctrl+{i + 1}");
         if (LoadEdition()) tabs = ApplyEditionChrome(tabs);
-#if SBG_DEV
-        Title = "SBG Switcher DEV";   // our own build (csproj SBG_DEV): never mixed up with the public installer
-#endif
+        NavTip(NavMods, ""); NavTip(TabAdd, ""); NavTip(TabHelp, ""); NavTip(TabSettings, "");
+        TabAdd.Visibility = Show(_packMode);
         for (int i = 0; i < tabs.Length; i++)
         {
             var tab = tabs[i];
@@ -73,12 +79,11 @@ public partial class MainWindow : Window
     /// <summary>An edition: its name in the title and the rail, only its tabs. Returns the tabs left (for Ctrl+1..).</summary>
     RadioButton[] ApplyEditionChrome(RadioButton[] tabs)
     {
-        Title = _edition!.Title;
-        RailTitle.Text = _edition.Title;
+        if (!_packMode) Title = RailTitle.Text = _edition!.Title;
         var left = new List<RadioButton>();
         foreach (var t in tabs)
         {
-            if (TabKeys.TryGetValue(t, out var key) && !_edition.ShowsTab(key)) { t.Visibility = Visibility.Collapsed; continue; }
+            if (TabKeys.TryGetValue(t, out var key) && !_edition!.ShowsTab(key)) { t.Visibility = Visibility.Collapsed; continue; }
             left.Add(t);
             NavTip(t, $"Ctrl+{left.Count}");
         }
@@ -128,6 +133,8 @@ public partial class MainWindow : Window
 
         BuildModCards();
         BuildSetupCard();
+        BuildLookCard();     // SettingsLook.cs
+        _ = Art.ShowAsync(Palette.Now.Theme);
         BuildUpdateCard();   // UpdateView.cs: the Settings card (GitHub build: the switch; Nexus build: text only)
         RebuildSearch();   // off the UI thread (SearchIndex.cs)
         GuideButton.Visibility = _packMode ? Visibility.Visible : Visibility.Collapsed;
@@ -155,7 +162,7 @@ public partial class MainWindow : Window
         GuideRefresh();   // the search may have found the game after the guide was drawn
         await CheckGameAsync();
         _ = CleanFirstRunAsync();   // OverviewView.cs: the clean-state check, once per new app version
-        _watch.Start();
+        StartWatch();   // GameWatch.cs
         await FirstOpenSpeedAsync();   // SpeedFirstOpen.cs: a custom walk speed in the MIO ini goes back to default, once
     }
 
@@ -166,12 +173,8 @@ public partial class MainWindow : Window
         var path = _settings.GamePath;
         bool ok = GameLocator.IsGameDir(path);
         PathBox.Text = ok ? path : "Not set";
-        FolderValue.Text = ok ? "Found" : "Not set";
-        OvTone(FolderIco, FolderIcon, ok ? "Ok" : "Bad");
-        FolderValue.ToolTip = ok ? path : null;
-
-        bool loader = ok && GameLocator.HasAnyLoader(path!);
-        UpdateLoaderChip(ok, loader);
+        _loaderState = null;   // read again off the UI thread (OverviewView.cs); until then nothing is said about it
+        UpdateChips();
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
         UpdateBanner();
         _ = RefreshModsAsync();
@@ -181,46 +184,40 @@ public partial class MainWindow : Window
         _ = EnsureItemsAsync(false);   // the loadout item list from this PC's game files (8b), once per language
     }
 
-    async Task CheckGameAsync()
-    {
-        if (_checking) return;
-        _checking = true;
-        try
-        {
-            bool running = await Task.Run(GameLocator.IsGameRunning);
-            if (running == _gameRunning) return;
-            _gameRunning = running;
-            RestartWatch(running);
-            SetChip(GameDot, GameDotText, running ? "Game running" : "Game idle", running ? "Warn" : "Ok");
-            UpdateBanner();
-        }
-        catch (Exception) { /* a process query can fail during shutdown; try again on the next tick */ }
-        finally { _checking = false; }
-    }
+    /// <summary>Loader = the mod loader is the problem: Home's big button does it then.</summary>
+    internal sealed record Problem(string Text, string Tone, string? Action = null, Action? OnAction = null, bool Loader = false);
 
-    /// <summary>The most important problem first: text, tone, button, action; null = none. The top banner shows it on every
-    /// page but the Overview, where the hero card says it (OverviewView.cs UpdateHero).</summary>
-    (string Text, string Tone, string? Action, Action? OnAction)? TopProblem()
+    LoaderState? _loaderState;   // LoaderInstall.State of the game folder, read off the UI thread; null = not read yet
+
+    /// <summary>The most important problem first; null = none. The banner shows it on every page but Home, where the status says it.</summary>
+    Problem? TopProblem()
     {
-        if (_startError != null) return ("Start-up failed: " + _startError, "Bad", null, null);
-        if (_saveError != null) return ("Could not save settings: " + _saveError, "Bad", null, null);
+        if (_startError != null) return new("Start-up failed: " + _startError, "Bad");
+        if (_saveError != null) return new("Could not save settings: " + _saveError, "Bad");
         if (!GameLocator.IsGameDir(_settings.GamePath))
-            return ("Game folder not found", "Bad", "Set folder", () => { TabSettings.IsChecked = true; Browse_Click(this, new RoutedEventArgs()); });
-        if (LoaderInstall.State(_settings.GamePath!) is { Ok: false } ld)
-            return (ld.Kind == LoaderKind.None ? "No mod loader installed: mods will not load" : "Mods will not load: " + ld.Status, "Warn", "Set up", () => ShowGuide(1));
+            return new("Game folder not found", "Bad", "Set folder", () => { TabSettings.IsChecked = true; Browse_Click(this, new RoutedEventArgs()); });
+        // every word about the loader comes from LoaderInstall.State: one answer in the whole app
+        if (_loaderState is { Ok: false } ld)
+            return ld is { Button: { } name, Enabled: true }
+                ? new(ld.Status, "Warn", name, () => _ = GuideInstallLoaderAsync(_settings.GamePath!), true)
+                : new(ld.Status, "Warn", "Show me how", () => ShowGuide(1), true);
         if (_restartPending.Count > 0)
-            return ($"Restart the game to apply {_restartPending.Count} change{(_restartPending.Count == 1 ? "" : "s")}: "
-                    + string.Join(", ", _restartPending), "Warn", null, null);
-        if (_oldSwitcherOpen) return ("The old Mod Switcher is open: both write the same files. Use one at a time.", "Warn", null, null);
-        if (_gameRunning == true) return ("Game is running: some changes need it closed", "Warn", null, null);
+            return new($"Restart the game to apply {_restartPending.Count} change{(_restartPending.Count == 1 ? "" : "s")}: "
+                       + string.Join(", ", _restartPending), "Warn");
+        if (_oldSwitcherOpen) return new("The old Mod Switcher is open: both write the same files. Use one at a time.", "Warn");
+        if (_gameRunning == true) return new("Game is running: some changes need it closed", "Warn");
+        if (_clean is { IsClean: false } && TabHelp.IsChecked != true)
+            return new("Some game files need a repair", "Warn", "Check and repair", OpenRepair);
         return null;
     }
+
+    void OpenRepair() { TabHelp.IsChecked = true; FlashCard(RepairCard); }
 
     /// <summary>One banner, most important problem first; hidden on the Overview, where the hero says it.</summary>
     void UpdateBanner()
     {
         var p = TopProblem();
-        if (p is { } q && TabOverview.IsChecked != true) ShowBanner(q.Text, q.Tone, q.Action, q.OnAction);
+        if (p != null && !OnHome) ShowBanner(p.Text, p.Tone, p.Action, p.OnAction);
         else Banner.Visibility = Visibility.Collapsed;
         UpdateHero(p);
     }
@@ -245,49 +242,65 @@ public partial class MainWindow : Window
 
     void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (ViewOverview == null) return; // fires once during InitializeComponent
-        var name = (string)((RadioButton)sender).Tag;
+        var tab = (RadioButton)sender;
+        var name = (string)tab.Tag;
         PageTitle.Text = name;
-        ViewOverview.Visibility = Show(name == "Overview");
-        ViewBoss.Visibility = Show(name == "Boss Fights");
-        ViewCompanions.Visibility = Show(name == "Companions");
-        ViewValhalla.Visibility = Show(name == "Valhalla");
-        ViewTweaks.Visibility = Show(name == "Game Tweaks");
-        ViewSettings.Visibility = Show(name == "Settings");
-        SearchBox.Visibility = Show(name is "Boss Fights" or "Companions" or "Valhalla" or "Game Tweaks");
+        bool mods = TabKeys.ContainsKey(tab), home = OnHome;
+        FrameworkElement[] views = { ViewOverview, ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks, ViewAdd, ViewHelp, ViewSettings };
+        RadioButton[] tabs = { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks, TabAdd, TabHelp, TabSettings };
+        for (int i = 0; i < tabs.Length; i++) views[i].Visibility = Show(tabs[i] == tab);
+        PageScroll.Visibility = PageHead.Visibility = Show(!home);
+        PageTitle.Visibility = Show(!mods);
+        ModTabs.Visibility = SearchBox.Visibility = Show(mods);
+        NavMods.IsChecked = mods;
+        if (mods) _lastModTab = tab;
+        Art.Playing = home;
+        Art.Dim = !home;
         if (SearchPanel.IsVisible) SearchClose();
-        UpdateBanner();   // the top banner hides on the Overview (the hero says it there)
+        UpdateChips();
+        UpdateBanner();   // the banner hides on Home (the status says it there)
+        if (IsLoaded) Motion.Fade(home ? ViewOverview : PageScroll, 0, 1, 120);
     }
 
     static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>The sidebar key hint ("Ctrl+2"): shown beside the page name when the rail slides open (Theme.xaml ThNav)
-    /// and read by screen readers. No tooltip: the open rail shows the names.</summary>
-    static void NavTip(RadioButton tab, string keys) => System.Windows.Automation.AutomationProperties.SetHelpText(tab, keys);
+    /// <summary>The tooltip of a page button: its name and the key ("Boss Fights, Ctrl+2"); screen readers get the key too.</summary>
+    void NavTip(FrameworkElement tab, string keys)
+    {
+        System.Windows.Automation.AutomationProperties.SetHelpText(tab, keys);
+        bool side = tab is not RadioButton r || !TabKeys.ContainsKey(r);
+        tab.ToolTip = new ToolTip { Style = (Style)FindResource("ThNavTip"), Placement = side ? System.Windows.Controls.Primitives.PlacementMode.Right : System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                                    Content = tab.Tag + (keys.Length > 0 ? "   " + keys : "") };
+    }
 
-    /// <summary>The top bar's loader chip: the same check as the Overview "Mod loader" tile.</summary>
-    void UpdateLoaderChip(bool folderOk, bool loader) =>
-        SetChip(LoaderDot, LoaderChipText, !folderOk ? "No game folder" : loader ? "Loader ready" : "Loader missing",
-                !folderOk ? "Bad" : loader ? "Ok" : "Warn");
+    /// <summary>The two chips of the title bar: only when there is something to say, and not on Home (its status says it).</summary>
+    void UpdateChips()
+    {
+        bool folder = GameLocator.IsGameDir(_settings.GamePath), bad = !folder || _loaderState is { Ok: false };
+        SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
+        SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mod loader missing" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
+        GameChip.Visibility = Show(_gameRunning == true && !OnHome);
+        LoaderChip.Visibility = Show(bad && !OnHome);
+    }
 
-    /// <summary>A top-bar chip: dot colour + text (Theme.xaml tokens).</summary>
+    /// <summary>A title bar chip: dot colour + text.</summary>
     void SetChip(System.Windows.Shapes.Ellipse dot, TextBlock text, string value, string tone)
     {
         dot.Fill = Brush(tone);
         text.Text = value;
-        text.Foreground = Brush(tone == "Bad" || tone == "Warn" ? tone : "Dim");
+        text.Foreground = Brush(tone is "Bad" or "Warn" ? tone : "Dim");
     }
 
     RadioButton? TabFor(string tab) => tab switch
     {
         "overview" => TabOverview, "boss" => TabBoss, "companions" => TabCompanions, "valhalla" => TabValhalla,
-        "tweaks" => TabTweaks, "settings" => TabSettings, _ => null,
+        "tweaks" => TabTweaks, "settings" => TabSettings, "add" => TabAdd, "help" => TabHelp, _ => null,
     };
 
     Panel? ViewFor(string tab) => tab switch
     {
         "overview" => ViewOverview, "boss" => ViewBoss, "companions" => ViewCompanions, "valhalla" => ViewValhalla,
-        "tweaks" => ViewTweaks, "settings" => ViewSettings, _ => null,
+        "tweaks" => ViewTweaks, "settings" => ViewSettings, "add" => ViewAdd, "help" => ViewHelp, _ => null,
     };
 
     // ---------- settings ----------
@@ -367,6 +380,28 @@ public partial class MainWindow : Window
 
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int what, uint dpi);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+
+    /// <summary>Windows lays a maximised window over the edge of the screen by the width of its frame: the content keeps clear of it.</summary>
+    void FitMaximised()
+    {
+        bool max = WindowState == WindowState.Maximized;
+        WinMaxIcon.Data = Geometry.Parse(max ? "M0.5 2.5h8v8h-8zM2.500 2.500v-2h8v8h-2" : "M0.5 0.5h10v10h-10z");
+        double edge = 0;
+        if (max)
+        {
+            uint dpi = GetDpiForWindow(new WindowInteropHelper(this).Handle);
+            if (dpi == 0) dpi = 96;
+            edge = (GetSystemMetricsForDpi(32 /* SM_CXSIZEFRAME */, dpi) + GetSystemMetricsForDpi(92 /* SM_CXPADDEDBORDER */, dpi)) * 96.0 / dpi;
+        }
+        Root.Margin = new Thickness(edge);
+    }
+
+    void WinMin_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void WinMax_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    void WinClose_Click(object sender, RoutedEventArgs e) => Close();
 
     void UseDarkTitleBar()
     {

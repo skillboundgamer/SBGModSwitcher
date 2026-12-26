@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace ModSwitcher2;
@@ -48,7 +47,7 @@ public partial class MainWindow
             CornerRadius = new CornerRadius(20), Padding = new Thickness(30, 26, 30, 24),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(0.96, 0.96),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 50, ShadowDepth = 0, Opacity = 0.6 },
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Palette.Now["Shadow"], BlurRadius = 50, ShadowDepth = 0, Opacity = 0.6 },
         };
         var sp = new StackPanel();
         box.Child = sp;
@@ -63,10 +62,8 @@ public partial class MainWindow
         GuideOverlay.Visibility = Visibility.Visible;
         MainArea.IsEnabled = Rail.IsEnabled = false;   // keeps Tab focus inside the guide
 
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        GuideOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
-        box.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
-        box.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.96, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        Motion.Fade(GuideOverlay, 0, 1, 220);
+        Motion.Zoom((ScaleTransform)box.RenderTransform, 1, 260);
         GuideGo(step, 0);
     }
 
@@ -107,14 +104,11 @@ public partial class MainWindow
             bool ok = GuideStepOk(i), now = i == _guideStep;
             dot.BorderBrush = Brush(ok ? "Ok" : now ? "Acc" : "Line");
             dot.Background = Brush(ok ? "OkBg" : now ? "AccBg" : "Well");
-            dot.Effect = now ? new System.Windows.Media.Effects.DropShadowEffect { Color = ok ? Color.FromRgb(0x4A, 0xD2, 0x95) : Color.FromRgb(0x5F, 0xB4, 0xFF), BlurRadius = 18, ShadowDepth = 0, Opacity = 0.8 } : null;
+            dot.Effect = now ? new System.Windows.Media.Effects.DropShadowEffect { Color = Palette.Now[ok ? "Ok" : "Acc"], BlurRadius = 18, ShadowDepth = 0, Opacity = 0.8 } : null;
             dot.Child = ok ? IconPath("IcCheck", "Ok", 0.7)
                            : new TextBlock { Text = (i + 1).ToString(), FontWeight = FontWeights.SemiBold, Foreground = Brush(now ? "Acc" : "Dim"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             line.Background = Brush(i > 0 && GuideStepOk(i - 1) ? "Ok" : "Line");
-            if (now)
-                dot.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new BackEase { Amplitude = 0.5 } });
-            if (now)
-                dot.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(320)) { EasingFunction = new BackEase { Amplitude = 0.5 } });
+            if (now && dot.RenderTransform is ScaleTransform pop) { pop.ScaleX = pop.ScaleY = 0.8; Motion.Zoom(pop, 1, 320); }
         }
     }
 
@@ -126,9 +120,8 @@ public partial class MainWindow
         _guideBody!.Child = _guideStep switch { 0 => GuideFolder(), 1 => GuideMio(), 2 => GuideDisclaimer(), _ => GuideFirstMod() };
         GuideFooter();
         if (dir == 0) return;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        _guideBody.RenderTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(28 * dir, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
-        _guideBody.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)));
+        Motion.Move((TranslateTransform)_guideBody.RenderTransform, 28 * dir, 0, 240);
+        Motion.Fade(_guideBody, 0, 1, 240);
     }
 
     void GuideFooter()
@@ -162,9 +155,7 @@ public partial class MainWindow
         _settings.GuideDone = true;
         TrySave();
         MainArea.IsEnabled = Rail.IsEnabled = true;
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(180));
-        fade.Completed += (_, _) => { GuideOverlay.Visibility = Visibility.Collapsed; GuideOverlay.Children.Clear(); GuideOverlay.BeginAnimation(OpacityProperty, null); };
-        GuideOverlay.BeginAnimation(OpacityProperty, fade);
+        Motion.Fade(GuideOverlay, 1, 0, 180, () => { GuideOverlay.Visibility = Visibility.Collapsed; GuideOverlay.Children.Clear(); GuideOverlay.Opacity = 1; });
     }
 
     // ---------- the four steps ----------
@@ -199,9 +190,9 @@ public partial class MainWindow
         b.Child = row;
         if (ok)   // the check pops in
         {
-            var pop = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BackEase { Amplitude = 0.7 } };
-            mark.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-            mark.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+            var pop = (ScaleTransform)mark.RenderTransform;
+            pop.ScaleX = pop.ScaleY = 0.4;
+            Motion.Zoom(pop, 1, 320);
         }
         return b;
     }
@@ -333,7 +324,7 @@ public partial class MainWindow
         };
         var grid = new Grid();
         var dash = new Rectangle { RadiusX = 14, RadiusY = 14, Stroke = Brush("Acc"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, Opacity = 0.7 };
-        dash.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, -14, TimeSpan.FromSeconds(1.2)) { RepeatBehavior = RepeatBehavior.Forever });
+        Motion.Endless(dash, true, dt => dash.StrokeDashOffset = (dash.StrokeDashOffset - dt * 14 / 1.2) % 14);
         grid.Children.Add(dash);
         var inner = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         inner.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Background = Brush("AccBg"), Child = IconPath("IcPlus", "Acc", 1) });

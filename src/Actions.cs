@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace ModSwitcher2;
 
@@ -86,18 +85,6 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>The old PowerShell Switcher writes the same files; it is spotted by its window title.</summary>
-    static bool OldSwitcherOpen()
-    {
-        try
-        {
-            foreach (var p in Process.GetProcessesByName("powershell"))
-                using (p) if (p.MainWindowTitle.StartsWith("GoWR Mod Switcher")) return true;
-        }
-        catch (Exception) { }
-        return false;
-    }
-
     // ---------- restart banner ----------
 
     void AddRestartPending(string groupName)
@@ -117,6 +104,8 @@ public partial class MainWindow
 
     // ---------- toast + activity ----------
 
+    System.Windows.Threading.DispatcherTimer? _toastTimer;
+
     void ShowToast(string text, string tone)
     {
 #if SBG_DEV
@@ -126,14 +115,18 @@ public partial class MainWindow
         ToastText.Foreground = Brush(tone);
         ToastIcon.Stroke = Brush(tone);
         ToastIcon.Data = (Geometry)FindResource(tone == "Bad" ? "IcWarn" : tone == "Ok" ? "IcCheck" : "IcInfo");
-        Toast.Background = Brush(tone + "Bg");
+        Toast.Background = Brush("Popup");
         Toast.BorderBrush = Brush(tone);
         Toast.Visibility = Visibility.Visible;
-        var fade = new DoubleAnimationUsingKeyFrames();
-        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(tone == "Bad" ? 7 : 4))));
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(tone == "Bad" ? 7.6 : 4.6))));
-        Toast.BeginAnimation(OpacityProperty, fade);
+        Motion.Fade(Toast, 1, 1, 0);   // also ends a fade of the last message
+        if (_toastTimer == null)
+        {
+            _toastTimer = new System.Windows.Threading.DispatcherTimer();
+            _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Motion.Fade(Toast, 1, 0, 500, () => { Toast.Visibility = Visibility.Collapsed; Toast.Opacity = 1; }); };
+        }
+        _toastTimer.Stop();
+        _toastTimer.Interval = TimeSpan.FromSeconds(tone == "Bad" ? 7 : 4);
+        _toastTimer.Start();
     }
 
     void Log(string text, string tone = "Dim")
@@ -156,7 +149,7 @@ public partial class MainWindow
     {
         bool open = ActivityList.Visibility != Visibility.Visible;
         ActivityList.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        ActivityArrow.Text = open ? "Activity ▾" : "Activity ▴";
+        ActivityArrow.Text = open ? "Show less ▴" : "Show all ▾";
         if (open) ActivityScroll.ScrollToEnd();
     }
 

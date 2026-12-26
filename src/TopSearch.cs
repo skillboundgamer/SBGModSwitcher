@@ -8,7 +8,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -90,9 +89,13 @@ public partial class MainWindow
     void FocusTopSearch()
     {
         if (!MainArea.IsEnabled) return;   // a box (review, guide, disclaimer) is open
+        TopSearchGlow.Visibility = Visibility.Visible;
+        TopSearch.UpdateLayout();
         TopSearch.Focus();
         TopSearch.SelectAll();
     }
+
+    void SearchOpen_Click(object sender, RoutedEventArgs e) => FocusTopSearch();
 
     void TopSearchBox_MouseDown(object sender, MouseButtonEventArgs e) { if (!TopSearch.IsKeyboardFocusWithin) { TopSearch.Focus(); e.Handled = true; } }
 
@@ -171,7 +174,7 @@ public partial class MainWindow
     {
         TopSearchBox.BorderBrush = Brush("Acc");
         TopSearchGlow.BorderBrush = Brush("AccBg");
-        TopSearchKbdText.Text = "Esc";
+        TopSearchGlow.Visibility = Visibility.Visible;
         if (TopSearch.Text.Trim().Length > 0) TopSearchFill();
     }
 
@@ -179,20 +182,22 @@ public partial class MainWindow
     {
         TopSearchBox.BorderBrush = Brush("Line");
         TopSearchGlow.BorderBrush = Brushes.Transparent;
-        TopSearchKbdText.Text = "Ctrl K";
         SearchClose();
+        if (TopSearch.Text.Length == 0) TopSearchGlow.Visibility = Visibility.Collapsed;
     }
 
     void SearchScrim_MouseDown(object sender, MouseButtonEventArgs e) { e.Handled = true; LeaveTopSearch(); }
 
-    void SearchOpen() { SearchPanel.Visibility = Visibility.Visible; SearchScrim.Visibility = Visibility.Visible; }
+    void SearchOpen() { TopSearchGlow.Visibility = Visibility.Visible; SearchPanel.Visibility = Visibility.Visible; SearchScrim.Visibility = Visibility.Visible; }
     void SearchClose() { SearchPanel.Visibility = Visibility.Collapsed; SearchScrim.Visibility = Visibility.Collapsed; }
 
     /// <summary>Esc on an empty box / a click beside the panel: close it and give the focus back to the page.</summary>
     void LeaveTopSearch()
     {
         SearchClose();
-        var tab = new[] { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks, TabSettings }.FirstOrDefault(t => t.IsChecked == true);
+        TopSearch.Text = "";
+        TopSearchGlow.Visibility = Visibility.Collapsed;
+        var tab = new[] { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks, TabAdd, TabHelp, TabSettings }.FirstOrDefault(t => t.IsChecked == true);
         if (tab != null) tab.Focus(); else Keyboard.ClearFocus();
     }
 
@@ -237,12 +242,7 @@ public partial class MainWindow
         {
             card.BringIntoView();
             if (card is not Border b) return;
-            var line = ((SolidColorBrush)Brush("Line")).Color;
-            var flash = new SolidColorBrush(((SolidColorBrush)Brush("Acc")).Color);
-            b.BorderBrush = flash;
-            var anim = new ColorAnimation(line, TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(350) };
-            anim.Completed += (_, _) => b.ClearValue(Border.BorderBrushProperty);
-            flash.BeginAnimation(SolidColorBrush.ColorProperty, anim);
+            FlashBorder(b);
         }, DispatcherPriority.Loaded);
     }
 
@@ -281,7 +281,7 @@ public partial class MainWindow
         if (a == "settingsdir") OpenSettingsDir_Click(this, ev);
         else if (a == "bugreport") CopyBugReport_Click(this, ev);
         else if (a == "disclaimer") ShowDisclaimer();
-        else if (a == "activity") { if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
+        else if (a == "activity") { TabHelp.IsChecked = true; if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
         else if (a.StartsWith("guide")) ShowGuide(a.Length > 6 && int.TryParse(a[6..], out int n) ? n : 0);
     }
 }

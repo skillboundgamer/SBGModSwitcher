@@ -38,7 +38,7 @@ public partial class MainWindow
         namesBody.Children.Add(_namesPreview);
         namesBody.Children.Add(new Border
         {
-            Height = 12, CornerRadius = new CornerRadius(3), BorderBrush = Brushes.Black, BorderThickness = new Thickness(1),
+            Height = 12, CornerRadius = new CornerRadius(3), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1),
             Background = new LinearGradientBrush(Color.FromRgb(0xB5, 0x25, 0x25), Color.FromRgb(0x7A, 0x13, 0x13), 0),
         });
         _namesNeed = new TextBlock { FontSize = 12, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };

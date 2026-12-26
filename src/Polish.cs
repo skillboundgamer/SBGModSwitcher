@@ -64,24 +64,13 @@ public partial class MainWindow
         return marks;
     }
 
-    // ---------- the old Switcher ----------
-
-    /// <summary>Checked with the game watcher: both apps write the same files, so one at a time.</summary>
-    async Task CheckOldSwitcherAsync()
-    {
-        bool open = await Task.Run(OldSwitcherOpen);
-        if (open == _oldSwitcherOpen) return;
-        _oldSwitcherOpen = open;
-        UpdateBanner();
-    }
-
     // ---------- bug report ----------
 
     void CopyBugReport_Click(object sender, RoutedEventArgs e)
     {
         var sb = new StringBuilder();
         var v = Assembly.GetExecutingAssembly().GetName().Version;
-        sb.AppendLine((_edition?.Title ?? "SBG Mod Switcher") + " bug report");
+        sb.AppendLine((_packMode ? Brand.Name : _edition?.Title ?? Brand.Name) + " bug report");
         sb.AppendLine($"Version: {v}  |  Windows: {RuntimeInformation.OSDescription}  |  .NET: {RuntimeInformation.FrameworkDescription}");
         var game = _settings.GamePath;
         sb.AppendLine($"Game folder: {(GameLocator.IsGameDir(game) ? game : "NOT FOUND")}");

@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace ModSwitcher2;
@@ -52,9 +51,9 @@ public partial class MainWindow
         else
         {
             _dataRoot = DataRoot.Find();
-            if (_dataRoot == null) { ActiveEmpty.Content = "Mod list (mods.json) not found"; return; }
+            if (_dataRoot == null) { _modsError = "Mod list (mods.json) not found"; HomeEmpty(); return; }
             try { _catalog = ModCatalog.Load(DataRoot.CatalogPath(_dataRoot), _edition); }
-            catch (Exception ex) { ActiveEmpty.Content = "Mod list could not be read: " + ex.Message; return; }
+            catch (Exception ex) { _modsError = "Mod list could not be read: " + ex.Message; HomeEmpty(); return; }
             foreach (var g in _catalog.Groups) g.Root = _dataRoot;
         }
 
@@ -263,12 +262,17 @@ public partial class MainWindow
             Data = Geometry.Parse("M12 3a9 9 0 0 1 9 9"), Stroke = Brush("Acc"), StrokeThickness = 2.4,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Width = 24, Height = 24, RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform(), Margin = new Thickness(0, 0, 8, 0),
+            Margin = new Thickness(0, 0, 8, 0),
             Visibility = Visibility.Collapsed, ToolTip = "Checking the files…",
         };
-        arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
         return arc;
+    }
+
+    /// <summary>A spinner turns only while it is shown: hidden ones cost nothing (they used 1.6 % of a core before).</summary>
+    static void ShowSpinner(FrameworkElement s, bool on)
+    {
+        s.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Motion.Spin(s, on);
     }
 
     // ---------- status ----------
@@ -276,7 +280,7 @@ public partial class MainWindow
     async Task RefreshModsAsync()
     {
         if (_catalog == null) return;
-        if (!GameLocator.IsGameDir(_settings.GamePath)) { ActiveEmpty.Content = "Set the game folder first"; _ = RefreshSetupAsync(); return; }
+        if (!GameLocator.IsGameDir(_settings.GamePath)) { HomeEmpty(); _ = RefreshSetupAsync(); return; }
         if (_modChecking) { _modCheckAgain = true; return; }
         _modChecking = true;
         try
@@ -284,7 +288,7 @@ public partial class MainWindow
             do
             {
                 _modCheckAgain = false;
-                foreach (var c in _cards.Values) c.Spinner.Visibility = Visibility.Visible;
+                foreach (var c in _cards.Values) ShowSpinner(c.Spinner, true);
                 await _io.WaitAsync(); // never check while a preset is being written
                 try
                 {
@@ -317,6 +321,9 @@ public partial class MainWindow
                 }
                 finally { _io.Release(); }
                 _lastModCheck = DateTime.UtcNow;
+                _modsRead = true;
+                _modsError = null;
+                _loaderState = await Task.Run(() => LoaderInstall.State(_settings.GamePath!));   // file checks: off the UI thread
                 UpdateActiveChips();
                 if (_loList != null && !LoDirty) LoadLoadoutFromDisk(); // never throw away unsaved picks
                 if (_extra.Count == 0) LoadTweaksFromDisk(); else TweakChanged(); // the probe note follows the probe card
@@ -328,9 +335,9 @@ public partial class MainWindow
         catch (Exception ex)
         {
             // Fire-and-forget callers never see an exception: show it instead of a card stuck on "checking".
-            ActiveEmpty.Content = "Could not check the mods: " + ex.Message;
-            ActiveEmpty.Visibility = Visibility.Visible;
-            foreach (var c in _cards.Values) c.Spinner.Visibility = Visibility.Collapsed;
+            _modsError = "Could not check the mods: " + ex.Message;
+            HomeEmpty();
+            foreach (var c in _cards.Values) ShowSpinner(c.Spinner, false);
         }
         finally { _modChecking = false; ReleaseMemory(); }
     }
@@ -363,7 +370,7 @@ public partial class MainWindow
 
     void ShowActive(Card c, int idx)
     {
-        c.Spinner.Visibility = Visibility.Collapsed;
+        ShowSpinner(c.Spinner, false);
         // an edit that is already on the disk (applied elsewhere, or by the old app) is no longer an edit
         if (_pending.TryGetValue(c.Group.Id, out var p) && p == idx) _pending.Remove(c.Group.Id);
         RenderCard(c);
@@ -377,39 +384,32 @@ public partial class MainWindow
     void UpdateActiveChips()
     {
         if (_catalog == null) return;
-        ActiveChips.Children.Clear();
         // no loader runs our mods here (LoaderInstall.State): nothing in mod\ counts as loaded, so those mods do not run
-        var gameNow = _settings.GamePath;
-        bool noLoader = LoaderUse.NoLoader(gameNow);
-        int notRunning = 0;
+        bool noLoader = _loaderState is { Ok: false };
+        var on = new List<HomeMod>();
         foreach (var g in _catalog.Groups)
         {
             if (!_active.TryGetValue(g.Id, out var idx) || idx == g.Vanilla) continue;
             bool waits = idx < 0 && _loaderWait.TryGetValue(g.Id, out var w) && (idx = w) >= 0;   // files in, loader out
-            var what = idx < 0 ? "Custom" : g.Presets[idx].Label;
             bool usesLoader = idx >= 0 && g.Presets[idx].UsesLoader;
             bool dead = LoaderUse.NotRunning(noLoader, g, idx);
-            if (dead) notRunning++;
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = g.Name, VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = what, Foreground = Brush("Dim"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            if (dead || usesLoader)
-                sp.Children.Add(new TextBlock { Text = dead ? "not running" : waits ? "needs loader" : "uses loader", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
-                                                Foreground = Brush(dead || waits ? "Warn" : "Faint"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            var chip = new Button { Style = (Style)FindResource("Chip"), Content = sp,
-                                    ToolTip = dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
-                                            : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (Overview)."
-                                            : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod" };
-            if (dead || waits) { chip.Background = Brush("WarnBg"); chip.BorderBrush = Brush("WarnLine"); }
-            chip.Click += (_, _) => GoToCard(g);
-            ActiveChips.Children.Add(chip);
+            on.Add(new HomeMod(g, dead ? "Not running" : waits ? "Needs the loader" : idx < 0 ? "Custom" : g.Presets[idx].Label, dead || waits,
+                dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
+                : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (above)."
+                : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod"));
         }
-        int n = ActiveChips.Children.Count;
-        ActiveHeader.Text = n == 0 ? "Active mods" : $"Active mods · {n}" + (notRunning > 0 ? " (not running)" : "");
-        ActiveEmpty.Content = "No mods active: the game is vanilla";
-        ActiveEmpty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowHomeChips(on);   // HomeView.cs
         UpdateNeedBanner();   // OverviewView.cs
-        UpdateHero(TopProblem());
+        UpdateBanner();
+    }
+
+    /// <summary>A short accent line around a card, then back to the style's own.</summary>
+    static void FlashBorder(Border b)
+    {
+        b.BorderBrush = (Brush)b.FindResource("Acc");
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        t.Tick += (_, _) => { t.Stop(); b.ClearValue(Border.BorderBrushProperty); };
+        t.Start();
     }
 
     void GoToCard(ModGroup g)
@@ -419,10 +419,7 @@ public partial class MainWindow
         tab.IsChecked = true;
         var root = _cards[g.Id].Root;
         root.BringIntoView();
-        root.BorderBrush = Brush("Acc"); // a short highlight, then back to the style's border
-        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
-        t.Tick += (_, _) => { t.Stop(); root.ClearValue(Border.BorderBrushProperty); };
-        t.Start();
+        FlashBorder(root);
     }
 
     // ---------- search ----------
@@ -440,13 +437,19 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Overview "Refresh": mods, the script loader card and the other-loader note again (2.0.5 test: another loader installed while the app was
-    /// open showed only after a restart). All three read files off the UI thread.</summary>
-    void Refresh_Click(object sender, RoutedEventArgs e)
+    /// <summary>Help, "Check the files": mods, both loader cards and the clean check again, with one answer at the end.</summary>
+    async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        _ = RefreshModsAsync();
-        _ = RefreshScriptLoaderAsync();
-        _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
-        _ = RunCleanCheckAsync(false);   // OverviewView.cs: the clean-state row shows again if old or foreign files are there
+        if (!GameLocator.IsGameDir(_settings.GamePath)) { CheckAnswer.Text = "Set the game folder first."; return; }
+        CheckFiles.IsEnabled = false;
+        CheckAnswer.Text = "Checking…";
+        try
+        {
+            _ = RefreshModsAsync();
+            _ = RefreshScriptLoaderAsync();
+            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
+            if (!await RunCleanCheckAsync(false)) CheckAnswer.Text = "The check did not work this time. The list below says why.";
+        }
+        finally { CheckFiles.IsEnabled = true; }
     }
 }

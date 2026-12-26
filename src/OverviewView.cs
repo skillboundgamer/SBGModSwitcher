@@ -62,9 +62,8 @@ public static class LoaderUse
 }
 
 /// <summary>
-/// The Overview page (revamp batch B, 2026-11-19): the hero card (one state line + Open folder / Refresh), three status
-/// cards (game folder, script loader, game version), one-line banners and the active-mod chips. The script loader
-/// (Loader.cs) is turned on and off here now; the Valhalla loadout card only shows a short line about it.
+/// The mod loader card (Settings) and the check of the game files (Help). The script loader (Loader.cs) is turned on and off
+/// here; the Valhalla loadout card only shows a short line about it. Home itself is HomeView.cs.
 /// Speed: the loader files and the GoWR.exe version are read off the UI thread (RefreshScriptLoaderAsync, at start,
 /// Refresh and after an Apply); a click only stages one Apply row and sets a few texts.
 /// </summary>
@@ -77,7 +76,6 @@ public partial class MainWindow
     int _ldrGen;
     /// <summary>Group id -> the "loader" preset whose files are in while the loader is out (ModsView RefreshModsAsync).</summary>
     readonly Dictionary<string, int> _loaderWait = new();
-    Action? _heroAction;
     /// <summary>What a click on the loader card's two links does. Set in UpdateScriptLoaderCard, where their text is set:
     /// a click never reads the text back, so the words (or an icon instead of them) can change without changing the action.</summary>
     bool _loaderLinkRemoves, _loaderDllRemoves;
@@ -93,7 +91,7 @@ public partial class MainWindow
     {
         var game = _settings.GamePath;
         int gen = ++_ldrGen;
-        if (!GameLocator.IsGameDir(game)) { _ldr = null; UpdateScriptLoaderCard(); return; }
+        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; UpdateScriptLoaderCard(); return; }
         LoaderSnap snap;
         try
         {
@@ -113,6 +111,7 @@ public partial class MainWindow
         catch (Exception ex) { Log("Script loader check failed: " + ex.Message, "Warn"); return; }
         if (gen != _ldrGen) return;   // a newer check started meanwhile
         _ldr = snap;
+        _loaderState = snap.Dll;
         UpdateScriptLoaderCard();
     }
 
@@ -157,12 +156,12 @@ public partial class MainWindow
         ScriptLoaderCard.ToolTip = tip;
         OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
         ScriptLoaderLink.Content = link; _loaderLinkRemoves = linkRemoves;
-        ScriptLoaderLink.Visibility = ScriptLoaderDot.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
+        ScriptLoaderLink.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
 
-        GameVerTitle.Text = s?.ExeVersion is { } v ? "Game v" + v : "Game";
-        GameVerValue.Text = s == null ? "—" : s.ExeVersion == null ? "Version not found" : "GoWR.exe";
+        LoaderStateText.Text = s?.Dll?.Status ?? "Set the game folder first";
         UpdateNeedBanner();
-        UpdateHero(TopProblem());
+        UpdateChips();
+        UpdateBanner();
     }
 
     /// <summary>"N mods need the script loader, and it is off" + Turn loader on (hidden while none waits).</summary>
@@ -185,42 +184,6 @@ public partial class MainWindow
     List<string> LoaderUsers() =>
         _catalog?.Groups.Where(g => _active.TryGetValue(g.Id, out var i) && i >= 0 && g.Presets[i].UsesLoader).Select(g => g.Name).ToList()
         ?? new List<string>();
-
-    /// <summary>The hero: the top problem (same order as the top banner), else "Ready to play".</summary>
-    void UpdateHero((string Text, string Tone, string? Action, Action? OnAction)? p)
-    {
-        int active = ActiveChips.Children.Count;
-        string title, sub, tone, icon;
-        _heroAction = null;
-        string? action = null;
-        if (p is { } q)
-        {
-            int cut = q.Text.IndexOf(':');
-            title = cut > 0 ? q.Text[..cut] : q.Text;
-            sub = cut > 0 ? q.Text[(cut + 1)..].Trim() : "";
-            tone = q.Tone == "Bad" ? "Bad" : "Warn"; icon = "IcWarn";
-            action = q.Action; _heroAction = q.OnAction;
-        }
-        else if (_loaderWait.Count > 0 && _ldr is { Present: false })
-        {
-            title = "Almost ready"; tone = "Warn"; icon = "IcWarn";
-            sub = $"{_loaderWait.Count} mod{(_loaderWait.Count == 1 ? "" : "s")} wait{(_loaderWait.Count == 1 ? "s" : "")} for the script loader.";
-        }
-        else
-        {
-            title = "Ready to play"; tone = "Ok"; icon = "IcCheck";
-            sub = active == 0 ? "No mods active: the game is vanilla." : $"{active} mod{(active == 1 ? "" : "s")} active. Start the game from Steam.";
-        }
-        HeroTitle.Text = title;
-        HeroSub.Text = sub;
-        HeroSub.Visibility = sub.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        HeroIcon.Data = (Geometry)FindResource(icon);
-        OvTone(HeroIconBox, HeroIcon, tone);
-        HeroAction.Content = action;
-        HeroAction.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    void HeroAction_Click(object sender, RoutedEventArgs e) => _heroAction?.Invoke();
 
     void OpenGameFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -259,7 +222,7 @@ public partial class MainWindow
         string game = _settings.GamePath!;
         _extra.Remove("loader"); _extra.Remove("loaderdll");
         var names = WaitingNames().ToList();
-        _extra["loaderon"] = new ExtraEdit("overview", "IcPlug", "Script loader",
+        _extra["loaderon"] = new ExtraEdit("settings", "IcPlug", "Script loader",
             "Off → in the game" + (names.Count == 0 ? "" : " (runs again: " + string.Join(", ", names) + ")"),
             "checkpoint", () => InstallLoaderAsync(game, data), () => { _extra.Remove("loaderon"); UpdateScriptLoaderCard(); });
         UpdatePendingUi();
@@ -297,10 +260,13 @@ public partial class MainWindow
             var rep = await Task.Run(() => CleanState.Check(game!, data));
             _clean = rep;
             ShowClean(rep, after);
+            UpdateBanner();
             ShowOtherLoader(_otherLoaderTxt, _kratosHookOffOk);   // its line about leftovers
             int theirs = rep.Foreign.Count(i => i.Kind == "other");   // a note: Repair never writes them
-            if (byPlayer && rep.IsClean) ShowToast(theirs == 0 ? "Nothing to repair. All files are right."
-                : $"Nothing to repair. {theirs} game file{(theirs == 1 ? " was" : "s were")} changed by another mod: not touched.", "Ok");
+            var fine = theirs == 0 ? "Nothing to repair. All files are right."
+                : $"Nothing to repair. {theirs} game file{(theirs == 1 ? " was" : "s were")} changed by another mod: not touched.";
+            CheckAnswer.Text = rep.IsClean ? fine : "";
+            if (byPlayer && rep.IsClean) ShowToast(fine, "Ok");
             return true;
         }
         catch (Exception ex) { Log("Clean check failed: " + ex.Message, "Warn"); return false; }

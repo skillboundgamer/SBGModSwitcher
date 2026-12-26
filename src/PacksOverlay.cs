@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace ModSwitcher2;
@@ -40,7 +39,7 @@ public partial class MainWindow
         var sp = new StackPanel();
         box.Child = sp;
         var icon = new Border { Style = (Style)FindResource("IcoBox"), Width = 58, Height = 58, CornerRadius = new CornerRadius(14), Background = Brush("AccBg"), Child = Spinner(), RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(1, 1) };
-        icon.Child.Visibility = Visibility.Visible;
+        ShowSpinner((FrameworkElement)icon.Child, true);
         sp.Children.Add(icon);
         var t = new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 4), TextTrimming = TextTrimming.CharacterEllipsis };
         sp.Children.Add(t);
@@ -52,7 +51,7 @@ public partial class MainWindow
         var track = new Border
         {
             Height = 6, CornerRadius = new CornerRadius(3), Background = Brush("Well"), Margin = new Thickness(0, 18, 0, 6), ClipToBounds = true,
-            Child = new Border { CornerRadius = new CornerRadius(3), RenderTransform = bar, Background = new LinearGradientBrush(Color.FromRgb(0x2A, 0x5D, 0x8A), Color.FromRgb(0x5F, 0xB4, 0xFF), 0) },
+            Child = new Border { CornerRadius = new CornerRadius(3), RenderTransform = bar, Background = Brush("Acc") },
         };
         sp.Children.Add(track);
         var eta = new TextBlock { FontSize = 12, Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Right, Text = "Starting…" };
@@ -74,12 +73,8 @@ public partial class MainWindow
         }
 
         PackOverlay.Visibility = Visibility.Visible;
-        PackOverlay.Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        PackOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
-        var grow = new DoubleAnimation(1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease };
-        ((ScaleTransform)box.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        ((ScaleTransform)box.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        Motion.Fade(PackOverlay, 0, 1, 180);
+        Motion.Zoom((ScaleTransform)box.RenderTransform, 1, 260);
         // the bar's inner border needs the track width: size it once it is laid out
         track.Loaded += (_, _) => ((Border)track.Child).Width = track.ActualWidth;
         return p;
@@ -97,7 +92,7 @@ public partial class MainWindow
             {
                 row.Opacity = 1;
                 text.Foreground = Brush("Txt");
-                if (mark is Ellipse el) { el.Stroke = Brush("Acc"); el.Fill = Brush("AccBg"); el.BeginAnimation(OpacityProperty, new DoubleAnimation(0.4, 1, TimeSpan.FromMilliseconds(500)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }); }
+                if (mark is Ellipse el) { el.Stroke = Brush("Acc"); el.Fill = Brush("AccBg"); }
             }
         }
         PackProgress(p, frac);
@@ -120,7 +115,7 @@ public partial class MainWindow
         frac = Math.Clamp(frac, 0, 1);
         if (frac < p.Shown) return;
         p.Shown = frac;
-        p.Bar.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(frac, TimeSpan.FromMilliseconds(240)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+        p.Bar.ScaleX = frac;
         double sec = p.Clock.Elapsed.TotalSeconds;
         p.Eta.Text = frac >= 1 ? $"Done in {sec:0.0} s"
                    : frac < 0.08 ? "Working…"
@@ -133,22 +128,15 @@ public partial class MainWindow
         for (int k = 0; k < p.Rows.Count && ok; k++) SetRowDone((DockPanel)p.Rows[k].Text.Parent, p.Rows[k].Mark);
         if (!ok)
             foreach (var (mark, text) in p.Rows)
-                if (mark is Ellipse el && text.Foreground == Brush("Txt")) { el.BeginAnimation(OpacityProperty, null); el.Stroke = Brush("Bad"); el.Fill = Brush("BadBg"); text.Foreground = Brush("Bad"); }
+                if (mark is Ellipse el && text.Foreground == Brush("Txt")) { el.Stroke = Brush("Bad"); el.Fill = Brush("BadBg"); text.Foreground = Brush("Bad"); }
         if (ok) PackProgress(p, 1); else p.Eta.Text = "";
         if (!ok) p.Track.Visibility = Visibility.Collapsed;
         p.IconBox.Background = Brush(ok ? "OkBg" : "BadBg");
         var icon = IconPath(ok ? "IcCheck" : "IcWarn", ok ? "Ok" : "Bad", 1.2);
         p.IconBox.Child = icon;
         var st = (ScaleTransform)p.IconBox.RenderTransform;
-        var pop = new DoubleAnimation(0.5, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } };
-        st.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-        st.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
-        if (ok)
-        {
-            // a soft green ring that spreads out once behind the check
-            p.IconBox.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x4A, 0xD2, 0x95), BlurRadius = 30, ShadowDepth = 0, Opacity = 0 };
-            p.IconBox.Effect.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, new DoubleAnimation(0, 0.9, TimeSpan.FromMilliseconds(380)) { AutoReverse = true });
-        }
+        st.ScaleX = st.ScaleY = 0.6;
+        Motion.Zoom(st, 1, 300);
         p.Title.Text = title;
         p.Sub.Text = sub;
         p.Sub.Foreground = Brush(ok ? "Dim" : "Bad");
@@ -160,8 +148,7 @@ public partial class MainWindow
             p.Buttons.Children.Add(b);
         }
         p.Buttons.Visibility = Visibility.Visible;
-        p.Buttons.Opacity = 0;
-        p.Buttons.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(250)) { BeginTime = TimeSpan.FromMilliseconds(150) });
+        Motion.Fade(p.Buttons, 0, 1, 250);
     }
 
     /// <summary>
@@ -220,7 +207,7 @@ public partial class MainWindow
         p.Track.Visibility = Visibility.Visible;
         p.Eta.Visibility = Visibility.Visible;
         var spin = Spinner();
-        spin.Visibility = Visibility.Visible;
+        ShowSpinner(spin, true);
         p.IconBox.Child = spin;
         p.Clock.Restart();   // the ETA counts from the yes, not from the reading time
         return ok;
@@ -228,25 +215,21 @@ public partial class MainWindow
 
     void ClosePackPanel()
     {
-        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160));
-        fade.Completed += (_, _) => { if (PackOverlay.Opacity == 0) { PackOverlay.Visibility = Visibility.Collapsed; PackOverlay.Children.Clear(); } };
-        PackOverlay.BeginAnimation(OpacityProperty, fade);
+        Motion.Fade(PackOverlay, PackOverlay.Opacity, 0, 160, () => { if (PackOverlay.Opacity == 0) { PackOverlay.Visibility = Visibility.Collapsed; PackOverlay.Children.Clear(); } });
         _packBusy = false;
     }
 
     // ---------- card animations ----------
 
-    static void FadeSlideIn(FrameworkElement el, int delayMs)
+    static async void FadeSlideIn(FrameworkElement el, int delayMs)
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var begin = TimeSpan.FromMilliseconds(delayMs);
+        if (Motion.Level != MotionLevel.Full) return;
         el.Opacity = 0;
-        var move = new TranslateTransform(0, 16);
+        var move = new TranslateTransform();
         el.RenderTransform = move;
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(340)) { BeginTime = begin, EasingFunction = ease };
-        fade.Completed += (_, _) => { el.BeginAnimation(OpacityProperty, null); el.Opacity = 1; el.RenderTransform = Transform.Identity; };
-        el.BeginAnimation(OpacityProperty, fade);
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(380)) { BeginTime = begin, EasingFunction = ease });
+        if (delayMs > 0) await Task.Delay(delayMs);
+        Motion.Move(move, 0, 16, 380);
+        Motion.Fade(el, 0, 1, 340);
     }
 
     static void FadeOutRemove(FrameworkElement el, Panel parent)
@@ -255,11 +238,7 @@ public partial class MainWindow
         var sc = new ScaleTransform(1, 1);
         el.RenderTransform = sc;
         el.IsHitTestVisible = false;
-        var d = TimeSpan.FromMilliseconds(260);
-        var fade = new DoubleAnimation(0, d) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        fade.Completed += (_, _) => parent.Children.Remove(el);
-        el.BeginAnimation(OpacityProperty, fade);
-        sc.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, d));
-        sc.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, d));
+        Motion.Zoom(sc, 0.94, 260);
+        Motion.Fade(el, 1, 0, 260, () => parent.Children.Remove(el));
     }
 }
