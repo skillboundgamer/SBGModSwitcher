@@ -38,6 +38,7 @@ public partial class App
 ///   memory   private bytes after the check, after all tabs, after 200 tab clicks
 ///   scroll   20 steps down each tab
 ///   hover    mouse enter / leave raised on every mod card (not a real pointer: IsMouseOver styles do not run)
+///   presets  a preset clicked on every mod card, alone and while every other mod has an edit (no file is written)
 ///   loadout  the Kratos loadout card (glyph, burden, search, pill, runic) before and after a drop-down, and a behaviour
 ///            trace to compare two builds
 ///   refresh  the window re-activated (mod check)
@@ -370,6 +371,31 @@ public partial class MainWindow
 
     static void PerfMouse(UIElement el, RoutedEvent ev) =>
         el.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = ev });
+
+    async Task PerfPresets()
+    {
+        // a preset the player can pick, on each card: the last one that is not Off and not on now
+        var picks = new List<(Card Card, int Index, Button Button)>();
+        foreach (var c in _cards.Values)
+            for (int i = c.Presets.Count - 1; i >= 0; i--)
+                if (i != c.Group.Vanilla && c.Presets[i].Box.Parent is Button { IsEnabled: true } b && !(_active.TryGetValue(c.Group.Id, out var on) && on == i))
+                { picks.Add((c, i, b)); break; }
+        const string alone = "mod card: preset click (no other edit)", full = "mod card: preset click (all other mods edited)";
+        if (picks.Count < 2) { PerfVoid(alone, "fewer than two mod cards with a preset to pick"); PerfVoid(full, "the same"); return; }
+        async Task Sample(string name)
+        {
+            int k = 0; bool was = false;
+            await PerfCase(name, picks.Count * 2, i => () => PerfClick(picks[i / 2].Button),
+                           i => { k = i / 2; was = _pending.ContainsKey(picks[k].Card.Group.Id); },
+                           () => _pending.ContainsKey(picks[k].Card.Group.Id) != was, "no click changed an edit");
+        }
+        await Sample(alone);                                               // each card: picked, then taken back
+        foreach (var x in picks) PerfClick(x.Button);
+        await Sample(full);                                                // each card: taken back, then picked again
+        foreach (var x in picks) if (_pending.ContainsKey(x.Card.Group.Id)) PerfClick(x.Button);
+        if (_pending.Count > 0) _perf.Add($"ERROR in presets: {_pending.Count} edits left");
+        await Idle();
+    }
 
     async Task PerfHover()
     {
@@ -980,6 +1006,7 @@ public partial class MainWindow
             await PerfGroup("tabs", PerfTabClicks);
             await PerfGroup("scroll", PerfScroll);
             await PerfGroup("hover", PerfHover);
+            await PerfGroup("presets", PerfPresets);
             await PerfGroup("loadout", PerfLoadout);
             await PerfGroup("tabs", PerfTabsAfterDropDown);
             if (Environment.GetEnvironmentVariable("PERF_REFRESH") != "0") await PerfGroup("refresh", PerfRefresh);
