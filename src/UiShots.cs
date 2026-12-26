@@ -93,6 +93,19 @@ public partial class MainWindow
 
         await Group("pages", ShotPagesAsync);
         await Group("home", ShotHomeStatesAsync);
+        await Group("clean", async () =>
+        {
+            if (!await RunCleanCheckAsync(false)) throw new InvalidOperationException("the clean check did not run");
+            TabOverview.IsChecked = true;
+            await ShotSettle();
+            await ShotAsync("home-repair");
+            TabHelp.IsChecked = true;
+            await ShotSettle();
+            await ShotAsync("help-repair");
+            TabSettings.IsChecked = true;
+            await ShotSettle();
+            await ShotAsync("banner-repair");
+        });
         await Group("banner", ShotBannerAsync);
         await Group("search", ShotSearchAsync);
         await Group("activity", ShotActivityAsync);
