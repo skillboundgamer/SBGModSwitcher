@@ -341,7 +341,7 @@ public sealed partial class ModApplier
         // the same bytes saved before (switching back and forth) are not saved again
         foreach (var old in Directory.EnumerateFiles(_recycle, Path.GetFileName(dst) + ".*.replaced"))
             if (SameFresh(old, dst)) return;
-        var keep = Path.Combine(_recycle, $"{Path.GetFileName(dst)}.{DateTime.Now:yyyyMMdd_HHmmss_fff}.replaced");
+        var keep = Path.Combine(_recycle, $"{Path.GetFileName(dst)}.{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.replaced");
         File.Copy(dst, keep);
         r.Log.Add("old file saved: " + keep);
     }
@@ -350,7 +350,7 @@ public sealed partial class ModApplier
     {
         var dst = Game(rel);
         Directory.CreateDirectory(_recycle);
-        File.Move(dst, Path.Combine(_recycle, $"{Path.GetFileName(dst)}.{DateTime.Now:yyyyMMdd_HHmmss_fff}"));
+        File.Move(dst, Path.Combine(_recycle, $"{Path.GetFileName(dst)}.{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}"));   // two same-name files in one millisecond
         _m.Invalidate(dst);
     }
 
