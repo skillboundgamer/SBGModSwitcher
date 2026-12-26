@@ -135,7 +135,29 @@ public sealed class LivingArt : Grid
         if (_look != null && _width < Look.Native && Wanted(_look.Name) > _width * 1.15) await Load(_look.Name, false);
     }
 
-    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) { base.OnDpiChanged(oldDpi, newDpi); _ = Sharper(); }
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        Kept.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var w in Kept) if (w.TryGetTarget(out var e)) e.CacheMode = Picture(newDpi.DpiScaleX);
+        _ = Sharper();
+    }
+
+    // ---- what lies on top of the moving photo ----
+
+    static readonly List<WeakReference<UIElement>> Kept = new();
+    static BitmapCache Picture(double scale) => new(scale) { SnapsToDevicePixels = true };
+
+    /// <summary>
+    /// For a part of the page that lies on the moving photo (title block, sidebar, chips): WPF keeps it as one ready picture.
+    /// Without this it draws every letter and icon again in each of the 30 frames, which costs as much as the photo itself.
+    /// Give it blocks that seldom change and are not much bigger than what is in them.
+    /// </summary>
+    public static void Keep(UIElement e)
+    {
+        Kept.Add(new(e));
+        e.CacheMode = Picture(VisualTreeHelper.GetDpi(e).DpiScaleX);
+    }
 
     // ---- where the picture and the dark parts lie ----
 
