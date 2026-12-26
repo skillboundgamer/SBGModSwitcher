@@ -82,7 +82,18 @@
     </Setter>
   </Style>
 
-  <!-- NAV -->
+  <!-- focus rings: WPF shows them for the keyboard only, never after a click -->
+  <Style x:Key="ThFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value><ControlTemplate><Border Margin="-3" CornerRadius="8" BorderThickness="1.5" BorderBrush="{StaticResource Lit}"/></ControlTemplate></Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ThNavFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value><ControlTemplate><Border Width="46" CornerRadius="8" BorderThickness="1.5" BorderBrush="{StaticResource Lit}"/></ControlTemplate></Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- sidebar button: a 46 px tile; the shown page has the accent colour and a bar at the window edge. Its tooltip is the
        page name (Tag) with the Ctrl+N hint (AutomationProperties.HelpText, set by NavTip). For RadioButton and ToggleButton -->
   <Style x:Key="ThNav" TargetType="ToggleButton">
@@ -90,7 +101,7 @@
     <Setter Property="Height" Value="46"/>
     <Setter Property="Margin" Value="0,3"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThNavFocus}"/>
     <Setter Property="ToolTipService.InitialShowDelay" Value="300"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -112,9 +123,6 @@
               <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
               <Setter Property="Foreground" Value="{StaticResource Acc}"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource LineHi}"/>
-            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -127,7 +135,7 @@
     <Setter Property="Height" Value="38"/>
     <Setter Property="Margin" Value="0,0,6,0"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
@@ -148,9 +156,6 @@
               <Setter TargetName="Bd" Property="Background" Value="{StaticResource Acc2}"/>
               <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Acc}"/>
-            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -169,7 +174,7 @@
     <Setter Property="Width" Value="26"/>
     <Setter Property="Height" Value="26"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -178,7 +183,6 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover2}"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Acc}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -191,7 +195,7 @@
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Height" Value="28"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -200,7 +204,6 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Card2}"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Acc}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -211,7 +214,7 @@
   <Style x:Key="ThPlay" TargetType="Button">
     <Setter Property="Foreground" Value="{StaticResource OnAcc}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -230,12 +233,10 @@
             <Border x:Name="Inner" Margin="5" CornerRadius="3" BorderThickness="1" BorderBrush="{StaticResource OnAccLine}"/>
             <Border x:Name="Glow" CornerRadius="5" Background="{StaticResource BigRim}" Visibility="Hidden"/>
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="26,0,30,0"/>
-            <Border x:Name="Focus" Margin="-5" CornerRadius="9" BorderThickness="1.5" BorderBrush="{StaticResource Lit}" Visibility="Hidden"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glow" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter Property="Margin" Value="0,1,0,-1"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Face" Property="Background" Value="{StaticResource BigOff}"/>
               <Setter TargetName="Inner" Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -253,7 +254,7 @@
     <Setter Property="Foreground" Value="{StaticResource Txt}"/>
     <Setter Property="Margin" Value="0,0,14,0"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -264,7 +265,6 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource LineHi}"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="{StaticResource Acc}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

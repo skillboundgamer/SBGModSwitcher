@@ -135,6 +135,7 @@ public partial class MainWindow : Window
         BuildSetupCard();
         BuildLookCard();     // SettingsLook.cs
         _ = Art.ShowAsync(Palette.Now.Theme);
+        foreach (var part in new UIElement[] { HomeSay, HomeOn, Rail, Header, WinButtons }) LivingArt.Keep(part);   // they lie on the moving photo
         BuildUpdateCard();   // UpdateView.cs: the Settings card (GitHub build: the switch; Nexus build: text only)
         RebuildSearch();   // off the UI thread (SearchIndex.cs)
         GuideButton.Visibility = _packMode ? Visibility.Visible : Visibility.Collapsed;
