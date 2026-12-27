@@ -256,7 +256,7 @@ public partial class MainWindow
         SideCol.Width = new GridLength(small ? 56 : 66);
         MarkBox.Width = SideCol.Width.Value;
         if (!OnHome || h < 1) return;
-        HomeTitle.Size = Math.Clamp(w * 0.043, 34, 66);
+        HomeTitle.Size = Math.Clamp(w * 0.047, 37, 72);
         HomeLine.Size = Math.Clamp(w * 0.0135, 14, 19);
         HomeStatus.Margin = new Thickness(0, small ? 14 : 22, 0, small ? 16 : 24);
         System.Windows.Documents.TextElement.SetFontSize(HomeStatus, small ? 13.5 : 14.5);
