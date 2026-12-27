@@ -448,7 +448,8 @@ public partial class MainWindow
             _ = RefreshModsAsync();
             _ = RefreshScriptLoaderAsync();
             _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
-            if (!await RunCleanCheckAsync(false)) SayChecked("The check did not work this time. The list below says why.");
+            bool runs = _cleanBusy;                                   // one that runs already says its result here itself
+            if (!await RunCleanCheckAsync(false) && !runs) SayChecked("The check did not work this time. The list below says why.");
         }
         finally { CheckFiles.IsEnabled = true; }
     }

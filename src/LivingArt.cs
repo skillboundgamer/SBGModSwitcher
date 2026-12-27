@@ -14,8 +14,8 @@ namespace ModSwitcher2;
 
 /// <summary>
 /// The living photo behind the whole window. A pixel shader moves parts of one photo (shaders/*.hlsl) and darkens the side
-/// where the text stands. Moving or not, it is the same shader: standing still only means Power 0 and no beat.
-/// No graphics card = the plain photo with dark gradients. No picture files = a drawn background. Both without a word.
+/// where the text stands. Standing still for a moment is the same shader with Power 0 and no beat.
+/// Lite or no graphics card = the plain photo with dark gradients (without the shader the app needs less memory). No picture files = a drawn background. Both without a word.
 /// </summary>
 public sealed class LivingArt : Grid
 {
@@ -25,7 +25,7 @@ public sealed class LivingArt : Grid
     LivingEffect? _fx;
     Look? _look;
     string _want = "";
-    int _turn, _width;                                                // number of the newest ShowAsync; how wide the photo was read
+    int _turn, _width, _grew;                                         // number of the newest Load; how wide the photo was read; number of the newest Sharper
     bool _playing, _dim, _live, _refused, _fresh;                     // _fresh: the ice of this theme has not grown yet
     Rect _text = Rect.Empty;
     double _time = 20, _grow = 1, _power, _mx, _my;
@@ -104,7 +104,7 @@ public sealed class LivingArt : Grid
             _fx = files.Effect();
             _fresh = look.Ice && (fresh || _fresh);
             if (fresh || !_live) (_grow, _power) = (1, 0);
-            (_fx.Time, _fx.Grow, _fx.Power) = (_time, _grow, _power);
+            (_fx.Time, _fx.Grow, _fx.Power, _fx.Mouse) = (_time, _grow, _power, new(_mx, _my, 0, 0));
         }
         _photo.Background = _brush;
         Place();
@@ -134,8 +134,10 @@ public sealed class LivingArt : Grid
     async Task Sharper()
     {
         if (_brush == null || _look == null || _width >= Look.Native) return;
-        await Task.Delay(400);                                        // not while the edge is being dragged
-        if (_look != null && _width < Look.Native && Wanted(_look.Name) > _width * 1.15) await Load(_look.Name, false);
+        int mine = ++_grew, turn = _turn;
+        await Task.Delay(400);
+        if (mine != _grew || turn != _turn) return;                   // the edge is still being dragged, or a theme picked meanwhile is read for this size
+        if (_width < Look.Native && Wanted(_want) > _width * 1.15) await Load(_want, false);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -227,12 +229,12 @@ public sealed class LivingArt : Grid
 
     void Update()
     {
-        bool shader = _fx != null && Shaders && !_refused;
+        bool card = Shaders && !_refused, shader = _fx != null && card && Motion.Level is MotionLevel.Full or MotionLevel.Calm;
         _photo.Effect = shader ? _fx : null;
         OwnPicture(shader);
         var shades = _brush != null && !shader ? Visibility.Visible : Visibility.Collapsed;
         if (_shades.Visibility != shades) { _shades.Visibility = shades; if (_look != null && shades == Visibility.Visible) Place(); }
-        string? why = _brush == null ? null : !shader ? "no graphics card for it" : _dim || !_playing ? "not on Home" : Motion.Level == MotionLevel.Lite ? "Lite is picked" : Motion.Why;
+        string? why = _brush == null ? null : !card ? "no graphics card for it" : _dim || !_playing ? "not on Home" : Motion.Level == MotionLevel.Lite ? "Lite is picked" : Motion.Why;
         bool live = _brush != null && why == null;
         State = _brush == null ? "drawn: " + (_broken ?? "nothing read yet") : live ? "live" : "still: " + why;
         if (live == _live)

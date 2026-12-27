@@ -72,6 +72,7 @@ public partial class MainWindow
             _gameWait?.Unregister(null);
             _gameWait = null;
             wait.Dispose();
+            SetGameRunning(false);       // also while minimised, where WatchPace does not look: else a game that is started again meanwhile counts as the old one
             WatchPace(true);
         }), null, Timeout.Infinite, true);
         _watch.Stop();
@@ -103,6 +104,13 @@ static class ProcessLook
         }
         finally { CloseHandle(snap); }
         return (game, shells != null && HasOldWindow(shells));
+    }
+
+    /// <summary>Is the old PowerShell Switcher's window open? A question that fails = no.</summary>
+    public static bool OldSwitcherOpen()
+    {
+        try { return Now().OldSwitcher; }
+        catch (InvalidOperationException) { return false; }
     }
 
     static bool Is(string name)
