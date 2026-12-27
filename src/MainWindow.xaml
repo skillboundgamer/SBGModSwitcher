@@ -146,10 +146,11 @@
         <!-- the mod tabs' own card filter (Ctrl+F) -->
         <!-- a magnifier that opens to a field while it has the keyboard or a word in it: the tabs keep their width -->
         <Border x:Name="SearchBox" AutomationProperties.AutomationId="page.filterBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="40" CornerRadius="5"
-                Background="{StaticResource Well}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,0" VerticalAlignment="Center"
+                Background="{StaticResource Well}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,0" VerticalAlignment="Center" Margin="12,0,0,0"
                 Cursor="IBeam" MouseLeftButtonDown="SearchBox_MouseDown">
           <DockPanel>
-            <Path Style="{StaticResource Icon}" Data="{StaticResource IcSearch}" Stroke="{StaticResource Dim}" Margin="0,0,0,0">
+            <!-- a funnel, not a magnifier: the title bar's search is another thing -->
+            <Path Style="{StaticResource Icon}" Data="M4 5.500h16L14 13v6l-4-2v-4z" Stroke="{StaticResource Dim}">
               <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
             </Path>
             <TextBox x:Name="SearchText" AutomationProperties.AutomationId="page.filter" BorderThickness="0" Background="Transparent" Padding="2,8"

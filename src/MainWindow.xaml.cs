@@ -276,7 +276,7 @@ public partial class MainWindow : Window
 
     void InitModPage()
     {
-        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) { grid.Host = PageScroll; grid.Win = this; }
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) { grid.Host = PageScroll; grid.Win = Root; }
         PageScroll.SizeChanged += (_, _) => { foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.InvalidateMeasure(); };
         foreach (var (tab, key) in TabKeys) _ = TabPictureAsync(tab, key);
     }

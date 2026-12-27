@@ -18,12 +18,6 @@ public sealed class ModGrid : Panel
     public static readonly DependencyProperty LinesProperty = DependencyProperty.RegisterAttached("Lines", typeof(int), typeof(ModGrid), new PropertyMetadata(3));
     public static readonly DependencyProperty WideProperty = DependencyProperty.RegisterAttached("Wide", typeof(IWideCard), typeof(ModGrid));
 
-    /// <summary>A card with a width of its own (the Kratos loadout sizes itself): it stands in the row, and the other
-    /// cards of the tab take its width.</summary>
-    public static readonly DependencyProperty IsCardProperty = DependencyProperty.RegisterAttached("IsCard", typeof(bool), typeof(ModGrid));
-
-    public static bool GetIsCard(UIElement e) => (bool)e.GetValue(IsCardProperty);
-    public static void SetIsCard(UIElement e, bool card) => e.SetValue(IsCardProperty, card);
     public static void SetKey(UIElement e, string key) => e.SetValue(KeyProperty, key);
     public static void SetUnder(UIElement e, string key) => e.SetValue(UnderProperty, key);
     public static void SetLines(UIElement e, int lines) => e.SetValue(LinesProperty, lines);
@@ -39,7 +33,8 @@ public sealed class ModGrid : Panel
 
     /// <summary>The scroll viewer around the page: its size is the room. Not the measure constraint, which changes with the scroll bar.</summary>
     public FrameworkElement? Host { get; set; }
-    public Window? Win { get; set; }
+    /// <summary>The window's content: its size is the window size the card rules speak of.</summary>
+    public FrameworkElement? Win { get; set; }
     /// <summary>Paddings of the page inside the host, and the width kept free for the scroll bar.</summary>
     public double RoomX { get; set; } = 68 + 12;
     public double RoomY { get; set; } = 36;
@@ -67,7 +62,7 @@ public sealed class ModGrid : Panel
         {
             if (c.Visibility == Visibility.Collapsed) { c.Measure(default); continue; }
             if (c.GetValue(UnderProperty) is string) under.Add(c);
-            else if (double.IsNaN(c.Width) || GetIsCard(c)) cards.Add(c);
+            else if (double.IsNaN(c.Width)) cards.Add(c);
             else panels.Add(c);
         }
         // a line whose card is not here (filtered away) stands like a card
@@ -86,22 +81,21 @@ public sealed class ModGrid : Panel
             double between = Math.Clamp(winW * .05, 28, 84);
             double beside = Math.Max(300, Math.Min(620, avail - w - between));
             wide.Size(w, between, beside, winW);
-            cards[0].Measure(new Size(w + between + beside, double.PositiveInfinity));
-            rows.Add(new() { (cards[0], w + between + beside, cards[0].DesiredSize.Height) });
+            double all = w + between + beside + 3;   // the 3 px: the card's own border, else the last medal is cut
+            cards[0].Measure(new Size(all, double.PositiveInfinity));
+            rows.Add(new() { (cards[0], all, cards[0].DesiredSize.Height) });
         }
         else if (cards.Count > 0)
         {
             var (cols, g, w) = Columns(cards.Count, winW, avail, high);
             gap = g;
-            foreach (var own in cards.Where(c => !double.IsNaN(c.Width))) w = Math.Min(w, own.Width);
             for (int i = 0; i < cards.Count; i += cols)
             {
                 var row = new List<(FrameworkElement, double, double)>();
                 foreach (var c in cards.Skip(i).Take(cols))
                 {
                     (c.GetValue(WideProperty) as IWideCard)?.Size(w, 0, 0, winW);
-                    double slot = double.IsNaN(c.Width) ? w : c.Width;
-                    c.Measure(new Size(slot, double.PositiveInfinity));
+                    c.Measure(new Size(w, double.PositiveInfinity));
                     double h = c.DesiredSize.Height;
                     var key = c.GetValue(KeyProperty) as string;
                     foreach (var u in under.Where(u => (string)u.GetValue(UnderProperty) == key))
@@ -109,7 +103,7 @@ public sealed class ModGrid : Panel
                         u.Measure(new Size(w, double.PositiveInfinity));
                         h += u.DesiredSize.Height;
                     }
-                    row.Add((c, slot, h));
+                    row.Add((c, w, h));
                 }
                 rows.Add(row);
             }
@@ -131,7 +125,7 @@ public sealed class ModGrid : Panel
         double y = total < view ? (view - total) / 2 : 0;
         foreach (var row in rows)
         {
-            bool panelRow = row.Count > 0 && !double.IsNaN(row[0].El.Width) && !GetIsCard(row[0].El);
+            bool panelRow = row.Count > 0 && !double.IsNaN(row[0].El.Width);
             double g = panelRow ? 16 : gap;
             double line = row.Sum(x => x.W) + (row.Count - 1) * g;
             double x = Math.Max(0, (_width - line) / 2), rowH = row.Max(a => a.H);

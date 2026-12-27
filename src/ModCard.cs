@@ -169,8 +169,8 @@ public partial class MainWindow
             box.Child = text;
             box.CornerRadius = new CornerRadius(4);
             box.BorderThickness = new Thickness(0, 0, 0, 2);
-            box.Padding = new Thickness(2, 5, 2, 4);
-            text.FontSize = 13;
+            box.Padding = new Thickness(0, 5, 0, 4);
+            text.FontSize = 12.5;
             var b = ButtonOf(card, i);
             b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             row.Children.Add(b);
@@ -258,14 +258,14 @@ public partial class MainWindow
         inner.Children.Add(letter);
         var ring = new Border { BorderThickness = new Thickness(3), Background = Brush("Panel"), HorizontalAlignment = HorizontalAlignment.Center, Child = inner, Margin = new Thickness(0, 4, 0, 10) };
         var name = new TextBlock { Text = who, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var panel = new StackPanel();
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         panel.Children.Add(ring);
         panel.Children.Add(name);
         view = panel;
         var look = new MedalLook { Ring = ring, Letter = letter, Name = name, Who = who };
         m.Looks.Add(look);
         SizeMedal(look, m.Size);
-        if (who == "Thor" && Pics.Chip("anycompanion", "anycompanion") is { } thumb) _ = FillMedalAsync(inner, letter, thumb);
+        if (who == "Thor" && Pics.Thumb("anycompanion", "anycompanion") is { } thumb) _ = FillMedalAsync(inner, letter, thumb);
         return look;
     }
 
@@ -495,14 +495,8 @@ public partial class MainWindow
             if (tab == "valhalla" && _loList != null && _loOnNow && _loadoutRoot is { Visibility: Visibility.Visible }) n++;
             count.Text = n > 0 ? $"{n} on" : "";
         }
-        // the Kratos loadout's card (LoadoutView.cs) stands in the row of the Valhalla cards, not on a row of its own
-        if (_loadoutRoot != null && !ModGrid.GetIsCard(_loadoutRoot))
-        {
-            ModGrid.SetIsCard(_loadoutRoot, true);
-            ModGrid.SetLines(_loadoutRoot, 4);
-            _loadoutRoot.Margin = new Thickness(0);
-            ViewValhalla.InvalidateMeasure();
-        }
+        // the Kratos loadout's card (LoadoutView.cs) has four lines under its picture, more than a mod's card
+        if (_loadoutRoot != null) ModGrid.SetLines(_loadoutRoot, 4);
         double room = ApplyBar.Visibility == Visibility.Visible ? 70 : 0;
         foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.BottomRoom = room;
         ArrangeCompanions();
