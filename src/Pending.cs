@@ -110,6 +110,7 @@ public partial class MainWindow
         if (LoadoutEdited) LoDropEdits();
         foreach (var x in _extra.Values.ToList()) x.Revert();
         UpdatePendingUi();
+        TurnPageChanged();
         ShowToast("Edits discarded: nothing was changed", "Acc");
     }
 
@@ -280,6 +281,7 @@ public partial class MainWindow
     {
         l.Drop();
         UpdatePendingUi();
+        TurnPageChanged();
         if (PendingCount == 0) ShowToast("No edits left: nothing was changed", "Acc");
     }
 
@@ -366,6 +368,7 @@ public partial class MainWindow
         }
         if (failed == 0 && ok > 0) _applied = (ok, reload);
         UpdatePendingUi();
+        TurnPageChanged();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
         if (ProcessLook.OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
         if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure

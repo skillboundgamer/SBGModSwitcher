@@ -79,7 +79,7 @@ public partial class MainWindow
     Button SheetSwitch(Card c, string id, bool mini)
     {
         var g = c.Group;
-        bool on = IsOn(g, WantOf(g));
+        bool on = WantsOn(g, WantOf(g));
         var box = new Border();
         DressSwitch(box, on, mini);
         bool can = on || Choices(g).Any(i => Usable(c, i));
@@ -87,7 +87,7 @@ public partial class MainWindow
         var b = new Button { Style = (Style)FindResource("Bare"), Content = box, IsEnabled = can, VerticalAlignment = VerticalAlignment.Center, ToolTip = on ? "Turn it off" : "Turn it on" };
         System.Windows.Automation.AutomationProperties.SetAutomationId(b, id);
         System.Windows.Automation.AutomationProperties.SetName(b, g.Name);
-        b.Click += (_, _) => StageEdit(c, IsOn(g, WantOf(g)) ? g.Vanilla : OnChoice(c));
+        b.Click += (_, _) => StageEdit(c, WantsOn(g, WantOf(g)) ? g.Vanilla : OnChoice(c));
         return b;
     }
 
@@ -120,7 +120,7 @@ public partial class MainWindow
         main.Children.Add(sw);
         bool waits = SecondsOf(c).Prepend(c).Any(x => _pending.ContainsKey(x.Group.Id));
         int disk = DiskOf(g);
-        bool on = IsOn(g, WantOf(g));
+        bool on = WantsOn(g, WantOf(g));
         var word = waits ? "Waits for Apply" : disk == -1 ? "Custom" : disk == int.MinValue ? "" : on ? "On" : "Off";
         var state = SheetText(word, waits || disk == -1 ? "Warn" : on ? "Ok" : "Dim", 15);
         state.VerticalAlignment = VerticalAlignment.Center;

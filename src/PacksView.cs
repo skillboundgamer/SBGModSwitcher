@@ -110,12 +110,7 @@ public partial class MainWindow
 
     void BuildPacksSection()
     {
-        _packHeader = new TextBlock { FontSize = 12, Foreground = Brush("Dim"), Margin = new Thickness(0, 22, 0, 10), Typography = { Capitals = FontCapitals.AllSmallCaps } };
-        PacksSection.Children.Add(_packHeader);
-        _packRows = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        PacksSection.Children.Add(_packRows);
-        foreach (var p in _packs) _packRows.Children.Add(MakePackRow(p));
-        PacksSection.Children.Add(MakeDropZone());
+        BuildBatchPage();   // PackBatchView.cs: the folder list, adding, turn on
         UpdatePackHeader();
     }
 
@@ -123,6 +118,7 @@ public partial class MainWindow
     {
         if (_packHeader != null) _packHeader.Text = _packs.Count == 0 ? "Mod packs" : $"Mod packs · {_packs.Count}";
         HomeEmpty();
+        BatchPacksChanged();
     }
 
     Border MakePackRow(InstalledPack p)
@@ -192,12 +188,12 @@ public partial class MainWindow
     void Pack_DragEnter(object sender, DragEventArgs e)
     {
         Pack_DragOver(sender, e);
-        if (DroppedZip(e) != null && _packMode && !_packBusy) ShowDropGlow(true);
+        if (DroppedMods(e) != null && _packMode && !_packBusy) ShowDropGlow(true);
     }
 
     void Pack_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = DroppedZip(e) != null && _packMode && !_packBusy ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = DroppedMods(e) != null && _packMode && !_packBusy ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -211,8 +207,8 @@ public partial class MainWindow
     void Pack_Drop(object sender, DragEventArgs e)
     {
         ShowDropGlow(false);
-        var zip = DroppedZip(e);
-        if (zip != null && _packMode && GuideAllowsDrop()) _ = InstallPackAsync(zip);
+        var mods = DroppedMods(e);
+        if (mods != null && _packMode && GuideAllowsDrop()) BatchDropped(mods);
     }
 
     void ShowDropGlow(bool on)

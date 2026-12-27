@@ -45,7 +45,7 @@ public partial class MainWindow
 
     int DiskOf(ModGroup g) => _active.TryGetValue(g.Id, out var a) ? a : int.MinValue;
     int WantOf(ModGroup g) => _pending.TryGetValue(g.Id, out var p) ? p : DiskOf(g);
-    static bool IsOn(ModGroup g, int want) => want != g.Vanilla && want != int.MinValue;
+    static bool WantsOn(ModGroup g, int want) => want != g.Vanilla && want != int.MinValue;
     static bool FreyaBack(ModPreset p) => p.Label.Contains("<-", StringComparison.Ordinal);
     static List<int> Choices(ModGroup g) => Enumerable.Range(0, g.Presets.Count).Where(i => i != g.Vanilla).ToList();
     static bool HasPeople(ModGroup g) => g.Tab == "companions" && Choices(g).Count(i => !FreyaBack(g.Presets[i])) > 3;
@@ -347,7 +347,7 @@ public partial class MainWindow
         if (card.Medals is not { } m || !card.IsWide) return;
         var g = card.Group;
         int disk = DiskOf(g), want = WantOf(g);
-        bool on = IsOn(g, want);
+        bool on = WantsOn(g, want);
         bool Back(int i) => i >= 0 && i < g.Presets.Count && i != g.Vanilla && FreyaBack(g.Presets[i]);
         bool Person(int i) => i >= 0 && i < g.Presets.Count && i != g.Vanilla && !FreyaBack(g.Presets[i]);
 
@@ -424,7 +424,7 @@ public partial class MainWindow
     {
         var g = c.Group;
         int disk = DiskOf(g), want = WantOf(g);
-        bool edited = _pending.ContainsKey(g.Id), on = IsOn(g, want);
+        bool edited = _pending.ContainsKey(g.Id), on = WantsOn(g, want);
         if (on && want >= 0 && want < g.Presets.Count && !FreyaBack(g.Presets[want])) _lastPick[g.Id] = want;   // "Freya back" is a way out, not a choice to repeat
 
         var turnOff = ButtonOf(c, g.Vanilla);
@@ -468,7 +468,7 @@ public partial class MainWindow
     {
         var g = c.Group;
         int disk = DiskOf(g);
-        bool on = IsOn(g, WantOf(g));
+        bool on = WantsOn(g, WantOf(g));
         var all = SecondsOf(c).Prepend(c).ToList();
         bool waits = all.Any(x => _pending.ContainsKey(x.Group.Id));
         bool restart = all.Any(x => _restartPending.Contains(x.Group.Name));
@@ -491,7 +491,7 @@ public partial class MainWindow
     {
         foreach (var (tab, count) in new[] { ("boss", CountBoss), ("companions", CountCompanions), ("valhalla", CountValhalla), ("tweaks", CountTweaks) })
         {
-            int n = _cards.Values.Count(c => c.Group.Tab == tab && c.Under == null && IsOn(c.Group, WantOf(c.Group)));
+            int n = _cards.Values.Count(c => c.Group.Tab == tab && c.Under == null && WantsOn(c.Group, WantOf(c.Group)));
             if (tab == "valhalla" && _loList != null && _loOnNow && _loadoutRoot is { Visibility: Visibility.Visible }) n++;
             count.Text = n > 0 ? $"{n} on" : "";
         }
