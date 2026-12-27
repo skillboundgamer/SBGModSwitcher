@@ -144,7 +144,7 @@ public partial class MainWindow
         if (_motionInfo != null)
         {
             var (living, lite) = LivingCost.At(Scale);
-            _motionInfo.ToolTip = $"Memory on this screen, about: Living {living} MB, Lite {lite} MB. A bigger window needs more.";
+            _motionInfo.ToolTip = $"Memory on this screen, about: Living up to {living} MB, Lite {lite} MB. A bigger window needs more.";
         }
         if (LivingIcon == null) return;                               // before the window is built
         LivingIcon.Data = (Geometry)FindResource(Living ? "IcWave" : "IcWaveOff");
