@@ -255,7 +255,7 @@ public partial class MainWindow
             mark.Margin = new Thickness(0, 0, 14, 0);
             DockPanel.SetDock(mark, Dock.Left);
             row.Children.Add(mark);
-            var label = new TextBlock { Text = it.Label, Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap };
+            var label = new TextBlock { Text = it.Label, Foreground = Brush("Txt"), Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap };
             DockPanel.SetDock(label, Dock.Top);
             row.Children.Add(label);
             var desc = new TextBlock { Text = it.Desc, FontSize = 12.5, Foreground = Brush("Dim"), Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap };
@@ -270,6 +270,7 @@ public partial class MainWindow
         }
         _loEmpty = new TextBlock { Margin = new Thickness(12, 24, 12, 0), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };   // shown when no row is visible
         list.Add(_loEmpty);
+        foreach (FrameworkElement e in list) LoFitRow(e);
         _loList.ItemsSource = list;
         LoFilter();
     }

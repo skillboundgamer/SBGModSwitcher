@@ -37,8 +37,18 @@ public partial class MainWindow
     List<LoadoutItem> CurrentItems()
     {
         var built = ItemsPath(_settings.ItemsLanguage);
-        if (File.Exists(built)) return Loadout.ItemsFrom(built);
-        return _dataRoot != null ? Loadout.Items(_dataRoot) : new List<LoadoutItem>();
+        var items = File.Exists(built) ? Loadout.ItemsFrom(built) : _dataRoot != null ? Loadout.Items(_dataRoot) : new List<LoadoutItem>();
+        return items.Select(i => i with { Desc = PlainText(i.Desc) }).ToList();   // for reading only: the game gets names
+    }
+
+    /// <summary>The game's own marks in a description, as words: "\x{A0}" is a space, "[LightAttackButton]" is "[Light Attack]".</summary>
+    static string PlainText(string s)
+    {
+        if (!s.Contains('\\') && !s.Contains('[')) return s;
+        s = s.Replace(@"\x{A0}", " ");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\[([A-Za-z0-9]+?)Button\]",
+            m => "[" + System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, "(?<=[a-z0-9])(?=[A-Z])", " ") + "]");
+        return s.Replace("( ", "(").Replace(" )", ")").Trim();
     }
 
     /// <summary>Build the list for the chosen language when it is missing (or always, with force).</summary>

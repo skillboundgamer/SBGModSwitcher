@@ -90,7 +90,8 @@ public partial class MainWindow
         left.RowDefinitions.Add(new RowDefinition());
 
         var searchGrid = new Grid();
-        _loSearch = new TextBox { ToolTip = "Search by name or effect", Padding = new Thickness(36, 9, 8, 9) };
+        // the shared TextBox style applies its padding twice (box and text host): half of 36 left and 10 above / below
+        _loSearch = new TextBox { ToolTip = "Search by name or effect", Padding = new Thickness(18, 5, 4, 5) };
         _loHint = new TextBlock { Text = "Search glyphs", Foreground = Brush("Dim"), Margin = new Thickness(39, 0, 0, 0), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
         var glass = IconPath("IcSearch", "Dim", 0.7);
         glass.HorizontalAlignment = HorizontalAlignment.Left;
@@ -118,6 +119,7 @@ public partial class MainWindow
 
         var listArea = new Grid();
         _loList = LoNewList();
+        _loList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) => LoFitRows(e.ViewportWidth)));
         listArea.Children.Add(_loList);
         _loClear = new Button { Style = (Style)FindResource("Btn"), Content = "Show all glyphs", HorizontalAlignment = HorizontalAlignment.Center,
                                 VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 64, 0, 0), Visibility = Visibility.Collapsed };

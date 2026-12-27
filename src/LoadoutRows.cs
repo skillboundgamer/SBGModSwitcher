@@ -40,6 +40,23 @@ public partial class MainWindow
         return list;
     }
 
+    double _loRowWidth = double.NaN;   // the width that can be seen in the list
+
+    /// <summary>A row is as wide as what can be seen. The virtualizing panel keeps the widest row it ever had, so rows laid
+    /// out in a wider window would stay wider than the list and lose their right end.</summary>
+    void LoFitRow(FrameworkElement row)
+    {
+        row.HorizontalAlignment = HorizontalAlignment.Left;
+        row.Width = _loRowWidth;
+    }
+
+    void LoFitRows(double width)
+    {
+        if (width <= 0 || width == _loRowWidth) return;
+        _loRowWidth = width;
+        foreach (FrameworkElement row in _loList.Items) LoFitRow(row);
+    }
+
     /// <summary>Glyph name -> its row(s) in the list (filled by FillLoList).</summary>
     readonly Dictionary<string, List<LoRow>> _loRows = new();
     TextBlock _loEmpty = null!;   // the last child of the list: "No glyph matches" / the item list note
