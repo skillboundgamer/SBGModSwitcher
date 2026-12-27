@@ -497,10 +497,16 @@ public partial class MainWindow
         }
         // the Kratos loadout's card (LoadoutView.cs) has four lines under its picture, more than a mod's card
         if (_loadoutRoot != null) ModGrid.SetLines(_loadoutRoot, 4);
-        double room = ApplyBar.Visibility == Visibility.Visible ? 70 : 0;
-        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.BottomRoom = room;
+        ModRoom();
         ArrangeCompanions();
         ShowModEmpty();
+    }
+
+    /// <summary>The Apply bar lies over the foot of the page and is as high as its list: the page can scroll that much further.</summary>
+    void ModRoom()
+    {
+        double room = ApplyBar.Visibility == Visibility.Visible ? Math.Max(0, ApplyBar.ActualHeight + ApplyBar.Margin.Bottom - PageBody.Margin.Bottom) + 8 : 0;
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.BottomRoom = room;
     }
 
     /// <summary>The page of a tab with no card at all (the last pack was removed while it was open).</summary>

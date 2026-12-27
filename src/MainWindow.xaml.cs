@@ -285,6 +285,8 @@ public partial class MainWindow : Window
         foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) { grid.Host = PageScroll; grid.Win = Root; }
         PageScroll.SizeChanged += (_, _) => { foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.InvalidateMeasure(); };
         foreach (var (tab, key) in TabKeys) _ = TabPictureAsync(tab, key);
+        ApplyBar.SizeChanged += (_, _) => ModRoom();          // ModCard.cs
+        ApplyBar.IsVisibleChanged += (_, _) => ModRoom();
     }
 
     static async Task TabPictureAsync(RadioButton tab, string key)
