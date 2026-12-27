@@ -225,10 +225,49 @@
             </Border>
           </WrapPanel>
 
-          <!-- Help: check and repair, where to ask, what the app did -->
-          <StackPanel x:Name="ViewHelp" AutomationProperties.AutomationId="page.help" Visibility="Collapsed">
-            <WrapPanel x:Name="HelpCards">
-              <Border x:Name="RepairCard" AutomationProperties.AutomationId="help.repair" Style="{StaticResource CardBox}" Width="460">
+          <!-- Help: report a problem, check and repair, history, quiet links (HelpView.cs, HistoryView.cs) -->
+          <StackPanel x:Name="ViewHelp" AutomationProperties.AutomationId="page.help" Visibility="Collapsed" IsVisibleChanged="ViewHelp_IsVisibleChanged">
+            <Grid x:Name="HelpCards" MaxWidth="1080" HorizontalAlignment="Left">
+              <Grid.Resources>
+                <Style x:Key="HelpQuiet" TargetType="Button" BasedOn="{StaticResource Bare}">
+                  <Setter Property="Foreground" Value="{StaticResource Txt}"/>
+                  <Setter Property="HorizontalAlignment" Value="Left"/>
+                  <Setter Property="Margin" Value="0,0,0,12"/>
+                  <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Acc}"/></Trigger>
+                  </Style.Triggers>
+                </Style>
+              </Grid.Resources>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+
+              <StackPanel Margin="0,0,24,16">
+                <TextBlock x:Name="HelpTitle" AutomationProperties.AutomationId="help.title" Text="Is something wrong?" FontFamily="{StaticResource ThTitleFont}" FontSize="28" TextWrapping="Wrap"/>
+                <TextBlock x:Name="HelpLead" AutomationProperties.AutomationId="help.lead" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,10,0,14"
+                           Text="You get a report to read and post on Discord. The app never sends anything by itself."/>
+                <Button x:Name="ReportButton" AutomationProperties.AutomationId="activity.report" Style="{StaticResource BtnPri}" Padding="18,12" HorizontalAlignment="Left" Click="ReportProblem_Click"
+                        ToolTip="Makes a report you can read first: no folders, no names">
+                  <TextBlock Text="Report a problem"/>
+                </Button>
+                <StackPanel Margin="0,24,0,0">
+                  <Button x:Name="HelpGuide" AutomationProperties.AutomationId="help.guide" Style="{StaticResource HelpQuiet}" Content="Guide" Click="ShowGuide_Click"/>
+                  <StackPanel x:Name="CommunityRow" AutomationProperties.AutomationId="home.community" Visibility="Collapsed">
+                    <Button x:Name="DiscordButton" AutomationProperties.AutomationId="home.discord" Style="{StaticResource HelpQuiet}" Visibility="Collapsed"
+                            Click="Community_Click" ToolTip="Help, bug reports and votes on the next mod" Content="Discord"/>
+                    <Button x:Name="NexusButton" AutomationProperties.AutomationId="home.nexus" Style="{StaticResource HelpQuiet}" Visibility="Collapsed"
+                            Click="Community_Click" ToolTip="Updates and new versions" Content="Nexus page"/>
+                  </StackPanel>
+                  <Button x:Name="HelpBefore" AutomationProperties.AutomationId="help.rules" Style="{StaticResource HelpQuiet}" Content="Before you start" Click="ShowDisclaimer_Click"/>
+                  <Button x:Name="HelpAllOff" AutomationProperties.AutomationId="help.allOff" Style="{StaticResource HelpQuiet}" Content="Turn everything off" Click="RestoreAll_Click"
+                          ToolTip="Puts everything into the Apply list as Off, also our mod loader"/>
+                  <TextBlock x:Name="HelpVersion" AutomationProperties.AutomationId="help.version" Foreground="{StaticResource Dim}" FontSize="12" Margin="0,4,0,0"/>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Grid.Column="1">
+              <Border x:Name="RepairCard" AutomationProperties.AutomationId="help.repair" Style="{StaticResource CardBox}">
                 <StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                     <Border Style="{StaticResource IcoBox}"><Path Style="{StaticResource Icon}" Data="{StaticResource IcShield}"/></Border>
@@ -247,66 +286,46 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
-                  <StackPanel Orientation="Horizontal">
-                    <Button x:Name="CheckFiles" Style="{StaticResource BtnPri}" Padding="14,8" Click="Refresh_Click" AutomationProperties.AutomationId="home.refresh" ToolTip="Read the game files again">
-                      <StackPanel Orientation="Horizontal">
-                        <Path Style="{StaticResource IconFg}" Data="{StaticResource IcRefresh}" Margin="0,-4,6,-4">
-                          <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
-                        </Path>
-                        <TextBlock Text="Check the files"/>
-                      </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource Btn}" Content="Turn all mods off" Padding="14,8" Margin="8,0,0,0" Click="RestoreAll_Click" AutomationProperties.AutomationId="help.allOff"
-                            ToolTip="Puts everything into the Apply list as Off, also our mod loader"/>
-                  </StackPanel>
+                  <Button x:Name="CheckFiles" Style="{StaticResource Btn}" Padding="14,8" HorizontalAlignment="Left" Click="Refresh_Click" AutomationProperties.AutomationId="home.refresh" ToolTip="Read the game files again">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Style="{StaticResource IconFg}" Data="{StaticResource IcRefresh}" Margin="0,-4,6,-4">
+                        <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
+                      </Path>
+                      <TextBlock Text="Check the files"/>
+                    </StackPanel>
+                  </Button>
                   <TextBlock x:Name="CheckAnswer" AutomationProperties.AutomationId="help.repair.answer" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                 </StackPanel>
               </Border>
-              <Border x:Name="CommunityRow" AutomationProperties.AutomationId="home.community" Style="{StaticResource CardBox}" Width="460" Visibility="Collapsed">
+              <Border x:Name="ActivityCard" AutomationProperties.AutomationId="help.activity" Style="{StaticResource CardBox}">
                 <StackPanel>
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <Border Style="{StaticResource IcoBox}"><Path Style="{StaticResource Icon}" Data="{StaticResource IcUsers}"/></Border>
-                    <TextBlock Text="Ask or tell" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                  </StackPanel>
-                  <TextBlock Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Help, bug reports and votes on the next mod are on Discord. New versions of the mods are on Nexus."/>
-                  <StackPanel Orientation="Horizontal">
-                    <Button x:Name="DiscordButton" AutomationProperties.AutomationId="home.discord" Style="{StaticResource Btn}" Padding="14,8" Margin="0,0,8,0" Visibility="Collapsed"
-                            Click="Community_Click" ToolTip="Help, bug reports and votes on the next mod" Content="Discord"/>
-                    <Button x:Name="NexusButton" AutomationProperties.AutomationId="home.nexus" Style="{StaticResource Btn}" Padding="14,8" Visibility="Collapsed"
-                            Click="Community_Click" ToolTip="Updates and new versions" Content="Nexus page"/>
+                  <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="HistoryMore" AutomationProperties.AutomationId="help.history.more" Style="{StaticResource ThLink}" Content="Show all" Margin="0,0,16,0" Visibility="Collapsed" Click="HistoryMore_Click"/>
+                      <Button x:Name="ActivityToggle" Style="{StaticResource Bare}" Click="ActivityToggle_Click" AutomationProperties.AutomationId="activity.toggle" ToolTip="Show / hide every line of the log">
+                        <TextBlock x:Name="ActivityArrow" AutomationProperties.AutomationId="activity.arrow" Text="Details ▾" Foreground="{StaticResource Acc}" Background="Transparent"/>
+                      </Button>
+                    </StackPanel>
+                    <Border Style="{StaticResource IcoBox}"><Path Style="{StaticResource Icon}" Data="{StaticResource IcClock}"/></Border>
+                    <TextBlock Text="History" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <StackPanel x:Name="HistoryList" AutomationProperties.AutomationId="help.history"/>
+                  <!-- the newest line, for the tests that read it -->
+                  <Ellipse x:Name="ActivityDot" AutomationProperties.AutomationId="activity.dot" Width="8" Height="8" Fill="{StaticResource Dim}" Visibility="Collapsed"/>
+                  <TextBlock x:Name="ActivityLast" AutomationProperties.AutomationId="activity.last" Text="Nothing yet" Visibility="Collapsed"/>
+                  <StackPanel x:Name="ActivityList" AutomationProperties.AutomationId="activity.list" Visibility="Collapsed" Margin="0,10,0,0">
+                    <Border Height="230" Background="{StaticResource Well}" CornerRadius="5">
+                      <ScrollViewer x:Name="ActivityScroll" AutomationProperties.AutomationId="activity.scroll" VerticalScrollBarVisibility="Auto" Padding="14,8,0,8" Background="Transparent">
+                        <!-- the hint shows until the first line: Log() replaces the whole text -->
+                        <TextBlock x:Name="ActivityText" AutomationProperties.AutomationId="activity.text" Foreground="{StaticResource Dim}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                                   Text="Nothing yet in this session. Applied changes, checks and errors show up here."/>
+                      </ScrollViewer>
+                    </Border>
+                    <Button Style="{StaticResource ThBtnSm}" Content="Copy log" Margin="0,8,0,0" HorizontalAlignment="Right" Click="CopyLog_Click" AutomationProperties.AutomationId="activity.copyLog" ToolTip="Copy this log, without folders and names"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
-            </WrapPanel>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="952"/></Grid.ColumnDefinitions>
-            <Border x:Name="ActivityCard" AutomationProperties.AutomationId="help.activity" Style="{StaticResource CardBox}">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,10">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource ThBtnSm}" Content="Copy log" Click="CopyLog_Click" AutomationProperties.AutomationId="activity.copyLog" ToolTip="Copy the whole activity log"/>
-                    <Button Style="{StaticResource ThBtnSm}" Content="Report a problem" Margin="8,0,0,0"
-                            Click="ReportProblem_Click" AutomationProperties.AutomationId="activity.report" ToolTip="Copies a report (version, errors, loader log; no personal paths) and opens Discord. Paste it in #bug-reports."/>
-                  </StackPanel>
-                  <Border Style="{StaticResource IcoBox}"><Path Style="{StaticResource Icon}" Data="{StaticResource IcClock}"/></Border>
-                  <TextBlock Text="What the app did" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                </DockPanel>
-                <Button x:Name="ActivityToggle" Style="{StaticResource Bare}" HorizontalContentAlignment="Stretch" Click="ActivityToggle_Click" AutomationProperties.AutomationId="activity.toggle" ToolTip="Show / hide the whole list">
-                  <DockPanel Background="Transparent" Margin="0,2,0,4">
-                    <TextBlock x:Name="ActivityArrow" AutomationProperties.AutomationId="activity.arrow" DockPanel.Dock="Right" Text="Show all ▾" Foreground="{StaticResource Acc}" Margin="12,0,0,0"/>
-                    <Ellipse x:Name="ActivityDot" AutomationProperties.AutomationId="activity.dot" Width="8" Height="8" Fill="{StaticResource Dim}" Margin="0,0,10,0"/>
-                    <TextBlock x:Name="ActivityLast" AutomationProperties.AutomationId="activity.last" Text="Nothing yet" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
-                </Button>
-                <Border x:Name="ActivityList" AutomationProperties.AutomationId="activity.list" Visibility="Collapsed" Height="230" Background="{StaticResource Well}" CornerRadius="5" Margin="0,8,0,0">
-                  <ScrollViewer x:Name="ActivityScroll" AutomationProperties.AutomationId="activity.scroll" VerticalScrollBarVisibility="Auto" Padding="14,8,0,8" Background="Transparent">
-                    <!-- the hint shows until the first line: Log() replaces the whole text -->
-                    <TextBlock x:Name="ActivityText" AutomationProperties.AutomationId="activity.text" Foreground="{StaticResource Dim}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
-                               Text="Nothing yet in this session. Applied changes, checks and errors show up here; Copy log copies the full log file."/>
-                  </ScrollViewer>
-                </Border>
               </StackPanel>
-            </Border>
             </Grid>
           </StackPanel>
         </Grid>
