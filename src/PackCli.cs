@@ -133,7 +133,7 @@ public static class PackCli
             {
                 var (off, left) = clash.ForOff(g, packGoes: true);
                 foreach (var line in left) log.WriteLine(line);
-                try { foreach (var line in new ModApplier(game, p.Root, recycle, new ModMatcher(game, p.Root)).Apply(off).Log) log.WriteLine(line); }
+                try { foreach (var line in new ModApplier(game, p.Root, recycle, new ModMatcher(game, p.Root)) { Group = g, TurningOff = true }.Apply(off).Log) log.WriteLine(line); }
                 finally { clash.Forget(off); }
                 log.WriteLine($"off\t{g.Id}");
             }

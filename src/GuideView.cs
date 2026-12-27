@@ -31,6 +31,7 @@ public partial class MainWindow
         0 => GuideFolderOk,
         1 => GuideMioOk,
         2 => _settings.DisclaimerAccepted >= DisclaimerVersion,
+        LookStep => MotionPicked != null,
         _ => _packs.Count > 0,
     };
 
@@ -39,11 +40,12 @@ public partial class MainWindow
     void ShowGuide(int step = 0)
     {
         _guideAgree = _settings.DisclaimerAccepted >= DisclaimerVersion;
+        GuideLookOpen();   // the first start has one step more (GuideLook.cs)
         GuideOverlay.Children.Clear();
         _guideDots.Clear();
         var box = new Border
         {
-            Width = 580, Background = Brush("Panel"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1),
+            Width = _guideSteps.Length > GuideNames.Length ? 640 : 580, Background = Brush("Panel"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(20), Padding = new Thickness(30, 26, 30, 24),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new ScaleTransform(0.96, 0.96),
@@ -52,7 +54,7 @@ public partial class MainWindow
         var sp = new StackPanel();
         box.Child = sp;
         sp.Children.Add(new TextBlock { Text = "WELCOME", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush("Acc"), HorizontalAlignment = HorizontalAlignment.Center });
-        sp.Children.Add(new TextBlock { Text = "Set up in four steps", FontSize = 22, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 20) });
+        sp.Children.Add(new TextBlock { Text = _guideSteps.Length > GuideNames.Length ? "Set up in five steps" : "Set up in four steps", FontSize = 22, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 20) });
         sp.Children.Add(GuideStepper());
         _guideBody = new Border { MinHeight = 210, Margin = new Thickness(0, 22, 0, 0), RenderTransform = new TranslateTransform() };
         sp.Children.Add(_guideBody);
@@ -71,10 +73,11 @@ public partial class MainWindow
     FrameworkElement GuideStepper()
     {
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Center };
-        for (int i = 0; i < GuideNames.Length; i++)
+        bool five = _guideSteps.Length > GuideNames.Length;
+        for (int i = 0; i < _guideSteps.Length; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var line = new Border { Width = 56, Height = 2, CornerRadius = new CornerRadius(1), Background = Brush("Line"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 15, 0, 0), Visibility = i == 0 ? Visibility.Collapsed : Visibility.Visible };
+            var line = new Border { Width = five ? 28 : 56, Height = 2, CornerRadius = new CornerRadius(1), Background = Brush("Line"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 15, 0, 0), Visibility = i == 0 ? Visibility.Collapsed : Visibility.Visible };
             var dot = new Border
             {
                 Width = 32, Height = 32, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), BorderBrush = Brush("Line"),
@@ -82,7 +85,7 @@ public partial class MainWindow
             };
             var col = new StackPanel { Width = 92 };
             col.Children.Add(dot);
-            col.Children.Add(new TextBlock { Text = GuideNames[i], FontSize = 11, Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
+            col.Children.Add(new TextBlock { Text = _guideSteps[i], FontSize = 11, Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
             var cell = new StackPanel { Orientation = Orientation.Horizontal };
             if (i > 0) cell.Children.Add(line);
             cell.Children.Add(col);
@@ -115,9 +118,9 @@ public partial class MainWindow
     /// <summary>Show step i; dir = +1 slides in from the right, -1 from the left, 0 no slide (a refresh).</summary>
     void GuideGo(int i, int dir)
     {
-        _guideStep = Math.Clamp(i, 0, GuideNames.Length - 1);
+        _guideStep = Math.Clamp(i, 0, _guideSteps.Length - 1);
         GuideDots();
-        _guideBody!.Child = _guideStep switch { 0 => GuideFolder(), 1 => GuideMio(), 2 => GuideDisclaimer(), _ => GuideFirstMod() };
+        _guideBody!.Child = _guideStep switch { 0 => GuideFolder(), 1 => GuideMio(), 2 => GuideDisclaimer(), LookStep => GuideLook(), _ => GuideFirstMod() };
         GuideFooter();
         if (dir == 0) return;
         Motion.Move((TranslateTransform)_guideBody.RenderTransform, 28 * dir, 0, 240);
@@ -139,7 +142,7 @@ public partial class MainWindow
             back.Click += (_, _) => GuideGo(_guideStep - 1, -1);
             _guideFoot.Children.Add(back);
         }
-        bool last = _guideStep == GuideNames.Length - 1;
+        bool last = _guideStep == _guideSteps.Length - 1;
         var next = new Button { Style = (Style)FindResource("BtnPri"), Content = last ? "Finish" : "Next", Padding = new Thickness(22, 9, 22, 9) };
         if (_guideStep == 2) next.IsEnabled = _guideAgree;
         next.Click += (_, _) =>
