@@ -775,6 +775,7 @@ public partial class MainWindow
     async Task PerfLoadout()
     {
         TabValhalla.IsChecked = true;
+        LoOpenEditor();   // the clicks below are on the editor page
         await Idle();
         await Task.Delay(500);
         _perf.Add(_loList == null ? "items 0, no loadout card (no installed pack has one)"

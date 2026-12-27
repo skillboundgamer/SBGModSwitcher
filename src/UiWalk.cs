@@ -920,6 +920,7 @@ sealed class UiWalker
     {
         UiWalkGuard.During = "reset";
         await CloseAll();
+        Call("LoCloseEditor");   // a path may have left the loadout editor open
         await Settle(10);
         if (PendingText() != _pending0)
         {
