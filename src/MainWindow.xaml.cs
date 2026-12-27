@@ -176,6 +176,7 @@ public partial class MainWindow : Window
         bool ok = GameLocator.IsGameDir(path);
         PathBox.Text = ok ? path : "Not set";
         _loaderState = null;   // read again off the UI thread (OverviewView.cs); until then nothing is said about it
+        _loaderReading = ok;   // and Play waits for it
         UpdateChips();
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
         UpdateBanner();
@@ -190,6 +191,7 @@ public partial class MainWindow : Window
     internal sealed record Problem(string Text, string Tone, string? Action = null, Action? OnAction = null, bool Loader = false);
 
     LoaderState? _loaderState;   // LoaderInstall.State of the game folder, read off the UI thread; null = not read yet
+    bool _loaderReading;         // that read is running; cleared when it ends, also when it failed
 
     /// <summary>The most important problem first; null = none. The banner shows it on every page but Home, where the status says it.</summary>
     Problem? TopProblem()

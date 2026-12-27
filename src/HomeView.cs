@@ -73,6 +73,8 @@ public partial class MainWindow
     void UpdatePlay(bool folder)
     {
         if (!folder) Set("Set the game folder", "IcFolder", true, () => Browse_Click(this, new RoutedEventArgs()));
+        // Repair writes the loader files, or they are not read yet: the game must not start in between
+        else if (_repairing || _loaderReading && _loaderState == null) Set("Play", "IcPlay", false, null);
         else if (_loaderState is { Ok: false, Button: { } name } l) Set(_loaderBusy ? "Working…" : name, "IcPlug", l.Enabled && !_loaderBusy, () => _ = GuideInstallLoaderAsync(_settings.GamePath!));
         else if (_gameRunning == true) Set("Running", null, false, null);
         else Set("Play", "IcPlay", true, PlayGame);
@@ -101,7 +103,7 @@ public partial class MainWindow
     async void PlayGame()
     {
         var game = _settings.GamePath;
-        if (!GameLocator.IsGameDir(game)) return;
+        if (!GameLocator.IsGameDir(game) || _repairing) return;
         try
         {
             var how = await Task.Run(() => GameStart.Run(game!));

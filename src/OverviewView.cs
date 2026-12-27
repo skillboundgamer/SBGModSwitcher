@@ -91,7 +91,7 @@ public partial class MainWindow
     {
         var game = _settings.GamePath;
         int gen = ++_ldrGen;
-        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; UpdateScriptLoaderCard(); return; }
+        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; _loaderReading = false; UpdateScriptLoaderCard(); return; }
         LoaderSnap snap;
         try
         {
@@ -109,10 +109,16 @@ public partial class MainWindow
             });
         }
         catch (Exception ex) { Log("Script loader check failed: " + ex.Message, "Warn"); return; }
+        finally
+        {
+            // only the newest read may say "done"; a failed one must not leave Play grey for ever
+            if (gen == _ldrGen) { _loaderReading = false; UpdatePlay(GameLocator.IsGameDir(_settings.GamePath)); }
+        }
         if (gen != _ldrGen) return;   // a newer check started meanwhile
         _ldr = snap;
         _loaderState = snap.Dll;
         UpdateScriptLoaderCard();
+        UpdatePlay(true);
     }
 
     /// <summary>The script loader card + the game version card + the "needs the loader" banner (texts only).</summary>
@@ -234,6 +240,7 @@ public partial class MainWindow
 
     internal CleanReport? _clean;   // the last report (the other-loader note reads it; no second scan)
     bool _cleanBusy;
+    bool _repairing;   // Repair is writing: Play is off
 
     /// <summary>Once per new app version: check, then remember the version. No check at any other start (speed).</summary>
     async Task CleanFirstRunAsync()
@@ -316,6 +323,8 @@ public partial class MainWindow
         string? data = _dataRoot;
         var askedPaths = ask.Select(i => i.Path).ToHashSet();   // the Yes covers only the files the player saw
         List<string> lines;
+        _repairing = true;
+        UpdatePlay(true);
         try
         {
             await _io.WaitAsync();   // Repair writes: never while a preset is being written
@@ -323,6 +332,7 @@ public partial class MainWindow
             finally { _io.Release(); }
         }
         catch (Exception ex) { Log("Repair failed: " + ex.Message, "Bad"); _cleanBusy = false; CleanCheck.IsEnabled = CleanRepair.IsEnabled = true; return; }
+        finally { _repairing = false; UpdatePlay(GameLocator.IsGameDir(_settings.GamePath)); }
         _cleanBusy = false;
         CleanCheck.IsEnabled = CleanRepair.IsEnabled = true;
         foreach (var l in lines) Log("  " + l.Replace('\t', ' '));
