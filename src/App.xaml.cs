@@ -23,6 +23,7 @@ public partial class App : Application
         if (a.Length > 3 && a[0] == "--player-check") { StartPlayerCheck(a[1], a[2], a[3]); return; }   // hidden player-app test mode (PlayerCheck.cs)
         if (a.Length > 3 && a[0] == "--ui-walk") { StartUiWalk(a[1], a[2], a[3]); return; }   // hidden click-everything walk (UiWalk.cs)
         if (a.Length > 3 && a[0] == "--ui-shots") { StartUiShots(a[1], a[2], a[3]); return; }   // hidden page screenshots (UiShots.cs)
+        if (a.Length > 3 && a[0] == "--batch-walk" || a.Length > 2 && a[0] is "--perf-batch" or "--batch-shots") { StartBatchDev(a); return; }   // the Add mods page (PackBatchDev.cs)
 #endif
         if (a.Length > 0 && a[0].StartsWith("--"))
         {
@@ -373,6 +374,15 @@ public partial class App : Application
                 o.WriteLine($"loadout\t{(ed.Loadout ? "true" : "false")}");
                 o.WriteLine($"comingSoon\t{ed.ComingSoon.Count}");
                 return 0;
+            }
+            case "--packs-scan":
+            case "--packs-install":
+            case "--packs-undo":
+            {
+                // --packs-scan DIR [--drop a.zip;b.zip] --appdata D [--app-version X] ; --packs-install DIR --appdata D [--game G] [--recycle R] [--ids a,b] ;
+                // --packs-undo --appdata D --game G [--recycle R] : the Add mods page without the window (PackCli.Batch; tests only)
+                using var u8b = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+                return PackCli.Batch(a, u8b);
             }
             case "--pack-check":
             case "--pack-install":

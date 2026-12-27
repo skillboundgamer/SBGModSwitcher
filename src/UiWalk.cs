@@ -439,8 +439,22 @@ sealed class UiWalker
         el is ButtonBase or ComboBox or TextBox
         || el is not (Window or ScrollViewer) && MouseEvents.Any(e => Handlers(el, e).Count > 0);
 
-    static IEnumerable<object> Children(DependencyObject d) =>
-        d is ItemsControl { ItemsSource: not null } list and not ComboBox ? list.Items.Cast<object>() : LogicalTreeHelper.GetChildren(d).Cast<object>();
+    static IEnumerable<object> Children(DependencyObject d)
+    {
+        if (d is not ItemsControl { ItemsSource: not null } list || d is ComboBox) return LogicalTreeHelper.GetChildren(d).Cast<object>();
+        var items = list.Items.Cast<object>().ToList();
+        // rows made from data (the Add mods list): the ones on screen, as their view elements
+        return items.FirstOrDefault() is not MainWindow.AddRow ? items
+            : items.Select(i => RowView(list.ItemContainerGenerator.ContainerFromItem(i))).OfType<object>();
+    }
+
+    static DependencyObject? RowView(DependencyObject? d)
+    {
+        if (d is null or MainWindow.AddRowView) return d;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            if (RowView(VisualTreeHelper.GetChild(d, i)) is { } found) return found;
+        return null;
+    }
 
     /// <summary>The controls a player can reach under this root now (logical tree, so also list rows that are scrolled away).</summary>
     void Collect(DependencyObject root, List<FrameworkElement> into)

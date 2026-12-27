@@ -12,6 +12,8 @@ public sealed class AppSettings
     public string? GamePath { get; set; }
     /// <summary>The God of War (2018) folder the player chose, when Steam's libraries do not have it (Gow2018.cs).</summary>
     public string? Gow2018Path { get; set; }
+    /// <summary>The folder of mod zips the player chose on the page Add mods (PackBatchView.cs).</summary>
+    public string? ModsFolder { get; set; }
     /// <summary>Version of the disclaimer text the player accepted (0 = never).</summary>
     public int DisclaimerAccepted { get; set; }
     /// <summary>The first-start guide of pack mode was finished or skipped (GuideView.cs).</summary>
