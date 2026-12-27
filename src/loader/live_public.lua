@@ -6,7 +6,7 @@
 -- The loadout block below is the same as switcher\loadout_stub.lua; the PLUGINS block is the same code with its own
 -- state (SBG.PX[file]) and its own phase, so two files are never compiled in the same tick.
 local L = {}
-L.version = "public 3"
+L.version = "public 5"
 
 -- SBG-LOADOUT-STUB begin (added by the Mod Switcher, tab "Valhalla loadout": loads mod\sbg_loadout.lua every 2 game seconds; state in SBG.PL and SBG.LO; logs only)
 local function sbgLoadoutTick(C, SBG)
@@ -49,7 +49,27 @@ local PLUGINS = {
   {file = "sbg_backblades.lua", phase = 0.5},   -- v3: Back Blades pack (cosmetic, stowed Blades of Chaos)
   {file = "sbg_axehide.lua", phase = 1.5},      -- v4: Hide the Leviathan Axe pack (cosmetic)
   {file = "sbg_sigrun.lua", phase = 0.75},      -- v5: Gna + Sigrun pack (boss fight)
+  {file = "sbg_th4.lua", phase = 1.25},         -- v6: a boss fight pack (asks our loader if an attack still runs)
 }
+
+-- public 5: mod\sbg_plugins.lua names the script files of the mods that are on (the app writes it), so a new mod needs no new
+-- live.lua. Read once, when this file is loaded; only names like sbg_name.lua, each once; the phases never meet.
+local function sbgAddPlugins(SBG)
+  local path = string.gsub(SBG.live or "mod\\live.lua", "live%.lua$", "sbg_plugins.lua")
+  local fn = type(loadfile) == "function" and loadfile(path) or nil
+  local ok, list = false, nil
+  if fn then ok, list = pcall(fn) end
+  if not ok or type(list) ~= "table" then return end
+  local have = {["sbg_loadout.lua"] = true}
+  for i = 1, #PLUGINS do have[PLUGINS[i].file] = true end
+  for i = 1, #list do
+    local f = list[i]
+    if type(f) == "string" and string.match(f, "^sbg_[%w_]+%.lua$") and not have[f] then
+      have[f] = true
+      PLUGINS[#PLUGINS + 1] = {file = f, phase = 0.1 + (i * 0.27) % 1.8}
+    end
+  end
+end
 
 -- the loadout block's code for one file of PLUGINS; state in SBG.PX[file] (clock, mod, ver, err, tickErr)
 local function sbgPluginTick(C, SBG, p)
@@ -95,6 +115,7 @@ end
 
 L.tick = function(C, SBG)
   SBG.msgsOff = true -- the probe's own on-screen messages stay hidden (the log still gets them)
+  if not L.listed then L.listed = true; pcall(sbgAddPlugins, SBG) end
   local before = SBG.PL and SBG.PL.clock or 99
   sbgLoadoutTick(C, SBG)
   gcAfterReload(SBG.PL, before)

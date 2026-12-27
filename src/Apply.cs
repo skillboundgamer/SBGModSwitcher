@@ -48,6 +48,38 @@ public sealed partial class ModApplier
     /// <summary>The player (or --force-other-loader) said "Apply anyway" to a clash with a file another mod changed.</summary>
     public bool AllowOtherLoaderClash { get; set; }
 
+    /// <summary>The mod this apply is about, of an installed pack: what it wants from the loader (LoaderParts.cs). Null = nothing asked.</summary>
+    public ModGroup? Group { get; set; }
+    /// <summary>The mod goes off: it never needs the loader.</summary>
+    public bool TurningOff { get; set; }
+
+    /// <summary>A preset that only works with our loader: its script files, or any file it puts below mod\ (few packs carry the flag).</summary>
+    static bool NeedsLoader(ModPreset p) => p.UsesLoader || p.Steps.Any(s =>
+        s[0] is "put" or "putrestart" or "recipe" or "reciperestart" && OtherLoader.StepDest(s) is { } d && d.StartsWith(@"mod\", StringComparison.Ordinal));
+
+    Edition? PackInfo() => Group is { PackId.Length: > 0 } ? PackManifest.ReadInfo(_data) : null;
+
+    /// <summary>Before the mod's first file: newer settings of the loader, then what this mod wants from it.</summary>
+    void LoaderFirst(Edition? info, ApplyResult r)
+    {
+        if (LoaderConfig.AtApply(_game, _gameRunning()) is { } line) r.Log.Add(line);
+        foreach (var l in LoaderParts.Settle(_game, _gameRunning())) r.Log.Add(l);
+        if (TurningOff || info == null || Group == null) return;
+        // two mods that want one setting differently: the other one goes off in the same apply, with the reason
+        foreach (var (pack, id, name) in LoaderParts.Clashes(_game, Group, info))
+        {
+            var clash = PackClash.Installed(_game);
+            var root = Path.Combine(Packs.Dir, pack);
+            if (PackClash.GroupsOf(root, pack).FirstOrDefault(g => g.Id == id) is not { } other) continue;
+            var (off, left) = clash.ForOff(other, packGoes: false);
+            r.Log.AddRange(left);
+            r.Log.AddRange(new ModApplier(_game, root, _recycle, new ModMatcher(_game, root), _gameRunning) { Group = other, TurningOff = true }.Apply(off).Log);
+            Changed(r, $"{name}: Off, it needs another setting of the mod loader than {Group.Name}");
+            r.Notes.Add($"{name} is Off now: it needs another setting of the mod loader than {Group.Name}.");
+        }
+        foreach (var l in LoaderParts.On(_game, Group, info)) { Changed(r, l); r.FullRestart = true; }
+    }
+
     public static string DefaultRecycle => Path.Combine(AppSettings.Dir, "removed");
 
     // the second wall (after PackManifest's checks, batch A 2026-10-26): every path is made full and must stay inside
@@ -92,8 +124,13 @@ public sealed partial class ModApplier
         CheckOriginals(p);
         // B2: a game file the other loader's mod also changed: stop with the names (the app asks "Apply anyway?", the CLI needs --force-other-loader)
         if (!AllowOtherLoaderClash && OtherLoader.ClashFor(_game, p, WouldWrite) is { Count: > 0 } clash) throw new OtherLoaderClashException(clash);
-        // "loader": true (2.0.3): the player's MIO must run the loader chain, else a plain reason and the preset stays off
-        if (p.UsesLoader && Loader.Problem(_game) is { } why) throw new InvalidOperationException(why + " (nothing was changed)");
+        // no loader of ours in charge: nothing below mod\ would run, so the mod stays off and says what to do first
+        if (!TurningOff && NeedsLoader(p) && LoaderInstall.State(_game) is { Blocks: true } card)
+            throw new InvalidOperationException(LoaderCards.All[card.Card].Why + " (nothing was changed)");
+        var info = PackInfo();
+        if (!TurningOff && info != null) LoaderParts.CheckOn(_game, info, _gameRunning);
+        // "loader": true (2.0.3): the loader chain must be able to run, else a plain reason and the preset stays off
+        if (!TurningOff && p.UsesLoader && Loader.Problem(_game) is { } why) throw new InvalidOperationException(why + " (nothing was changed)");
 
         var r = new ApplyResult();
         // a missing MIO dump is taken from the player's own wad first (sha-checked; off the UI thread: Actions.ApplyAsync)
@@ -105,6 +142,7 @@ public sealed partial class ModApplier
             foreach (var line in Loader.Install(_game, _data))
                 if (line.Contains(" <- ")) Changed(r, line); else r.Log.Add(line);
         }
+        LoaderFirst(info, r);
         foreach (var s in p.Steps)
         {
             switch (s[0])
@@ -160,6 +198,7 @@ public sealed partial class ModApplier
             }
         }
         if (!_m.Matches(p)) throw new IOException("read-back failed: the files do not match the preset after applying it");
+        if (TurningOff && Group != null) foreach (var l in LoaderParts.Off(_game, Group, _gameRunning())) { Changed(r, l); r.FullRestart = true; }
         return r;
     }
 

@@ -81,15 +81,14 @@ public static class GameLocator
     public static bool IsGameDir(string? dir) =>
         !string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, ExeName));
 
-    /// <summary>Mod loader (MIO): winmm.dll in the game root and mod\GOWR_MIO.ini.</summary>
+    /// <summary>GoWR MIO is in this game: a winmm.dll we know as its own, and mod\GOWR_MIO.ini.</summary>
     public static bool HasModLoader(string dir) =>
-        File.Exists(Path.Combine(dir, "winmm.dll")) && File.Exists(Path.Combine(dir, "mod", "GOWR_MIO.ini"));
+        SbgLoader.WinmmKind(dir) == SbgLoader.Mio && File.Exists(Path.Combine(dir, "mod", "GOWR_MIO.ini"));
 
     /// <summary>The size of GoWR MIO's winmm.dll (also SbgLoader.WinmmKind).</summary>
     public const long MioWinmmBytes = 480768;
 
-    /// <summary>A mod loader our mods use: GoWR MIO, or our version.dll when it is the effective loader. Another loader is none
-    /// (2.0.13: warn only). The guide, the banner and the chip ask this: one answer, LoaderInstall.State.</summary>
+    /// <summary>Our loader runs the mods here (no other one counts). The guide, the banner and the chip ask this: one answer, LoaderInstall.State.</summary>
     public static bool HasAnyLoader(string dir) => LoaderInstall.State(dir).Ok;
 
     public static string? Detect()
