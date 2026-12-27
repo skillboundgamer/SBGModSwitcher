@@ -222,8 +222,8 @@ public partial class MainWindow
     {
         if (!GameLocator.IsGameDir(_settings.GamePath)) return false;
         string game = _settings.GamePath!;
-        var (backup, loaderFiles) = await Task.Run(() => (Loader.IniBackupExists(game), Loader.Mine(game).Count > 0));   // file reads off the UI thread
-        if (!backup) return false;
+        var (backup, loaderFiles) = await Task.Run(() => (Loader.IniBackupExists(game) && (SbgLoader.WinmmKind(game) == SbgLoader.Mio || File.Exists(Path.Combine(game, Loader.Ini))), Loader.Mine(game).Count > 0));   // file reads off the UI thread
+        if (!backup) return false;   // also when GoWR MIO and its ini are out: its settings lie with it in the safe place
         if (loaderFiles && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderdll")) return false;   // the loadout loader still needs the ini
         _extra["iniback"] = new ExtraEdit("valhalla", "IcPlug", "GoWR MIO settings", @"mod\GOWR_MIO.ini → back as it was",
             "full", async () =>

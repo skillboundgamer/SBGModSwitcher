@@ -33,7 +33,7 @@ public partial class MainWindow
         _cards[g.Id].Spinner.Visibility = Visibility.Visible;
         var m = Matcher(g.Root);
         var clash = Clash();
-        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m);
+        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m) { Group = g, TurningOff = p == g.Presets[g.Vanilla] };
         await _io.WaitAsync();
         try
         {

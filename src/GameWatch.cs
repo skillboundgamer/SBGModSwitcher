@@ -46,6 +46,7 @@ public partial class MainWindow
         {
             var (pid, old) = await Task.Run(() => ProcessLook.Now());
             if (old != _oldSwitcherOpen) { _oldSwitcherOpen = old; UpdateBanner(); }
+            if (pid != 0 && _gameRunning != true && _settings.GamePath is { Length: > 0 } game) _ = Task.Run(() => LoaderProof.Seen(game, pid));
             SetGameRunning(pid != 0);
             if (pid != 0 && _gameWait == null) WaitForGameEnd(pid);
         }
