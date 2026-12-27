@@ -25,7 +25,7 @@ public sealed class LivingArt : Grid
     LivingEffect? _fx;
     Look? _look;
     string _want = "";
-    int _turn, _width;                                                // number of the newest ShowAsync; how wide the photo was read
+    int _turn, _width, _grew;                                         // number of the newest Load; how wide the photo was read; number of the newest Sharper
     bool _playing, _dim, _live, _refused, _fresh;                     // _fresh: the ice of this theme has not grown yet
     Rect _text = Rect.Empty;
     double _time = 20, _grow = 1, _power, _mx, _my;
@@ -104,7 +104,7 @@ public sealed class LivingArt : Grid
             _fx = files.Effect();
             _fresh = look.Ice && (fresh || _fresh);
             if (fresh || !_live) (_grow, _power) = (1, 0);
-            (_fx.Time, _fx.Grow, _fx.Power) = (_time, _grow, _power);
+            (_fx.Time, _fx.Grow, _fx.Power, _fx.Mouse) = (_time, _grow, _power, new(_mx, _my, 0, 0));
         }
         _photo.Background = _brush;
         Place();
@@ -134,8 +134,10 @@ public sealed class LivingArt : Grid
     async Task Sharper()
     {
         if (_brush == null || _look == null || _width >= Look.Native) return;
-        await Task.Delay(400);                                        // not while the edge is being dragged
-        if (_look != null && _width < Look.Native && Wanted(_look.Name) > _width * 1.15) await Load(_look.Name, false);
+        int mine = ++_grew, turn = _turn;
+        await Task.Delay(400);
+        if (mine != _grew || turn != _turn) return;                   // the edge is still being dragged, or a theme picked meanwhile is read for this size
+        if (_width < Look.Native && Wanted(_want) > _width * 1.15) await Load(_want, false);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)

@@ -241,7 +241,7 @@ public partial class MainWindow
         }
         UpdatePendingUi();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
-        if (ProcessLook.Now().OldSwitcher) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
+        if (ProcessLook.OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
         if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
         ShowToast(failed > 0 ? $"Applied {ok}, {failed} failed (still listed; see Activity)"
                              : $"Applied {ok} change{(ok == 1 ? "" : "s")}" + (full ? ": restart the game" : ""),

@@ -26,7 +26,7 @@ public partial class MainWindow
         if (MotionPicked is { } m) Motion.Level = m; else SuggestMotion();
     }
 
-    MotionLevel? MotionPicked => Enum.TryParse<MotionLevel>(_settings.Motion, true, out var m) && Enum.IsDefined(m) ? m : null;
+    MotionLevel? MotionPicked => Enum.TryParse<MotionLevel>(_settings.Motion, true, out var m) && Enum.IsDefined(m) && m != MotionLevel.Still ? m : null;   // Still = only what Windows asks for
 
     /// <summary>Not picked yet: still when Windows wants no animations, Lite where Living costs a lot (LivingCost), else Living.</summary>
     void SuggestMotion()
