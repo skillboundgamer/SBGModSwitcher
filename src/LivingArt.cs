@@ -165,7 +165,8 @@ public sealed class LivingArt : Grid
 
     /// <summary>
     /// The moving photo is drawn once in a picture of its own, at most as wide as the photo file, and that is stretched to the
-    /// window. Without it the graphics driver keeps 7 to 15 pictures as big as the window: 200 MB more on an enlarged 4K screen.
+    /// window. On an enlarged 4K screen the graphics driver still keeps up to 15 pictures as big as the window while it moves
+    /// (about 380 MB): that is why the player can pick Lite, and why Lite comes first there (LivingCost in SettingsLook.cs).
     /// </summary>
     void OwnPicture(bool shader)
     {
@@ -231,7 +232,7 @@ public sealed class LivingArt : Grid
         OwnPicture(shader);
         var shades = _brush != null && !shader ? Visibility.Visible : Visibility.Collapsed;
         if (_shades.Visibility != shades) { _shades.Visibility = shades; if (_look != null && shades == Visibility.Visible) Place(); }
-        string? why = _brush == null ? null : !shader ? "no graphics card for it" : _dim || !_playing ? "not on Home" : Motion.Why;
+        string? why = _brush == null ? null : !shader ? "no graphics card for it" : _dim || !_playing ? "not on Home" : Motion.Level == MotionLevel.Lite ? "Lite is picked" : Motion.Why;
         bool live = _brush != null && why == null;
         State = _brush == null ? "drawn: " + (_broken ?? "nothing read yet") : live ? "live" : "still: " + why;
         if (live == _live)

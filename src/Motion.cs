@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace ModSwitcher2;
 
-public enum MotionLevel { Full, Calm, Still }
+public enum MotionLevel { Full, Calm, Lite, Still }
 
 /// <summary>
 /// The one owner of every animation in the app. Endless motion runs on one shared beat of 30 a second, and only while the
@@ -33,8 +33,11 @@ public static class Motion
     const bool AsFront = false;
 #endif
 
-    /// <summary>Full: all. Calm: only the picture on Home. Still: nothing.</summary>
+    /// <summary>Full (the player reads "Living"): all. Calm: only the picture on Home. Lite: the picture stands and nothing is endless,
+    /// short ones stay. Still: nothing; no button for it, it is what Windows' own switch asks for.</summary>
     public static MotionLevel Level { get => _level; set { if (_level != value) { _level = value; Check(true); } } }
+    /// <summary>Short moves that end by themselves: a card under the mouse, a page that fades in.</summary>
+    internal static bool ShortOnes => _level == MotionLevel.Full || (_level == MotionLevel.Lite && WindowsDefault == MotionLevel.Full);
     /// <summary>What Windows' own switch "Animation effects" says.</summary>
     public static MotionLevel WindowsDefault => SystemParameters.ClientAreaAnimation ? MotionLevel.Full : MotionLevel.Still;
     /// <summary>The gate opened or closed, or the level is another one.</summary>
@@ -185,16 +188,16 @@ public static class Motion
     static void Run(DependencyObject o, IAnimatable a, DependencyProperty p, double? from, double to, int ms)
     {
         if (o is Freezable { IsFrozen: true }) return;
-        if (_level != MotionLevel.Full || ms <= 0) { a.BeginAnimation(p, null); o.SetValue(p, to); return; }
+        if (!ShortOnes || ms <= 0) { a.BeginAnimation(p, null); o.SetValue(p, to); return; }
         double now = (double)o.GetValue(p);                           // with a running animation this is where it stands
         o.SetValue(p, to);                                            // the lasting value; the animation only covers it for a moment
         a.BeginAnimation(p, Short(from ?? now, to, ms));
     }
 
-    /// <summary>Not level Full = the value at once; done is called in both cases. A newer Fade of the same element takes over: the older done is dropped.</summary>
+    /// <summary>No short ones = the value at once; done is called in both cases. A newer Fade of the same element takes over: the older done is dropped.</summary>
     public static void Fade(UIElement e, double from, double to, int ms, Action? done = null)
     {
-        if (_level != MotionLevel.Full || ms <= 0)
+        if (!ShortOnes || ms <= 0)
         {
             e.ClearValue(FadeProperty);
             e.BeginAnimation(UIElement.OpacityProperty, null);

@@ -223,7 +223,7 @@ public partial class MainWindow
 
     static async void FadeSlideIn(FrameworkElement el, int delayMs)
     {
-        if (Motion.Level != MotionLevel.Full) return;
+        if (!Motion.ShortOnes) return;
         el.Opacity = 0;
         var move = new TranslateTransform();
         el.RenderTransform = move;

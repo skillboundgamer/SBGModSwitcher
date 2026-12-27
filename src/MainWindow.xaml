@@ -420,6 +420,10 @@
                 Click="SearchOpen_Click" ToolTip="Search (Ctrl+K)" AutomationProperties.Name="Search">
           <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcSearch}"/>
         </Button>
+        <Button x:Name="LivingButton" AutomationProperties.AutomationId="top.living" DockPanel.Dock="Right" Style="{StaticResource ThIconBtn}" Width="34" Height="30" VerticalAlignment="Center" Margin="8,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True"
+                Click="Living_Click">
+          <Path x:Name="LivingIcon" Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcWave}"/>
+        </Button>
         <StackPanel x:Name="TopChips" AutomationProperties.AutomationId="top.chips" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
           <Border x:Name="GameChip" AutomationProperties.AutomationId="top.game" Style="{StaticResource ThChip}" Visibility="Collapsed" ToolTip="Some changes need the game closed">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

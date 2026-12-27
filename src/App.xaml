@@ -37,6 +37,7 @@
     <StreamGeometry x:Key="IcSnow">M12 2v20M4 6l16 12M20 6L4 18</StreamGeometry>
     <StreamGeometry x:Key="IcFlame">M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z</StreamGeometry>
     <StreamGeometry x:Key="IcWave">M2 12c3-3 5-3 7 0s4 3 7 0 4-3 6 0M2 18c3-3 5-3 7 0s4 3 7 0 4-3 6 0</StreamGeometry>
+    <StreamGeometry x:Key="IcWaveOff">M2 12c3-3 5-3 7 0s4 3 7 0 4-3 6 0M2 18c3-3 5-3 7 0s4 3 7 0 4-3 6 0M5 4l14 18</StreamGeometry>
     <StreamGeometry x:Key="IcDoor">M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12v0.01</StreamGeometry>
     <StreamGeometry x:Key="IcBolt">M13 2L4 14h7l-1 8 9-12h-7z</StreamGeometry>
     <StreamGeometry x:Key="IcMenu">M6 4l14 8-14 8z</StreamGeometry>

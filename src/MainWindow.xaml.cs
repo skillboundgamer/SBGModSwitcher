@@ -39,7 +39,7 @@ public partial class MainWindow : Window
         ViewOverview.SizeChanged += (_, _) => HomeLayout();
         StateChanged += (_, _) => FitMaximised();
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/logo/app.ico")); } catch { }   // window + taskbar icon
-        SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); };
+        SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); SuggestMotion(); };
         Loaded += OnFirstLoaded;
         _watch.Tick += async (_, _) => await CheckGameAsync();   // GameWatch.cs
 

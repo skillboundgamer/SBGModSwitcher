@@ -182,6 +182,8 @@ public sealed class SearchIndex
         list.Add(new SearchEntry(SearchGroup.Help, "Activity log", "Help", "", "action:activity", "IcFile", "log activity history errors"));
         list.Add(new SearchEntry(SearchGroup.Help, "Disclaimer", "About", "", "action:disclaimer", "IcInfo", "risk unofficial about"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Look", "Settings", "settings", "card:Look", "IcEye", "theme sky night fire motion animation colour picture"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Living background", "Settings", "settings", "card:Look", "IcWave", "living photo moves moving motion memory ram"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Lite background", "Settings", "settings", "card:Look", "IcWaveOff", "lite light still photo stop motion less memory ram"));
         list.Add(new SearchEntry(SearchGroup.Help, "Check and repair files", "Help", "help", "card:Check and repair files", "IcShield", "refresh check repair clean verify files"));
         list.Add(new SearchEntry(SearchGroup.Help, "Turn all mods off", "Help", "", "action:alloff", "IcUndo", "restore all vanilla remove off everything reset"));
         if (guideSteps != null)

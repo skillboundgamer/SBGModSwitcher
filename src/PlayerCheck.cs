@@ -61,7 +61,7 @@ public partial class App
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
+/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -82,6 +82,7 @@ public partial class MainWindow
     {
         "nav.home", "apply.go", "apply.discard", "review.apply", "review.cancel", "home.restoreAll",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
+        "top.living", "settings.motion.full", "settings.motion.calm", "settings.motion.lite",
     };
 
     static DependencyObject? PcFind(DependencyObject root, string id)
@@ -243,6 +244,7 @@ public partial class MainWindow
         o.Add("bar\t" + (ApplyBar.Visibility == Visibility.Visible ? ApplyBarText.Text : "-"));
         o.Add("review\t" + (Confirm.Visibility == Visibility.Visible
             ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));
+        o.Add("look\t" + string.Join(" | ", Motion.Level, _settings.Motion, LivingButton.ToolTip, _motionText?.Text, _motionInfo?.ToolTip, Art.State));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
     }
 }
