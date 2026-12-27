@@ -307,6 +307,7 @@ public partial class MainWindow
             _addList = new ListBox
             {
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), IsTextSearchEnabled = false,
+                Foreground = Brush("Txt"), // a ListBox has its own text colour (black): the rows' names would not show
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(AddRowView)) },
                 ItemContainerStyle = (Style)XamlReader.Parse(

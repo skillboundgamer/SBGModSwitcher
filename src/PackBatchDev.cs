@@ -96,6 +96,11 @@ public partial class MainWindow
         o.Add($"step\t{_addStep}");
         foreach (var r in _addRows.Where(r => r.Kind == "pack"))
             o.Add($"row\t{(r.Scan?.Kind.ToString() ?? "Installed")}\t{r}\t{Status(r).Item1}\t{(r.Ticked ? 1 : 0)}");
+        // text left in a control's own black on the dark page (the list's rows once were)
+        ViewAdd.UpdateLayout();
+        var texts = BatchFind<TextBlock>(ViewAdd).Where(t => t.IsVisible).ToList();
+        o.Add($"texts\t{texts.Count}");
+        o.Add($"black\t{texts.Count(t => t.Foreground is SolidColorBrush { Color: var c } && c == Colors.Black)}");
         o.Add("folder\t" + (_settings.ModsFolder ?? ""));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? _guideStep.ToString() : "closed"));
         o.Add("installed\t" + string.Join(",", _packs.Select(p => $"{p.Info.Id}@{p.Info.Version}").OrderBy(x => x, StringComparer.Ordinal)));
