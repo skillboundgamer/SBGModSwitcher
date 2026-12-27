@@ -605,13 +605,6 @@ sealed class UiWalker
                 Collect((DependencyObject)e.Value!, inRow);
                 if (inRow.FirstOrDefault(x => x is ButtonBase) is { } remove) Put(remove, $"pack.{e.Key}.remove");
             }
-        if (El<FrameworkElement>("ViewAdd") is { } addView)   // the trash button of an installed pack in the Add mods list
-        {
-            var onAdd = new List<FrameworkElement>();
-            Collect(addView, onAdd);
-            foreach (var b in onAdd)
-                if (AutomationProperties.GetAutomationId(b) is var a && a.StartsWith("add.remove")) Put(b, $"pack.{a["add.remove".Length..]}.remove");
-        }
         if (F("_loRows") is IDictionary glyphs)
             foreach (DictionaryEntry e in glyphs)
                 foreach (var row in (IEnumerable)e.Value!) Put(Prop(row, "Button"), $"loadout.glyph.{e.Key}");

@@ -418,7 +418,11 @@ public partial class MainWindow
         if (!adding && s?.Kind == ScanKind.Cloud) extra = Link("Read it", "cloud" + r.Key, () => { _readCloud.Add(s.Zip); _ = RescanAsync(); });
         else if (!adding && s?.Kind == ScanKind.InUse) extra = Link("Read it again", "again" + r.Key, () => _ = RescanAsync());
         else if (!adding && s?.Kind == ScanKind.Need) extra = Link("See the update", "update" + r.Key, () => TabSettings.IsChecked = true);
-        else if (!adding && r.Installed is { } pack) extra = IconButton("IcTrash", "Remove " + pack.Info.Title, "remove" + pack.Info.Id, () => _ = RemovePackAsync(pack.Info.Id));
+        else if (!adding && r.Installed is { } pack)
+        {
+            extra = IconButton("IcTrash", "Remove " + pack.Info.Title, "remove" + pack.Info.Id, () => _ = RemovePackAsync(pack.Info.Id));
+            System.Windows.Automation.AutomationProperties.SetAutomationId(extra, $"pack.{pack.Info.Id}.remove");   // the click walk's name for it
+        }
         if (extra != null) At(extra, 5);
 
         card.Child = grid;
