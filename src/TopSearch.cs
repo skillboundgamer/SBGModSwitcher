@@ -223,7 +223,8 @@ public partial class MainWindow
             case Key.Up: if (SearchPanel.IsVisible) SelectHit(_hitSel - 1); e.Handled = true; break;
             case Key.Enter: OpenHit(); e.Handled = true; break;
             case Key.Escape:
-                if (TopSearch.Text.Length > 0) TopSearch.Text = "";
+                // with text: the first press clears and closes (the start list comes back with the next focus or letter)
+                if (TopSearch.Text.Length > 0) { TopSearch.Text = ""; SearchClose(); _hitSel = -1; }
                 else LeaveTopSearch();
                 e.Handled = true;
                 break;

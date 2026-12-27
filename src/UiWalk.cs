@@ -462,7 +462,7 @@ sealed class UiWalker
 
     /// <summary>An open panel on top of the page, or null: only its controls can be clicked then.</summary>
     FrameworkElement? TopOverlay() =>
-        new[] { "Disclaimer", "PackOverlay", "GuideOverlay" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
+        new[] { "Disclaimer", "PackOverlay", "GuideOverlay", "ModSheetLayer" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
 
     IEnumerable<DependencyObject> Ancestors(object el)
     {
@@ -506,6 +506,7 @@ sealed class UiWalker
                 case "PackOverlay": return "pack";
                 case "GuideOverlay": return "guide" + (F("_guideStep") is int s ? s : 0);
                 case "SearchPanel": return "search";
+                case "ModSheetLayer": return "sheet";
                 case "ApplyBar": return "applybar";
                 case "ActivityList": return "activity";
                 case "Banner": return "banner";
@@ -798,7 +799,7 @@ sealed class UiWalker
         {
             Pending = PendingText(),
             Page = PageId() + " " + (El<TextBlock>("PageTitle")?.Text ?? ""),
-            Panels = string.Join(",", new[] { "ApplyListBox", "ApplyDone", "GuideOverlay","PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow" }.Where(Shown))
+            Panels = string.Join(",", new[] { "ApplyListBox", "ApplyDone", "GuideOverlay","PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow", "ModSheetLayer" }.Where(Shown))
                      + (Shown("GuideOverlay") && F("_guideStep") is int g ? $" step {g}" : ""),
             Activity = El<TextBlock>("ActivityLast")?.Text ?? "",
             Focus = FocusText(),
@@ -846,6 +847,7 @@ sealed class UiWalker
 
     async Task CloseAll()
     {
+        Call("CloseSheet");   // the "More" panel of a mod card (nothing happens when it is closed)
         if (Flag("_listOpen") || F("_applied") != null)   // the Apply bar as at the start: list closed, no result line
         {
             SetF("_listOpen", false);
