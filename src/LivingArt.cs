@@ -143,6 +143,7 @@ public sealed class LivingArt : Grid
         base.OnDpiChanged(oldDpi, newDpi);
         Kept.RemoveAll(w => !w.TryGetTarget(out _));
         foreach (var w in Kept) if (w.TryGetTarget(out var e)) e.CacheMode = Picture(newDpi.DpiScaleX);
+        OwnPicture(_photo.Effect != null);
         _ = Sharper();
     }
 
@@ -160,6 +161,18 @@ public sealed class LivingArt : Grid
     {
         Kept.Add(new(e));
         e.CacheMode = Picture(VisualTreeHelper.GetDpi(e).DpiScaleX);
+    }
+
+    /// <summary>
+    /// The moving photo is drawn once in a picture of its own, at most as wide as the photo file, and that is stretched to the
+    /// window. Without it the graphics driver keeps 7 to 15 pictures as big as the window: 200 MB more on an enlarged 4K screen.
+    /// </summary>
+    void OwnPicture(bool shader)
+    {
+        if (!shader || ActualWidth < 1) { if (_photo.CacheMode != null) _photo.CacheMode = null; return; }
+        double scale = Math.Min(VisualTreeHelper.GetDpi(this).DpiScaleX, Look.Native / ActualWidth);
+        if (_photo.CacheMode is BitmapCache c) { if (Math.Abs(c.RenderAtScale - scale) > .001) c.RenderAtScale = scale; }
+        else _photo.CacheMode = new BitmapCache(scale);
     }
 
     // ---- where the picture and the dark parts lie ----
@@ -184,6 +197,7 @@ public sealed class LivingArt : Grid
             _fx.Pool = Pool();
         }
         if (_shades.Visibility == Visibility.Visible) Shades();
+        OwnPicture(_photo.Effect != null);
     }
 
     /// <summary>The dark side when no shader does it.</summary>
@@ -214,6 +228,7 @@ public sealed class LivingArt : Grid
     {
         bool shader = _fx != null && Shaders && !_refused;
         _photo.Effect = shader ? _fx : null;
+        OwnPicture(shader);
         var shades = _brush != null && !shader ? Visibility.Visible : Visibility.Collapsed;
         if (_shades.Visibility != shades) { _shades.Visibility = shades; if (_look != null && shades == Visibility.Visible) Place(); }
         string? why = _brush == null ? null : !shader ? "no graphics card for it" : _dim || !_playing ? "not on Home" : Motion.Why;
