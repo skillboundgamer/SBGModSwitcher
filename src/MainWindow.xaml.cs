@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     {
         LoadLook();   // SettingsLook.cs: theme and motion before anything is drawn
         InitializeComponent();
-        HomeTitle.Text = Brand.Name.ToUpperInvariant();
+        HomeTitle.Text = Brand.Name;
         HomeLine.Text = Brand.Line;
         TabOverview.IsChecked = true;
         Motion.Attach(this);
