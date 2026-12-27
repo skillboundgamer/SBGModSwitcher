@@ -53,13 +53,20 @@ local PLUGINS = {
 }
 
 -- public 5: mod\sbg_plugins.lua names the script files of the mods that are on (the app writes it), so a new mod needs no new
--- live.lua. Read once, when this file is loaded; only names like sbg_name.lua, each once; the phases never meet.
-local function sbgAddPlugins(SBG)
+-- live.lua. Read once per game load, in a tick that compiled nothing else (never two in one tick); kept in SBG.PN, so a reload of this
+-- file does not read it again. Only names like sbg_name.lua, each once; the phases never meet.
+local function sbgReadPlugins(C, SBG)
+  local dt = 0
+  pcall(function() dt = C:GetUnitTime() or 0 end)
+  if dt <= 0 then return end   -- paused
   local path = string.gsub(SBG.live or "mod\\live.lua", "live%.lua$", "sbg_plugins.lua")
   local fn = type(loadfile) == "function" and loadfile(path) or nil
   local ok, list = false, nil
   if fn then ok, list = pcall(fn) end
-  if not ok or type(list) ~= "table" then return end
+  SBG.PN = ok and type(list) == "table" and list or {}
+  if type(collectgarbage) == "function" then pcall(collectgarbage) end
+end
+local function sbgAddPlugins(list)
   local have = {["sbg_loadout.lua"] = true}
   for i = 1, #PLUGINS do have[PLUGINS[i].file] = true end
   for i = 1, #list do
@@ -110,22 +117,25 @@ local function gcAfterReload(st, before)
   -- the file was just compiled again (its clock was set back to exactly 0): free that garbage now, not frames
   -- later. Lua memory in Kratos' state is small; the v0.5j crash (10-21) was out of memory inside a reload.
   -- "== 0 and before ~= 0": a reload only (never every frame, also not on a negative time step or while paused).
-  if st and st.clock == 0 and before ~= 0 and type(collectgarbage) == "function" then pcall(collectgarbage) end
+  if not (st and st.clock == 0 and before ~= 0) then return false end
+  if type(collectgarbage) == "function" then pcall(collectgarbage) end
+  return true
 end
 
 L.tick = function(C, SBG)
   SBG.msgsOff = true -- the probe's own on-screen messages stay hidden (the log still gets them)
-  if not L.listed then L.listed = true; pcall(sbgAddPlugins, SBG) end
+  if SBG.PN and not L.listed then L.listed = true; pcall(sbgAddPlugins, SBG.PN) end
   local before = SBG.PL and SBG.PL.clock or 99
   sbgLoadoutTick(C, SBG)
-  gcAfterReload(SBG.PL, before)
+  local busy = gcAfterReload(SBG.PL, before)
   for i = 1, #PLUGINS do
     local p = PLUGINS[i]
     local st = SBG.PX and SBG.PX[p.file]
     before = st and st.clock or 99
     sbgPluginTick(C, SBG, p)
-    gcAfterReload(SBG.PX[p.file], before)
+    busy = gcAfterReload(SBG.PX[p.file], before) or busy
   end
+  if not SBG.PN and not busy then sbgReadPlugins(C, SBG) end
 end
 
 return L

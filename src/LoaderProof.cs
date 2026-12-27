@@ -19,6 +19,7 @@ public static class LoaderProof
     public sealed record Result(string Card, string Line, string Button, List<string> Block);
 
     const int MaxBytes = 8 * 1024 * 1024;
+    const int StartTakes = 3;   // minutes from Play to the loader's first line, Steam included
     static readonly Regex HeadRx = new(@"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) \[SBG\] loader: version\.dll \S+ loaded, exe (.*)$");
     static readonly Regex OursRx = new(@"^public (\d+)$");
 
@@ -47,8 +48,20 @@ public static class LoaderProof
 
     /// <summary>The app changed the loader or its settings: an older start proves nothing about it.</summary>
     public static void Changed(string game) => Save(game, t => t.Changed = DateTime.Now);
-    /// <summary>The game was started (the Play button, or the app saw it run).</summary>
-    public static void Played(string game) => Save(game, t => t.Played = DateTime.Now);
+    /// <summary>The game was started: the Play button (now), or the app saw it run (at = when that program started).</summary>
+    public static void Played(string game, DateTime? at = null) => Save(game, t => t.Played = at ?? DateTime.Now);
+
+    /// <summary>The watcher found a GoWR.exe: noted when it is the one of this folder. Its own start time counts, not the moment it was seen
+    /// (the app can be opened hours later). A program Windows tells nothing about is not noted: no start seen, never a fault. Off the UI thread.</summary>
+    public static void Seen(string game, uint pid)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            if (string.Equals(p.MainModule?.FileName, Path.GetFullPath(Path.Combine(game, GameLocator.ExeName)), StringComparison.OrdinalIgnoreCase)) Played(game, p.StartTime);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+    }
 
     // ---------- the log ----------
 
@@ -83,6 +96,7 @@ public static class LoaderProof
         var today = now ?? DateTime.Now;
         var since = changed ?? times.Changed;
         var play = played ?? times.Played;
+        if (play > today.AddMinutes(-StartTakes)) play = default;   // that start is still on its way: no line yet is no fault
         var block = LastStart(Path.Combine(game, "mod", "sbg_loader.log"));
         DateTime? start = block.Count > 0 && DateTime.TryParseExact(HeadRx.Match(block[0]).Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
 

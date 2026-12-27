@@ -75,7 +75,7 @@ public static partial class Loader
         },
         [Live.Game] = new[]
         {
-            "ef061ee2c8e388fe347d437a9444c79d8a44c440ab6430c7be6a078e7c4259b3",   // public 5, 2026-12-27 (reads mod\sbg_plugins.lua)
+            "be6c9eeff9986ce901bf79e8ae3ce083d11c23863abfdee8095d1f66eb21538a",   // public 5, 2026-12-27 (reads mod\sbg_plugins.lua)
             "4dd6f6178924a186e2091581d7e5bbcbe41750e1edc73af81e91dfc5c95d8d8c",   // public 4, 2026-12-27 (one more boss fight pack)
             "646e767f0f427ad92f730902ea22d006d84a1dccaa94c8a3b2104288f7e3e3fd",   // public live.lua, 2026-12-10 (Gna + Sigrun)
             "3a817d70c52863afd4ea7cf644727ae11341633706d6bd8ec831abcb19dd3123",   // 2026-11-22 (axe hide, 2.0.8)

@@ -17,7 +17,7 @@ public partial class App
 
 /// <summary>
 /// Hidden demo mode (not in any help text): SBGModSwitcher.exe --guide-demo OUT_DIR APPDATA_DIR
-/// APPDATA_DIR's settings.json decides what the checks find (GamePath = a sandbox folder or none). Saves guide-1..4.png
+/// APPDATA_DIR's settings.json decides what the checks find (GamePath = a sandbox folder or none). Saves guide-1..4.png (5 at a first start)
 /// and OUT_DIR\perf.txt (UI-thread ms of each step change). Only OUT_DIR and APPDATA_DIR are written.
 /// </summary>
 public partial class MainWindow
@@ -35,7 +35,7 @@ public partial class MainWindow
             lines.Add($"open\t{sw.Elapsed.TotalMilliseconds:F1}");
             await Task.Delay(600);
             await Shot("guide-1");
-            for (int i = 1; i < GuideNames.Length; i++)
+            for (int i = 1; i < _guideSteps.Length; i++)
             {
                 if (i == 3) _guideAgree = true;
                 sw.Restart();
