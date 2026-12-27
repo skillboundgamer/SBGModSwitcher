@@ -600,13 +600,6 @@ sealed class UiWalker
                     foreach (var p in presets) Put((p is ITuple t ? t[0] as FrameworkElement : Prop(p, "Box") as FrameworkElement)?.Parent, $"mod.{e.Key}.preset.{i++}");
                 }
             }
-        if (F("_packRowById") is IDictionary packs)
-            foreach (DictionaryEntry e in packs)
-            {
-                var inRow = new List<FrameworkElement>();
-                Collect((DependencyObject)e.Value!, inRow);
-                if (inRow.FirstOrDefault(x => x is ButtonBase) is { } remove) Put(remove, $"pack.{e.Key}.remove");
-            }
         if (F("_loRows") is IDictionary glyphs)
             foreach (DictionaryEntry e in glyphs)
                 foreach (var row in (IEnumerable)e.Value!) Put(Prop(row, "Button"), $"loadout.glyph.{e.Key}");
