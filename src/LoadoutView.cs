@@ -34,7 +34,10 @@ public partial class MainWindow
     void LoDropEdits()
     {
         if (LoCodeStale) _loCodeSkip = LoCodeKey;
-        LoadLoadoutFromDisk(drop: true);
+        if (GameLocator.IsGameDir(_settings.GamePath)) { LoadLoadoutFromDisk(); return; }
+        if (_loList == null) return;
+        LoShowSaved();          // no game folder: back to what the card last showed
+        LoUpdateState();
     }
     TextBox _loSearch = null!;
     CheckBox _loSwitch = null!;     // the card's switch; the editor's own one is bound to it
@@ -138,19 +141,20 @@ public partial class MainWindow
     }
 
     /// <summary>Fill the card from mod\sbg_loadout_cfg.lua (start-up, after Apply, or Refresh when nothing is unsaved).</summary>
-    /// <param name="drop">the picks are being dropped: without a game folder the card goes back to what it last showed.</param>
-    void LoadLoadoutFromDisk(bool drop = false)
+    void LoadLoadoutFromDisk()
     {
-        if (_loList == null) return;
-        bool game = GameLocator.IsGameDir(_settings.GamePath);
-        if (!game && !drop) return;
-        if (game)
-        {
-            try { _loSaved = Loadout.Read(_settings.GamePath!); }
-            catch (Exception ex) { Log("loadout file could not be read: " + ex.Message, "Bad"); _loSaved = new LoadoutState(); }
-        }
+        if (_loList == null || !GameLocator.IsGameDir(_settings.GamePath)) return;
+        try { _loSaved = Loadout.Read(_settings.GamePath!); }
+        catch (Exception ex) { Log("loadout file could not be read: " + ex.Message, "Bad"); _loSaved = new LoadoutState(); }
+        if (!(LoRowsBuilt && LoShowsSaved())) LoShowSaved();   // else the card already shows the file (re-activate, after Apply)
+        LoCheckCode();
+        LoUpdateState();
+    }
+
+    /// <summary>The card and the editor show the saved picks.</summary>
+    void LoShowSaved()
+    {
         bool rowsOk = LoRowsBuilt;   // the rows were built from this item list
-        if (rowsOk && LoShowsSaved()) { LoCheckCode(); LoUpdateState(); return; }   // the card already shows the file (re-activate, after Apply)
         _loFilling = true;
         _loOnNow = _loSaved.On;
         _loSwitch.IsChecked = _loSaved.On;
@@ -168,8 +172,6 @@ public partial class MainWindow
         _loFilling = false;
         if (rowsOk) { LoBurdenSync(); LoUpdateAllRows(); LoChosenSync(); }   // same item list: only the items / rows / chips that changed
         else { FillBurdenCombos(); FillLoList(); FillLoChosen(); }
-        LoCheckCode();
-        LoUpdateState();
     }
 
     /// <summary>The version line: is mod\sbg_loadout.lua the app's copy? Read only; an old copy makes the loadout a pending row.</summary>
