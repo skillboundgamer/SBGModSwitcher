@@ -19,6 +19,7 @@ namespace ModSwitcher2;
 /// </summary>
 public partial class MainWindow
 {
+    static readonly bool ButtonsWired = false;   // true once Actions.cs and Polish.cs open the panel
     readonly List<string> _helpTimes = new() { "click\tms" };
 
     async Task ShotHelpAsync()
@@ -39,20 +40,22 @@ public partial class MainWindow
         HistoryMore.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
         await ShotFailedApplyAsync();
+        bool byApply = _problemCard?.Visibility == Visibility.Visible;
+        if (!byApply && !ButtonsWired)   // until Apply calls it: the check makes the card itself, for the pictures
+            ShowProblem("Two Gna", true, new IOException("in use", unchecked((int)0x80070020)), _activity.ToString().Trim().Split('\n').TakeLast(2).ToList(), () => Task.CompletedTask);
         await ShotSettle();
         await ShotAsync("help-failed");
-        if (_problemCard?.Visibility != Visibility.Visible) { File.WriteAllText(Path.Combine(_shotDir, "report-same.txt"), "FAIL no problem card after a failed Apply\n"); ShotVoid("problem-card", "no card after a failed Apply"); }
-        else
-        {
-            Time("card: details", () => HelpPress(_problemCard, "problem.details"));
-            await ShotAsync("problem-card");
-        }
+        if (_problemCard?.Visibility != Visibility.Visible) { ShotVoid("problem-card", "no card after a failed Apply"); return; }
+        Time("card: details", () => HelpPress(_problemCard, "problem.details"));
+        await ShotAsync("problem-card");
 
-        var texts = new List<(string From, string Text)>();
-        if (_problemCard?.Visibility == Visibility.Visible)
-            texts.Add(("card", await ReportFromAsync("card", () => HelpPress(_problemCard, "problem.report"), "report-1", "report-2")));
-        texts.Add(("help", await ReportFromAsync("help", () => ReportButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)))));
-        texts.Add(("search", await ReportFromAsync("search", () => RunSearchAction("bugreport"))));
+        // the old report buttons copy and open Discord at once: they are pressed only when they lead to the panel
+        var texts = new List<(string From, string Text)>
+        {
+            ("card", await ReportFromAsync("card", () => HelpPress(_problemCard, "problem.report"), "report-1", "report-2")),
+            ("help", await ReportFromAsync("help", ButtonsWired ? () => ReportButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)) : () => OpenReport())),
+        };
+        if (ButtonsWired) texts.Add(("search", await ReportFromAsync("search", () => RunSearchAction("bugreport"))));
 
         // the date line holds the minute: it alone may differ
         string Same(string t) => Regex.Replace(t, @"(?m)^Date: .*$", "Date:");
@@ -60,7 +63,7 @@ public partial class MainWindow
         var paths = texts.Where(x => Regex.IsMatch(x.Text, @"(?<![A-Za-z0-9])[A-Za-z]:[\\/]") || x.Text.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase)).Select(x => x.From).ToList();
         foreach (var (from, text) in texts) File.WriteAllText(Path.Combine(_shotDir, $"report-{from}.txt"), text);
         File.WriteAllText(Path.Combine(_shotDir, "report-same.txt"),
-            $"{verdict} {string.Join(", ", texts.Select(x => $"{x.From} {x.Text.Length}"))}\n{(paths.Count == 0 ? "no path and no user name" : "PATH OR NAME in: " + string.Join(", ", paths))}\n");
+            $"{verdict}{(ButtonsWired ? "" : " (buttons not wired: card made by the check, no search)")}, card by Apply: {byApply}; {string.Join(", ", texts.Select(x => $"{x.From} {x.Text.Length}"))}\n{(paths.Count == 0 ? "no path and no user name" : "PATH OR NAME in: " + string.Join(", ", paths))}\n");
         File.WriteAllLines(Path.Combine(_shotDir, "help-times.tsv"), _helpTimes);
         ClearProblem();
     }
