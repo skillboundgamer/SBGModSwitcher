@@ -322,7 +322,7 @@ public partial class MainWindow
 
     /// <summary>The card on a page whose header text is TITLE (or "TITLE · n"): the outermost Border above that text,
     /// below the page. Runs on Enter only (a walk of one page's logical tree).</summary>
-    static FrameworkElement? FindCard(Panel page, string title)
+    internal static FrameworkElement? FindCard(Panel page, string title)
     {
         TextBlock? hit = null;
         var stack = new Stack<object>();

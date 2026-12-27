@@ -807,7 +807,10 @@ sealed class UiWalker
             Pending = PendingText(),
             Page = PageId() + " " + (El<TextBlock>("PageTitle")?.Text ?? ""),
             Panels = string.Join(",", new[] { "ApplyListBox", "ApplyDone", "GuideOverlay","PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow", "ModSheetLayer" }.Where(Shown))
-                     + (Shown("GuideOverlay") && F("_guideStep") is int g ? $" step {g}" : ""),
+                     + (Shown("GuideOverlay") && F("_guideStep") is int g ? $" step {g}" : "")
+                     // a card's drop-down list is a window of its own, the screen lines below never hold it
+                     + (F("_modMenu") is Popup { IsOpen: true, Child: Border { Child: ScrollViewer { Content: Panel rows } } }
+                        ? " menu: " + string.Join(" | ", rows.Children.OfType<Button>().Select(AutomationProperties.GetName)) : ""),
             Activity = El<TextBlock>("ActivityLast")?.Text ?? "",
             Focus = FocusText(),
             Settings = JsonSerializer.Serialize(Settings),
@@ -855,6 +858,7 @@ sealed class UiWalker
     async Task CloseAll()
     {
         Call("CloseSheet");   // the "More" panel of a mod card (nothing happens when it is closed)
+        if (F("_modMenu") is Popup menu) menu.IsOpen = false;
         if (Flag("_listOpen") || F("_applied") != null)   // the Apply bar as at the start: list closed, no result line
         {
             SetF("_listOpen", false);
@@ -1069,6 +1073,11 @@ sealed class UiWalker
         if (el is RadioButton { IsChecked: true } && f.View == "rail") return "already on this page";
         if (f.Key.Split('.') is ["mod", var gid, "preset", var idx] && F("_active") is IDictionary active
             && active[gid] is int now && now == int.Parse(idx.Split('#')[0])) return "already the active choice";
+        // the two faces of a card's switch lie on each other: while the mod is on, "turn it on" cannot be clicked
+        if (f.Key.Split('.') is ["mod", var card, "on"] && el is UIElement { IsHitTestVisible: false }
+            && F("_active") is IDictionary on && on[card] is int has && F("_cards") is IDictionary all && all[card] is { } c2
+            && Prop(c2, "Group") is { } group && Prop(group, "Vanilla") is int off && has != off)
+            return "the mod is on: this face of the switch is not there for a player";
         if (f.Key.StartsWith("loadout.kind.") && el is Button { Content: Border { Tag: string tag } } && F("_loKind") as string == tag)
             return "this filter is already chosen";
         if (F("_guideStep") is int step && f.Key == "guide.dot." + step) return "this step is already shown";
@@ -1264,6 +1273,11 @@ sealed class UiWalker
         if (target.StartsWith("group:") && F("_cards") is IDictionary cards && cards[target[6..]] is { } c) card = Prop(c, "Root") as FrameworkElement;
         if (target.StartsWith("card:") && El<FrameworkElement>(tab == "overview" ? "ViewOverview" : "PageScroll") is { } scroll)
             card = Texts(scroll).FirstOrDefault(t => TextOf(t) == target[5..] || TextOf(t).StartsWith(target[5..] + " ·"));
+        // a card may carry its name as a collapsed line (the loadout: its stone says a shorter word): then the card the app's
+        // own search picks, and only when that card is on the screen
+        if (card == null && target.StartsWith("card:") && El<Panel>("View" + char.ToUpperInvariant(tab[0]) + tab[1..]) is { } view
+            && MainWindow.FindCard(view, target[5..]) is { IsVisible: true } found)
+            card = found;
         if (card == null) return (false, $"page '{page}': the card is not there");
         bool onPage = page == wanted && InView(card);
         return (onPage, onPage ? $"landed on {wanted}" : $"page '{page}' (wanted '{wanted}'), card {(InView(card) ? "in view" : "not in view")}");
@@ -1336,7 +1350,11 @@ sealed class UiWalker
         {
             await RunBinding(Key.S);
             bool done = Shown("ApplyDone") && PendingText().Length == 0;
-            Note("Ctrl+S with an edit", done, done ? "applied at once" : "not applied, still waiting: " + PendingText());
+            // without a game folder Apply writes nothing: it says so and the edit waits
+            bool noGame = !GameLocator.IsGameDir(Settings.GamePath) && PendingText().Length > 0
+                          && El<TextBlock>("ToastText")?.Text.StartsWith("Nothing applied: set the game folder") == true;
+            Note("Ctrl+S with an edit", done || noGame,
+                 done ? "applied at once" : noGame ? "no game folder: said so, the edit waits" : "not applied, still waiting: " + PendingText());
         }
         else Note("Ctrl+S with an edit", true, "no mod card in this state: not tried");
 
