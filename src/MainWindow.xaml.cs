@@ -35,8 +35,9 @@ public partial class MainWindow : Window
         HomeLine.Text = Brand.Line;
         TabOverview.IsChecked = true;
         Motion.Attach(this);
-        Root.SizeChanged += (_, _) => HomeLayout();
+        Root.SizeChanged += (_, _) => { HomeLayout(); ModHeadLayout(); };
         ViewOverview.SizeChanged += (_, _) => HomeLayout();
+        InitModPage();
         StateChanged += (_, _) => FitMaximised();
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/logo/app.ico")); } catch { }   // window + taskbar icon
         SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); SuggestMotion(); };
@@ -217,6 +218,7 @@ public partial class MainWindow : Window
     /// <summary>One banner, most important problem first; hidden on the Overview, where the hero says it.</summary>
     void UpdateBanner()
     {
+        PaintStates();   // "Restart the game" on a card comes and goes with the same news
         var p = TopProblem();
         if (p != null && !OnHome) ShowBanner(p.Text, p.Tone, p.Action, p.OnAction);
         else Banner.Visibility = Visibility.Collapsed;
@@ -255,6 +257,9 @@ public partial class MainWindow : Window
         ModTabs.Visibility = SearchBox.Visibility = Show(mods);
         NavMods.IsChecked = mods;
         if (mods) _lastModTab = tab;
+        CloseSheet();       // "More" belongs to the page that is left
+        ModHeadLayout();
+        ShowModEmpty();
         Art.Playing = home;
         Art.Dim = !home;
         if (SearchPanel.IsVisible) SearchClose();
@@ -264,6 +269,48 @@ public partial class MainWindow : Window
     }
 
     static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---------- the Mods page: picture tabs, filter, room for the cards ----------
+
+    void InitModPage()
+    {
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) { grid.Host = PageScroll; grid.Win = this; }
+        PageScroll.SizeChanged += (_, _) => { foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.InvalidateMeasure(); };
+        foreach (var (tab, key) in TabKeys) _ = TabPictureAsync(tab, key);
+    }
+
+    static async Task TabPictureAsync(RadioButton tab, string key)
+    {
+        var art = await Pics.GetAsync($"tabs/{key}.jpg", 560);
+        if (art != null) tab.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill };
+    }
+
+    /// <summary>The page's margins and the tabs' height follow the window; the other pages keep theirs.</summary>
+    void ModHeadLayout()
+    {
+        bool mods = ModTabs.Visibility == Visibility.Visible;
+        double width = Root.ActualWidth, height = Root.ActualHeight;
+        bool narrow = width is > 0 and <= 1100, low = height is > 0 and <= 700;
+        double side = narrow ? 24 : 34;
+        PageHead.Margin = mods ? new Thickness(side, low ? 10 : 14, side, 4) : new Thickness(28, 14, 28, 8);
+        PageBody.Margin = mods ? new Thickness(side, 12, side - 12, 22) : new Thickness(28, 6, 12, 28);
+        ModTabs.Height = low ? 56 : 76;
+        foreach (var tab in new[] { TabBoss, TabCompanions, TabValhalla, TabTweaks })
+            if (tab.Content is Grid g && g.Children[0] is StackPanel words)
+            {
+                words.Margin = new Thickness(narrow ? 12 : 16, 0, 4, 0);
+                ((TextBlock)words.Children[0]).FontSize = narrow ? 15 : 18;
+            }
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.RoomX = 2 * side + 12;
+    }
+
+    void SearchBox_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!SearchText.IsKeyboardFocusWithin) { SearchText.Focus(); e.Handled = true; }
+    }
+
+    void SearchText_FocusChanged(object sender, KeyboardFocusChangedEventArgs e) =>
+        SearchBox.Width = SearchText.IsKeyboardFocused || SearchText.Text.Length > 0 ? 190 : 40;
 
     /// <summary>The tooltip of a page button: its name and the key ("Boss Fights, Ctrl+2"); screen readers get the key too.</summary>
     void NavTip(FrameworkElement tab, string keys)

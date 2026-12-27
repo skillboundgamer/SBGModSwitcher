@@ -19,6 +19,58 @@
       <Setter Property="FontSize" Value="12.5"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+
+    <!-- A mod tab of the Mods page: a picture (set in code, as the button's Background) with the name over its dark side -->
+    <Style x:Key="ModPicTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Dim}"/>
+      <Setter Property="Background" Value="{StaticResource Card}"/>
+      <Setter Property="Margin" Value="6,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource ThFocus}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid>
+              <Border Background="{StaticResource Panel}" CornerRadius="7"/>
+              <Border x:Name="Picture" Background="{TemplateBinding Background}" CornerRadius="7" Opacity="0.42"/>
+              <Border CornerRadius="7">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="{Binding [Bg], Source={x:Static local:Palette.Now}}" Offset="0.2"/>
+                    <GradientStop Color="{Binding [Clear], Source={x:Static local:Palette.Now}}" Offset="0.78"/>
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+              <Border x:Name="Now" Height="3" VerticalAlignment="Bottom" Margin="4,0" Background="{StaticResource Acc}" Visibility="Collapsed"/>
+              <ContentPresenter Margin="{TemplateBinding Padding}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Txt}"/>
+                <Setter TargetName="Picture" Property="Opacity" Value="0.7"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Txt}"/>
+                <Setter TargetName="Picture" Property="Opacity" Value="1"/>
+                <Setter TargetName="Now" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ModTabName" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource ThTitleFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="ModTabCount" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="8,3,0,0"/>
+    </Style>
   </Window.Resources>
 
   <!-- Root: gets a margin while maximised, because Windows then lays the window over the edge of the screen -->
@@ -92,43 +144,77 @@
 
       <DockPanel x:Name="PageHead" Grid.Row="1" Margin="28,14,28,8" MinHeight="38">
         <!-- the mod tabs' own card filter (Ctrl+F) -->
-        <Border x:Name="SearchBox" AutomationProperties.AutomationId="page.filterBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="220" CornerRadius="5"
-                Background="{StaticResource Well}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12,0" VerticalAlignment="Center">
+        <!-- a magnifier that opens to a field while it has the keyboard or a word in it: the tabs keep their width -->
+        <Border x:Name="SearchBox" AutomationProperties.AutomationId="page.filterBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="40" CornerRadius="5"
+                Background="{StaticResource Well}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,0" VerticalAlignment="Center"
+                Cursor="IBeam" MouseLeftButtonDown="SearchBox_MouseDown">
           <DockPanel>
-            <Path Style="{StaticResource Icon}" Data="{StaticResource IcSearch}" Stroke="{StaticResource Dim}" Margin="0,0,6,0">
+            <Path Style="{StaticResource Icon}" Data="{StaticResource IcSearch}" Stroke="{StaticResource Dim}" Margin="0,0,0,0">
               <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
             </Path>
             <TextBox x:Name="SearchText" AutomationProperties.AutomationId="page.filter" BorderThickness="0" Background="Transparent" Padding="2,8"
-                     TextChanged="Search_Changed" ToolTip="Filter the cards (Ctrl+F)"/>
+                     TextChanged="Search_Changed" ToolTip="Filter the cards (Ctrl+F)"
+                     GotKeyboardFocus="SearchText_FocusChanged" LostKeyboardFocus="SearchText_FocusChanged"/>
           </DockPanel>
         </Border>
         <Grid>
           <TextBlock x:Name="PageTitle" AutomationProperties.AutomationId="page.title" Text="Home" FontFamily="{StaticResource ThTitleFont}" FontSize="{StaticResource ThFontTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <StackPanel x:Name="ModTabs" AutomationProperties.AutomationId="mods.tabs" Orientation="Horizontal" Visibility="Collapsed">
-            <RadioButton x:Name="TabBoss" AutomationProperties.AutomationId="nav.boss" GroupName="Tabs" Style="{StaticResource ThModTab}" Tag="Boss Fights" Checked="Tab_Checked" AutomationProperties.Name="Boss Fights">
-              <Ellipse x:Name="DotBoss" AutomationProperties.AutomationId="nav.boss.dot" Style="{StaticResource ThTabDot}"/>
+          <UniformGrid x:Name="ModTabs" AutomationProperties.AutomationId="mods.tabs" Rows="1" Height="76" Margin="-6,0" Visibility="Collapsed">
+            <RadioButton x:Name="TabBoss" AutomationProperties.AutomationId="nav.boss" GroupName="Tabs" Style="{StaticResource ModPicTab}" Tag="Boss Fights" Checked="Tab_Checked" AutomationProperties.Name="Boss Fights">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,6,0">
+                  <TextBlock Text="Boss Fights" Style="{StaticResource ModTabName}"/>
+                  <TextBlock x:Name="CountBoss" AutomationProperties.AutomationId="nav.boss.on" Style="{StaticResource ModTabCount}"/>
+                </StackPanel>
+                <Ellipse x:Name="DotBoss" AutomationProperties.AutomationId="nav.boss.dot" Style="{StaticResource ThTabDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,11,0"/>
+              </Grid>
             </RadioButton>
-            <RadioButton x:Name="TabCompanions" AutomationProperties.AutomationId="nav.companions" GroupName="Tabs" Style="{StaticResource ThModTab}" Tag="Companions" Checked="Tab_Checked" AutomationProperties.Name="Companions">
-              <Ellipse x:Name="DotCompanions" AutomationProperties.AutomationId="nav.companions.dot" Style="{StaticResource ThTabDot}"/>
+            <RadioButton x:Name="TabCompanions" AutomationProperties.AutomationId="nav.companions" GroupName="Tabs" Style="{StaticResource ModPicTab}" Tag="Companions" Checked="Tab_Checked" AutomationProperties.Name="Companions">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,6,0">
+                  <TextBlock Text="Companions" Style="{StaticResource ModTabName}"/>
+                  <TextBlock x:Name="CountCompanions" AutomationProperties.AutomationId="nav.companions.on" Style="{StaticResource ModTabCount}"/>
+                </StackPanel>
+                <Ellipse x:Name="DotCompanions" AutomationProperties.AutomationId="nav.companions.dot" Style="{StaticResource ThTabDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,11,0"/>
+              </Grid>
             </RadioButton>
-            <RadioButton x:Name="TabValhalla" AutomationProperties.AutomationId="nav.valhalla" GroupName="Tabs" Style="{StaticResource ThModTab}" Tag="Valhalla" Checked="Tab_Checked" AutomationProperties.Name="Valhalla">
-              <Ellipse x:Name="DotValhalla" AutomationProperties.AutomationId="nav.valhalla.dot" Style="{StaticResource ThTabDot}"/>
+            <RadioButton x:Name="TabValhalla" AutomationProperties.AutomationId="nav.valhalla" GroupName="Tabs" Style="{StaticResource ModPicTab}" Tag="Valhalla" Checked="Tab_Checked" AutomationProperties.Name="Valhalla">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,6,0">
+                  <TextBlock Text="Valhalla" Style="{StaticResource ModTabName}"/>
+                  <TextBlock x:Name="CountValhalla" AutomationProperties.AutomationId="nav.valhalla.on" Style="{StaticResource ModTabCount}"/>
+                </StackPanel>
+                <Ellipse x:Name="DotValhalla" AutomationProperties.AutomationId="nav.valhalla.dot" Style="{StaticResource ThTabDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,11,0"/>
+              </Grid>
             </RadioButton>
-            <RadioButton x:Name="TabTweaks" AutomationProperties.AutomationId="nav.tweaks" GroupName="Tabs" Style="{StaticResource ThModTab}" Tag="Game Tweaks" Checked="Tab_Checked" AutomationProperties.Name="Game Tweaks">
-              <Ellipse x:Name="DotTweaks" AutomationProperties.AutomationId="nav.tweaks.dot" Style="{StaticResource ThTabDot}"/>
+            <RadioButton x:Name="TabTweaks" AutomationProperties.AutomationId="nav.tweaks" GroupName="Tabs" Style="{StaticResource ModPicTab}" Tag="Game Tweaks" Checked="Tab_Checked" AutomationProperties.Name="Game Tweaks">
+              <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,6,0">
+                  <TextBlock Text="Tweaks" Style="{StaticResource ModTabName}"/>
+                  <TextBlock x:Name="CountTweaks" AutomationProperties.AutomationId="nav.tweaks.on" Style="{StaticResource ModTabCount}"/>
+                </StackPanel>
+                <Ellipse x:Name="DotTweaks" AutomationProperties.AutomationId="nav.tweaks.dot" Style="{StaticResource ThTabDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,11,0"/>
+              </Grid>
             </RadioButton>
-          </StackPanel>
+          </UniformGrid>
         </Grid>
       </DockPanel>
 
       <!-- Background: without it the empty space between cards is not hit-testable and the wheel does nothing there
            (UI walk 2026-10-17: 3 real notches beside a card moved 0 px) -->
       <ScrollViewer x:Name="PageScroll" AutomationProperties.AutomationId="page.scroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Background="Transparent">
-        <Grid Margin="28,6,12,28">
-          <WrapPanel x:Name="ViewBoss" AutomationProperties.AutomationId="page.boss" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewCompanions" AutomationProperties.AutomationId="page.companions" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewValhalla" AutomationProperties.AutomationId="page.valhalla" Visibility="Collapsed"/>
-          <WrapPanel x:Name="ViewTweaks" AutomationProperties.AutomationId="page.tweaks" Visibility="Collapsed"/>
+        <Grid x:Name="PageBody" Margin="28,6,12,28">
+          <local:ModGrid x:Name="ViewBoss" AutomationProperties.AutomationId="page.boss" Visibility="Collapsed"/>
+          <local:ModGrid x:Name="ViewCompanions" AutomationProperties.AutomationId="page.companions" Visibility="Collapsed"/>
+          <local:ModGrid x:Name="ViewValhalla" AutomationProperties.AutomationId="page.valhalla" Visibility="Collapsed"/>
+          <local:ModGrid x:Name="ViewTweaks" AutomationProperties.AutomationId="page.tweaks" Visibility="Collapsed"/>
+
+          <!-- a tab with no mod left -->
+          <StackPanel x:Name="ModEmpty" AutomationProperties.AutomationId="mods.empty" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,80,0,0">
+            <TextBlock Text="No mods yet" FontFamily="{StaticResource ThTitleFont}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBlock Text="Download a mod as a zip, then add it here." Foreground="{StaticResource Dim}" HorizontalAlignment="Center" Margin="0,10,0,18"/>
+            <Button AutomationProperties.AutomationId="mods.empty.add" Style="{StaticResource BtnPri}" Content="Add mods" Padding="22,10" HorizontalAlignment="Center" Click="ModEmpty_Click"/>
+          </StackPanel>
 
           <!-- Add mods: the installed packs + the drop zone, built in PacksView.cs -->
           <StackPanel x:Name="ViewAdd" AutomationProperties.AutomationId="page.add" Visibility="Collapsed">
@@ -485,6 +571,26 @@
         </Border>
       </StackPanel>
     </Border>
+
+    <!-- ========== "More" about a mod: a sheet from the right (ModSheet.cs). Under the title bar and every question ========== -->
+    <Grid x:Name="ModSheetLayer" AutomationProperties.AutomationId="mods.panel" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="35"
+          Background="{StaticResource Scrim}" MouseLeftButtonDown="ModSheetLayer_MouseDown">
+      <Border HorizontalAlignment="Right" Width="430" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+        <Border.RenderTransform><TranslateTransform x:Name="ModSheetShift"/></Border.RenderTransform>
+        <DockPanel Margin="0,40,0,0">
+          <Button x:Name="ModSheetClose" AutomationProperties.AutomationId="mods.panel.close" AutomationProperties.Name="Close" DockPanel.Dock="Top" HorizontalAlignment="Right"
+                  Style="{StaticResource ThIconBtn}" Width="32" Height="30" Margin="0,4,14,0" IsCancel="True" Click="ModSheetClose_Click" ToolTip="Close">
+            <Path Data="M0.500 0.500l10 10M10.500 0.500l-10 10" Stroke="{StaticResource Txt}" StrokeThickness="1.4"/>
+          </Button>
+          <ScrollViewer x:Name="ModSheetScroll" VerticalScrollBarVisibility="Auto" Background="Transparent" Focusable="False">
+            <StackPanel Margin="28,0,28,28">
+              <StackPanel x:Name="ModSheetHead"/>
+              <StackPanel x:Name="ModSheetBody" AutomationProperties.AutomationId="mods.panel.body"/>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
 
     <!-- ========== Toast: result of the last action, fades out ========== -->
     <Border x:Name="Toast" AutomationProperties.AutomationId="toast" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="58" HorizontalAlignment="Center" VerticalAlignment="Top"

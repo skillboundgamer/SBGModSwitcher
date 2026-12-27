@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -7,7 +8,7 @@ using System.Windows.Shapes;
 namespace ModSwitcher2;
 
 /// <summary>The mod cards of the Boss Fights / Companions / Valhalla / Game Tweaks tabs and the Overview chips.
-/// A click only marks an edit (see Pending.cs); nothing is written before Apply.</summary>
+/// A click only marks an edit (see Pending.cs); nothing is written before Apply. What a card shows: ModCard.cs.</summary>
 public partial class MainWindow
 {
     sealed class Card
@@ -17,9 +18,19 @@ public partial class MainWindow
         public required FrameworkElement Spinner;
         public required Border CustomPill;
         public required Border EditedTag;
-        public required TextBlock WarnLine;                       // rule warnings (phase 7), amber, under the presets
-        public readonly List<(Border Box, TextBlock Text)> Presets = new();
+        public required TextBlock WarnLine;                       // rule warnings (phase 7), amber, under the choices
+        public readonly List<(Border Box, TextBlock Text)> Presets = new();   // one per preset, in order; Box sits in a button
         public readonly Dictionary<int, string> Missing = new();  // preset index -> source file not found
+
+        public string? Under;                                     // a second switch: the group whose card it stands under
+        public TextBlock? UnderLabel;
+        public TextBlock? State;
+        public Button? Art, More, TurnOn, Drop;
+        public UniformGrid? Segments;
+        public TextBlock? DropText;
+        public Grid? Shadow, Layout;
+        public Medals? Medals;
+        public bool IsWide;
     }
 
     const string CustomTip = "The files match none of these presets (changed by hand or by another tool)";
@@ -67,15 +78,17 @@ public partial class MainWindow
         {
             foreach (var cs in _edition.ComingSoon) TabPanel(cs.Tab).Children.Add(MakeComingSoonCard(cs));
             if (_edition.Loadout && _dataRoot != null) BuildLoadoutOnce();
+            UpdateModTabs();
             return;
         }
         BuildLoadoutCard();
         BuildTweakCards();
         BuildLabCards();
         BuildItemsSettingsCard();
+        UpdateModTabs();
     }
 
-    WrapPanel TabPanel(string tab) => tab switch
+    Panel TabPanel(string tab) => tab switch
     {
         "companions" => ViewCompanions,
         "valhalla" => ViewValhalla,
@@ -85,44 +98,21 @@ public partial class MainWindow
 
     Card MakeCard(ModGroup g)
     {
-        bool tiles = g.Tab == "companions";
-        var root = new Border { Style = (Style)FindResource("CardBox"), Width = tiles ? 720 : g.Presets.Count > 5 ? 640 : 380 };
-        var body = new StackPanel();
-        root.Child = body;
-
-        // header: icon (note on hover), name, spinner, reload badge
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var (badgeIcon, badgeTone, badgeTip) = ReloadBadge(g.Reload);
-        var badge = new Border
-        {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(8), ToolTip = badgeTip,
-            Background = Brush(badgeTone + "Bg"),
-            Child = IconPath(badgeIcon, badgeTone, 0.65),
-        };
-        DockPanel.SetDock(badge, Dock.Right);
-        head.Children.Add(badge);
         var spinner = Spinner();
-        DockPanel.SetDock(spinner, Dock.Right);
-        head.Children.Add(spinner);
-        var edited = EditedPill();
-        DockPanel.SetDock(edited, Dock.Right);
-        head.Children.Add(edited);
-        var ico = new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath(g.Icon, "Acc", 1), ToolTip = g.Note };
-        head.Children.Add(ico);
-        head.Children.Add(new TextBlock
-        {
-            Text = g.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = g.Note,
-        });
-        body.Children.Add(head);
-
+        spinner.LayoutTransform = new ScaleTransform(0.75, 0.75);
+        spinner.VerticalAlignment = VerticalAlignment.Center;
         var custom = new Border
         {
-            Style = (Style)FindResource("Pill"), Background = Brush("WarnBg"), Visibility = Visibility.Collapsed,
-            ToolTip = CustomTip,
-            Child = new TextBlock { Text = "Custom", Foreground = Brush("Warn") },
+            Visibility = Visibility.Collapsed, ToolTip = CustomTip, Background = Brushes.Transparent,
+            Child = new TextBlock { Text = "Custom", Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap },
         };
-        var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        var edited = new Border
+        {
+            Visibility = Visibility.Collapsed, ToolTip = "Edited, not applied yet: press Apply changes (or undo it on the card)", Background = Brushes.Transparent,
+            Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap },
+        };
+        var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        var root = new Border { BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10) };
         var card = new Card { Group = g, Root = root, Spinner = spinner, CustomPill = custom, EditedTag = edited, WarnLine = warn };
         // a preset whose source file is missing cannot be applied: greyed, the reason on hover (phase 7)
         if (g.Root.Length > 0)
@@ -130,75 +120,123 @@ public partial class MainWindow
                 foreach (var st in g.Presets[i].Steps)
                     if (st.Length > 1 && st[0] is "put" or "putrestart" or "recipe" or "reciperestart" or "recipe2018" &&!System.IO.File.Exists(System.IO.Path.Combine(g.Root, st[1])))
                     { card.Missing[i] = st[1]; break; }
-
-        var row = new WrapPanel();
-        for (int pi = 0; pi < g.Presets.Count; pi++)
-        {
-            var p = g.Presets[pi];
-            int index = pi;
-            var label = new TextBlock { Text = p.Label, Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center };
-            var tip = p.Disabled ? $"{p.Name}\n{p.DisabledWhy ?? "Coming soon"}" : p.Warn == null ? p.Name : $"{p.Name}\n⚠ {p.Warn}";
-            var box = new Border
-            {
-                Style = (Style)FindResource("Pill"), Opacity = p.Disabled ? 0.35 : 1,
-                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
-            };
-            if (tiles)
-            {
-                var st = new StackPanel { Width = 72 };
-                st.Children.Add(Avatar(p.Label));
-                st.Children.Add(label);
-                label.Margin = new Thickness(0, 6, 0, 0);
-                TileLabel(label, p.Label);
-                box.Child = st;
-                box.Padding = new Thickness(8, 12, 8, 10);
-                box.Margin = new Thickness(0, 0, 8, 8);
-                box.CornerRadius = new CornerRadius(14);
-            }
-            else if (p.Warn != null)
-            {
-                var sp = new StackPanel { Orientation = Orientation.Horizontal };
-                sp.Children.Add(IconPath("IcWarn", "Warn", 0.55));
-                sp.Children.Add(label);
-                box.Child = sp;
-            }
-            else box.Child = label;
-            if (card.Missing.TryGetValue(pi, out var miss))
-            {
-                // the release leaves out what cannot ship (the probe's main.lua is a game script: notes/16 3.3)
-                tip = DataRoot.IsRelease(g.Root) ? $"{p.Name}\nNot in this version" : $"{p.Name}\n⚠ file missing: {miss}";
-                box.Opacity = 0.35;
-            }
-            var btn = new Button { Style = (Style)FindResource("Bare"), Content = box, ToolTip = tip, IsEnabled = !p.Disabled && !card.Missing.ContainsKey(pi) };
-            ToolTipService.SetShowOnDisabled(btn, true);
-            btn.MouseEnter += (_, _) => box.BorderBrush = Brush("LineHi");
-            btn.MouseLeave += (_, _) => box.BorderBrush = box.Tag as Brush ?? Brushes.Transparent;
-            btn.Click += (_, _) => StageEdit(card, index);
-            row.Children.Add(btn);
-            card.Presets.Add((box, label));
-        }
-        row.Children.Add(custom);
-        body.Children.Add(row);
-        body.Children.Add(warn);
+        for (int i = 0; i < g.Presets.Count; i++) PresetButton(card, i);
+        card.Under = ParentOf(g);
+        ModGrid.SetKey(root, g.Id);
+        if (card.Under != null) SecondLine(card);
+        else StoneLayout(card);
+        PaintCard(card);
         return card;
     }
 
-    /// <summary>A tile is 72 px wide: "Freya&lt;-Thrud" in one centered line was cut on both sides (2.0.2). "A&lt;-B" becomes
-    /// "A" over a smaller "← B"; any label that is still too wide ends in "…" (the full name is the tooltip).
-    /// Runs keep no colour or weight of their own, so RenderCard's Foreground / FontWeight on the TextBlock still apply.</summary>
-    static void TileLabel(TextBlock label, string text)
+    /// <summary>A second switch of a mod: its label and a small switch, under the card of the first one.</summary>
+    void SecondLine(Card card)
     {
-        label.HorizontalAlignment = HorizontalAlignment.Stretch;
-        label.TextAlignment = TextAlignment.Center;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        int cut = text.IndexOf("<-", StringComparison.Ordinal);
-        if (cut <= 0) return;
-        string head = text[..cut].Trim(), rest = text[(cut + 2)..].Trim();
-        if (head.Length == 0 || rest.Length == 0) return;     // "Freya<- " stays one line, never an empty "← "
-        label.Text = null;
-        label.Inlines.Add(new Run(head));
-        label.Inlines.Add(new LineBreak());
-        label.Inlines.Add(new Run("← " + rest) { FontSize = 11.5 });
+        var g = card.Group;
+        var row = new DockPanel { MinHeight = 34 };
+        var sw = BuildSwitch(card, true);
+        DockPanel.SetDock(sw, Dock.Right);
+        row.Children.Add(sw);
+        DockPanel.SetDock(card.Spinner, Dock.Right);
+        row.Children.Add(card.Spinner);
+        card.CustomPill.VerticalAlignment = VerticalAlignment.Center;
+        card.CustomPill.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(card.CustomPill, Dock.Right);
+        row.Children.Add(card.CustomPill);
+        card.UnderLabel = new TextBlock
+        {
+            Text = Seconds[g.Id].Label, FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = g.Note, Margin = new Thickness(0, 0, 8, 0), Background = Brushes.Transparent,
+        };
+        row.Children.Add(card.UnderLabel);
+        var body = new StackPanel { Margin = new Thickness(8, 2, 8, 0) };
+        body.Children.Add(row);
+        body.Children.Add(card.WarnLine);
+        card.Root.Child = body;
+        card.Root.VerticalAlignment = VerticalAlignment.Top;
+        ModGrid.SetUnder(card.Root, card.Under!);
+    }
+
+    /// <summary>The stone picture (a click opens "More"), then the state word, "More" and the switch, the other choices
+    /// and the warning line.</summary>
+    void StoneLayout(Card card)
+    {
+        var g = card.Group;
+        var title = TitleOf(g);
+        var art = new Button { Style = (Style)FindResource("Bare"), Content = StoneOf(g), ToolTip = title, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(art, $"mod.{g.Id}.art");
+        System.Windows.Automation.AutomationProperties.SetName(art, "More about " + title);
+        art.Click += (_, _) => OpenSheet(card);
+        art.MouseEnter += (_, _) => PaintState(card);
+        art.MouseLeave += (_, _) => PaintState(card);
+        art.GotKeyboardFocus += (_, _) => PaintState(card);
+        art.LostKeyboardFocus += (_, _) => PaintState(card);
+        card.Art = art;
+
+        var dots = new Path
+        {
+            Data = Geometry.Parse("M5 12h.1M12 12h.1M19 12h.1"), Stroke = Brush("Dim"), StrokeThickness = 2.6, Width = 24, Height = 24,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        };
+        var more = new Button { Style = (Style)FindResource("Bare"), Content = new Border { Background = Brushes.Transparent, Child = dots }, ToolTip = "More", Margin = new Thickness(0, 0, 6, 0) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(more, $"mod.{g.Id}.more");
+        System.Windows.Automation.AutomationProperties.SetName(more, "More about " + title);
+        more.Click += (_, _) => OpenSheet(card);
+        card.More = more;
+
+        var main = new DockPanel { MinHeight = 34 };
+        var sw = BuildSwitch(card, false);
+        DockPanel.SetDock(sw, Dock.Right);
+        main.Children.Add(sw);
+        DockPanel.SetDock(more, Dock.Right);
+        main.Children.Add(more);
+        DockPanel.SetDock(card.Spinner, Dock.Right);
+        main.Children.Add(card.Spinner);
+        card.State = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(card.State);
+        words.Children.Add(card.CustomPill);
+        words.Children.Add(card.EditedTag);
+        main.Children.Add(words);
+
+        var foot = new StackPanel { Margin = new Thickness(8, 10, 8, 0) };
+        foot.Children.Add(main);
+        int choices = Choices(g).Count;
+        if (choices > 1)
+        {
+            var other = ShortChoices(g) ? BuildSegments(card) : BuildDrop(card);
+            other.Margin = new Thickness(0, 2, 0, 0);
+            foot.Children.Add(other);
+        }
+        foot.Children.Add(card.WarnLine);
+
+        var column = new StackPanel();
+        column.Children.Add(art);
+        column.Children.Add(foot);
+        // how many lines of 36 px the foot can have: the picture's size is set by this, not by what stands there now
+        int seconds = _catalog!.Groups.Count(o => ParentOf(o) == g.Id);
+        ModGrid.SetLines(card.Root, 1 + (choices > 1 ? 1 : 0) + seconds + 1);
+        card.Root.VerticalAlignment = VerticalAlignment.Top;
+        if (!HasPeople(g) || card.Drop == null) { card.Root.Child = column; return; }
+
+        card.Medals = BuildMedals(card);
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        layout.Children.Add(column);
+        Grid.SetColumn(card.Medals.Root, 2);
+        layout.Children.Add(card.Medals.Root);
+        card.Layout = layout;
+        card.Root.Child = layout;
+        ModGrid.SetWide(card.Root, new WideCard(card));
+    }
+
+    /// <summary>The mod's carved stone card; without a picture of its own the empty frame with the mod's sign in it.</summary>
+    StoneCard StoneOf(ModGroup g)
+    {
+        var art = Pics.Card(g.PackId, g.Id, g.Tab, out var own);
+        return new StoneCard(art, PlateOf(g), own ? null : TryFindResource(g.Icon) as Geometry);
     }
 
     /// <summary>A grey card for something that is not ready (edition file "comingSoon"). Not a mod group: it is not in
@@ -206,15 +244,12 @@ public partial class MainWindow
     Border MakeComingSoonCard(ComingSoon cs)
     {
         var body = new StackPanel();
-        body.Children.Add(new TextBlock
-        {
-            Text = cs.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        body.Children.Add(new TextBlock { Text = cs.Text, Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new StoneCard(Pics.Card("", "", cs.Tab, out _), cs.Title, null));
+        body.Children.Add(new TextBlock { Text = cs.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 10, 8, 4) });
+        body.Children.Add(new TextBlock { Text = cs.Text, Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 8, 0) });
         return new Border
         {
-            Style = (Style)FindResource("CardBox"), Width = 380, Opacity = 0.45, Child = body,
+            Opacity = 0.45, Child = body, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false, Focusable = false, IsEnabled = false,   // no hover, no click, no keyboard focus
         };
     }
@@ -242,18 +277,6 @@ public partial class MainWindow
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         LayoutTransform = new ScaleTransform(scale, scale),
     };
-
-    FrameworkElement Avatar(string name)
-    {
-        var g = new Grid { Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Center };
-        g.Children.Add(new Ellipse { Fill = Brush("IcoBg") });
-        g.Children.Add(new TextBlock
-        {
-            Text = name[..1], FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Brush("Acc"),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        });
-        return g;
-    }
 
     FrameworkElement Spinner()
     {
@@ -401,6 +424,7 @@ public partial class MainWindow
         ShowHomeChips(on);   // HomeView.cs
         UpdateNeedBanner();   // OverviewView.cs
         UpdateBanner();
+        UpdateModTabs();     // ModCard.cs
     }
 
     /// <summary>A short accent line around a card, then back to the style's own.</summary>
@@ -427,14 +451,18 @@ public partial class MainWindow
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
         var q = SearchText.Text.Trim();
+        bool Hit(Card c) => q.Length == 0
+                            || c.Group.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                            || TitleOf(c.Group).Contains(q, StringComparison.OrdinalIgnoreCase)
+                            || (c.Group.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                            || c.Group.Presets.Any(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
         foreach (var c in _cards.Values)
         {
-            bool hit = q.Length == 0
-                       || c.Group.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                       || (c.Group.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-                       || c.Group.Presets.Any(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
-            c.Root.Visibility = hit ? Visibility.Visible : Visibility.Collapsed;
+            // a card and the second-switch lines under it show and hide together
+            var head = c.Under != null && _cards.TryGetValue(c.Under, out var parent) ? parent : c;
+            c.Root.Visibility = Show(SecondsOf(head).Prepend(head).Any(Hit));
         }
+        ShowModEmpty();
     }
 
     /// <summary>Help, "Check the files": mods, both loader cards and the clean check again, with one answer at the end.</summary>

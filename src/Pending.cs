@@ -37,28 +37,6 @@ public partial class MainWindow
         UpdatePendingUi();
     }
 
-    /// <summary>On disk = solid blue. Edited choice = outlined, with the card's "Edited" tag.</summary>
-    void RenderCard(Card c)
-    {
-        int idx = _active.TryGetValue(c.Group.Id, out var a) ? a : int.MinValue;
-        bool hasEdit = _pending.TryGetValue(c.Group.Id, out var pend);
-        for (int i = 0; i < c.Presets.Count; i++)
-        {
-            var (box, text) = c.Presets[i];
-            bool on = i == idx, picked = hasEdit && i == pend;
-            box.Background = on ? Brush("Acc") : picked ? Brush("Acc2") : Brush("Well");
-            box.Opacity = c.Group.Presets[i].Disabled || c.Missing.ContainsKey(i) ? 0.35 : on && hasEdit ? 0.55 : 1; // the old choice fades while an edit waits
-            box.Tag = picked ? Brush("Warn") : null;
-            box.BorderBrush = (Brush?)box.Tag ?? Brushes.Transparent;
-            box.BorderThickness = new Thickness(picked ? 2 : 1);
-            text.Foreground = on ? Brush("OnAcc") : picked ? Brush("Txt") : Brush("Dim");
-            text.FontWeight = on || picked ? FontWeights.SemiBold : FontWeights.Normal;
-        }
-        c.CustomPill.Visibility = idx == -1 ? Visibility.Visible : Visibility.Collapsed;
-        c.CustomPill.ToolTip = _lostTo.TryGetValue(c.Group.Id, out var others) ? others + " now uses some files of this mod" : CustomTip;
-        c.EditedTag.Visibility = hasEdit ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     void UpdatePendingUi()
     {
         int n = PendingCount;
@@ -70,6 +48,8 @@ public partial class MainWindow
         DotValhalla.Visibility = Show(Tab("valhalla") || LoadoutEdited || _extra.Values.Any(x => x.Tab == "valhalla"));
         DotTweaks.Visibility = Show(Tab("tweaks") || _extra.Values.Any(x => x.Tab == "tweaks"));
         ShowRuleWarnings();
+        UpdateModTabs();      // ModCard.cs
+        RefreshSheet(null);   // ModSheet.cs: an open "More" shows the same warnings
     }
 
     void DiscardAll_Click(object sender, RoutedEventArgs e)
