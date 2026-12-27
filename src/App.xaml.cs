@@ -23,6 +23,7 @@ public partial class App : Application
         if (a.Length > 3 && a[0] == "--player-check") { StartPlayerCheck(a[1], a[2], a[3]); return; }   // hidden player-app test mode (PlayerCheck.cs)
         if (a.Length > 3 && a[0] == "--ui-walk") { StartUiWalk(a[1], a[2], a[3]); return; }   // hidden click-everything walk (UiWalk.cs)
         if (a.Length > 3 && a[0] == "--ui-shots") { StartUiShots(a[1], a[2], a[3]); return; }   // hidden page screenshots (UiShots.cs)
+        if (a.Length > 3 && a[0] == "--batch-walk" || a.Length > 2 && a[0] is "--perf-batch" or "--batch-shots") { StartBatchDev(a); return; }   // the Add mods page (PackBatchDev.cs)
 #endif
         if (a.Length > 0 && a[0].StartsWith("--"))
         {

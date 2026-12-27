@@ -212,6 +212,9 @@ public partial class MainWindow
         if (_addList?.Parent is Panel old) old.Children.Remove(_addList);
         _addRoot.Children.Clear();
         _addBar = null;
+#if SBG_DEV
+        if (_addStep == AddStep.List) _batchScans++;   // PackBatchDev.cs waits for it
+#endif
         if (_addStep == AddStep.Done) RenderDone();
         else if (_addStep == AddStep.Adding) RenderAdding();
         else RenderList();
@@ -528,8 +531,8 @@ public partial class MainWindow
     void Add_Key(object sender, KeyEventArgs e)
     {
         if (_addStep != AddStep.List) return;
-        if (e.Key == Key.Space && Keyboard.FocusedElement is ListBoxItem { DataContext: AddRow row }) { Tick(row); e.Handled = true; }
-        else if (e.Key == Key.Enter && Keyboard.FocusedElement is not ButtonBase) { _ = AddTickedAsync(); e.Handled = true; }
+        if (e.Key == Key.Space && e.OriginalSource is ListBoxItem { DataContext: AddRow row }) { Tick(row); e.Handled = true; }
+        else if (e.Key == Key.Enter && e.OriginalSource is not ButtonBase) { _ = AddTickedAsync(); e.Handled = true; }
     }
 
     // ---------- folder, files, drop ----------
