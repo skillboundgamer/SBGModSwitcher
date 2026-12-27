@@ -355,6 +355,15 @@ public partial class App : Application
                 o.WriteLine($"comingSoon\t{ed.ComingSoon.Count}");
                 return 0;
             }
+            case "--packs-scan":
+            case "--packs-install":
+            case "--packs-undo":
+            {
+                // --packs-scan DIR [--drop a.zip;b.zip] --appdata D [--app-version X] ; --packs-install DIR --appdata D [--game G] [--recycle R] [--ids a,b] ;
+                // --packs-undo --appdata D --game G [--recycle R] : the Add mods page without the window (PackCli.Batch; tests only)
+                using var u8b = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+                return PackCli.Batch(a, u8b);
+            }
             case "--pack-check":
             case "--pack-install":
             {
