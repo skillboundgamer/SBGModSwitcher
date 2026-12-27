@@ -101,6 +101,8 @@ public partial class MainWindow
         var texts = BatchFind<TextBlock>(ViewAdd).Where(t => t.IsVisible).ToList();
         o.Add($"texts\t{texts.Count}");
         o.Add($"black\t{texts.Count(t => t.Foreground is SolidColorBrush { Color: var c } && c == Colors.Black)}");
+        if (_addStep == AddStep.Done && _turnWrap != null)   // the switches of the Turn on page and their state
+            o.Add("switches\t" + string.Join(",", BatchFind<CheckBox>(_turnWrap).Select(x => $"{x.Tag}={(x.IsChecked == true ? 1 : 0)}")));
         o.Add("folder\t" + (_settings.ModsFolder ?? ""));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? _guideStep.ToString() : "closed"));
         o.Add("installed\t" + string.Join(",", _packs.Select(p => $"{p.Info.Id}@{p.Info.Version}").OrderBy(x => x, StringComparer.Ordinal)));
@@ -138,6 +140,7 @@ public partial class MainWindow
                     case "enter": BatchKey(BatchContainer(_addRows.First(r => r.Kind == "pack")), Key.Enter); await BatchWait(() => _addStep != AddStep.Adding && !_packBusy); break;
                     case "add": await AddTickedAsync(); break;
                     case "switch": BatchSwitch(arg); break;
+                    case "discard": DiscardAll_Click(this, new RoutedEventArgs()); break;
                     case "press": BatchPress(arg); await Task.Delay(400); await BatchWait(() => !_packBusy && !_modChecking); break;
                     case "undo":
                         BatchPress("add.undo");
@@ -229,8 +232,12 @@ public partial class MainWindow
             o.Add($"stall\t{worst:0.0}\t{worst:0.0}");
             await BatchWait(() => !_modChecking);
             var turn = new List<double>();
-            foreach (var group in BatchFind<CheckBox>(this).Where(x => x.IsVisible && x.Tag is string t && t.StartsWith("on")).Select(x => ((string)x.Tag)[2..]).Take(20).ToList())
-                turn.Add(await BatchTimed(() => BatchSwitch(group)));
+            var done = new HashSet<string>();
+            while (done.Count < 20 && BatchFind<CheckBox>(this).FirstOrDefault(x => x.IsVisible && x.IsEnabled && x.Tag is string t && t.StartsWith("on") && !done.Contains(t)) is { Tag: string tag })
+            {
+                done.Add(tag);
+                turn.Add(await BatchTimed(() => BatchSwitch(tag[2..])));
+            }
             if (turn.Count > 0) Line("turn-on", turn);
         }
         catch (Exception ex) { o.Add("error\t" + ex.Message.Replace('\n', ' ')); }

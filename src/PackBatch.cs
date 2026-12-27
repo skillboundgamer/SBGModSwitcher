@@ -111,6 +111,8 @@ public static class PackBatch
     public static async Task<string> RunAsync(IReadOnlyList<BatchItem> items, BatchHooks hooks, Version app, Func<bool> stop, string? addTo = null)
     {
         var old = string.IsNullOrEmpty(addTo) ? null : await Task.Run(() => Load(Path.Combine(UndoDir, addTo)));
+        if (old == null && !string.IsNullOrEmpty(addTo) && File.Exists(Path.Combine(UndoDir, addTo, BatchFile)))
+            throw new PackError("Can't read what Undo needs right now. Try again.");
         var batch = old?.Batch ?? DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
         var dir = Path.Combine(UndoDir, batch);
         var record = old ?? new Record { Batch = batch };

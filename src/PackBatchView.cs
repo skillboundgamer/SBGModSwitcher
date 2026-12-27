@@ -84,7 +84,7 @@ public partial class MainWindow
         _scanner = new PackScan(PackManifest.AppVersion);
         _addRoot = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
         PacksSection.Children.Add(_addRoot);
-        ViewAdd.IsVisibleChanged += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(); };
+        ViewAdd.IsVisibleChanged += (_, _) => { if (ViewAdd.IsVisible) { TurnPageChanged(); _ = RescanAsync(); } };
         Activated += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(onlyIfChanged: true); };
         PageScroll.SizeChanged += (_, _) => FitAddList();
         ApplyBar.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(FitAddList, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -98,6 +98,12 @@ public partial class MainWindow
         if (_addRoot != null && _addStep == AddStep.List) _ = RescanAsync();
     }
 
+    /// <summary>The edits changed from outside the Turn on page: it is drawn again (a handful of cards).</summary>
+    void TurnPageChanged()
+    {
+        if (_addRoot != null && _addStep == AddStep.Done && !_packBusy) RenderAdd();
+    }
+
     ScanInstalled InstalledNow() => new(
         _packs.ToDictionary(p => p.Info.Id, p => p.Info.Version),
         (_catalog?.Groups.Where(g => g.PackId.Length > 0) ?? Enumerable.Empty<ModGroup>())
@@ -109,7 +115,7 @@ public partial class MainWindow
     string ScanText(ScanResult r, string? folder, List<string>? drop, ScanInstalled have) =>
         string.Join("\n", new[] { folder, r.FolderError, $"{_gameRunning}|{_settings.GamePath}" }
             .Concat(drop ?? new()).Concat(r.Others)
-            .Concat(r.Rows.Select(s => $"{s.Key}|{s.Kind}|{s.Name}|{s.Version}|{s.From}|{s.UnpackedBytes}|{AnyModOn(s.Id)}"))
+            .Concat(r.Rows.Select(s => $"{s.Key}|{s.Kind}|{s.Name}|{s.Version}|{s.From}|{s.UnpackedBytes}|{s.Size}|{s.Text}|{AnyModOn(s.Id)}"))
             .Concat(have.Versions.Select(p => p.Key + "@" + p.Value)));
 
     /// <param name="onlyIfChanged">The window got the focus: leave the list (and the click on its way) alone when nothing changed.</param>
@@ -117,6 +123,7 @@ public partial class MainWindow
     {
         if (_scanner == null || _addStep != AddStep.List) return;
         int turn = ++_scanTurn;
+        if (!onlyIfChanged) _scanShown = "";   // a focus read that overtakes this one has to draw
         var scanner = _scanner;
         var folder = _settings.ModsFolder;
         var drop = _drop?.ToList();
@@ -833,7 +840,7 @@ public partial class MainWindow
         for (int i = 0; i < _turnFresh.Count; i++)
         {
             var h = _turnFresh[i];
-            if (h == g || (IsOn(h) == was[i] && !Related(g, h))) continue;
+            if (h == g ? IsOn(g) || Rivals(g, _turnFresh).Count == 0 : IsOn(h) == was[i] && !Related(g, h)) continue;
             _turnWrap!.Children.RemoveAt(i);
             _turnWrap.Children.Insert(i, TurnCard(h));
         }
@@ -923,7 +930,7 @@ public partial class MainWindow
         _batch[at] = item;
         var shown = new HashSet<string>();
         try { _batchId = await PackBatch.RunAsync(new[] { item }, WindowHooks(shown), PackManifest.AppVersion, () => false, _batchId); }
-        catch (Exception ex) { Log("Add mods: " + ex.Message, "Bad"); ShowToast(ex.Message, "Bad"); }
+        catch (Exception ex) { _batch[at] = failed; Log("Add mods: " + ex.Message, "Bad"); ShowToast(ex.Message, "Bad"); }
         _packBusy = false;
         UpdateActiveChips();
         RebuildSearch();
@@ -972,7 +979,8 @@ public partial class MainWindow
             var bad = lines.FirstOrDefault(x => x.What == "failed");
             if (bad.What != null)
             {
-                RenderAdd();   // no cards of the packs that are gone
+                _batch.RemoveAll(i => i.State == BatchState.Done && lines.Any(x => x.What != "failed" && x.Id == i.Row.Id));
+                RenderAdd();   // no cards, no count of the packs that are gone
                 PackFinish(p, false, "Not everything was undone", $"{bad.Id}: {bad.Why}", ("Close", true, ClosePackPanel));
                 return;
             }
