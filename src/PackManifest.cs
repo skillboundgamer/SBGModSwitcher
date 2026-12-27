@@ -154,6 +154,7 @@ public sealed class PackManifest
             if (Norm(need) > Norm(app))
                 throw new PackError($"{info.Title} needs {Brand.Name} {info.NeedsSwitcher} or newer. You have {app.ToString(3)}: get the new version first.");
         }
+        LoaderParts.CheckPack(info);
     }
 
     /// <summary>The step kinds of mods.json with their item count, and which items are game paths / pack files (Apply.cs).</summary>

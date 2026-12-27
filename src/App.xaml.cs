@@ -109,12 +109,13 @@ public partial class App : Application
                 if (Opt("--game") == null) throw new ArgumentException("--apply needs --game <folder>");
                 var grp = cat.Groups.FirstOrDefault(g => g.Id == a[1]) ?? throw new ArgumentException("no group " + a[1]);
                 var preset = grp.Presets[int.Parse(a[2])];
+                bool goesOff = preset == grp.Presets[grp.Vanilla];
                 if (clash != null && preset == grp.Presets[grp.Vanilla])
                 {
                     (preset, var left) = clash.ForOff(grp, packGoes: false);
                     foreach (var line in left) o.WriteLine(line);
                 }
-                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader") }.Apply(preset);
+                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader"), Group = grp, TurningOff = goesOff }.Apply(preset);
                 foreach (var line in r.Log) o.WriteLine(line);
                 foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
@@ -193,6 +194,10 @@ public partial class App : Application
                 o.WriteLine($"button\t{st.Button ?? "-"}");
                 o.WriteLine($"enabled\t{(st.Enabled ? "true" : "false")}");
                 o.WriteLine($"managed\t{(st.Managed ? "true" : "false")}");
+                o.WriteLine($"card\t{st.Card}");
+                o.WriteLine($"second\t{st.Second}");
+                o.WriteLine($"extra\t{st.Extra ?? "-"}");
+                o.WriteLine($"blocks\t{(st.Blocks ? "true" : "false")}");
                 return 0;
             }
             case "--loader-dll":
@@ -206,7 +211,21 @@ public partial class App : Application
                     else if (a.Length > 1 && a[1] == "remove") LoaderInstall.RemoveAll(g, lines);
                     else throw new ArgumentException("--loader-dll install|remove");
                 }
+                catch (LoaderCardException ex) { lines.Add("card\t" + ex.Card); throw; }
                 finally { foreach (var line in lines) o.WriteLine(line); }
+                return 0;
+            }
+            case "--loader-switch":   // --loader-switch back --game D [--appdata D] : Put GoWR MIO back (LoaderSwitch.cs; sandbox tests only)
+                if (a.Length < 2 || a[1] != "back") throw new ArgumentException("--loader-switch back");
+                foreach (var line in LoaderSwitch.Back(Opt("--game") ?? throw new ArgumentException("--loader-switch needs --game <folder>"))) o.WriteLine(line);
+                return 0;
+            case "--loader-proof":   // --loader-proof --game D [--data D] [--now T] [--changed T] [--played T] : did the loader run? (LoaderProof.cs; tests)
+            {
+                DateTime? At(string name) => Opt(name) is { } s ? DateTime.Parse(s, System.Globalization.CultureInfo.InvariantCulture) : null;
+                var pr = LoaderProof.Read(Opt("--game") ?? throw new ArgumentException("--loader-proof needs --game <folder>"), Opt("--data"), At("--now"), At("--changed"), At("--played"));
+                o.WriteLine($"state\t{pr.Card}");
+                o.WriteLine($"line\t{pr.Line}");
+                o.WriteLine($"button\t{pr.Button}");
                 return 0;
             }
             case "--firstopen-text":

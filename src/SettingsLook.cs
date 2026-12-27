@@ -146,6 +146,7 @@ public partial class MainWindow
             var (living, lite) = LivingCost.At(Scale);
             _motionInfo.ToolTip = $"Memory on this screen, about: Living up to {living} MB, Lite {lite} MB. A bigger window needs more.";
         }
+        ShowGuideLook();                                              // the first start, when it stands at that step
         if (LivingIcon == null) return;                               // before the window is built
         LivingIcon.Data = (Geometry)FindResource(Living ? "IcWave" : "IcWaveOff");
         LivingButton.ToolTip = Living ? "Living background. Click for Lite: uses less memory" : "Lite background. Click for Living: the photo moves";

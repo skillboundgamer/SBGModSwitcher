@@ -52,7 +52,8 @@ public partial class App
 /// APPDATA holds a settings.json whose GamePath is a SANDBOX game folder with a file sbg_sandbox.txt (else the mode refuses
 /// to run). The window opens off screen in pack mode (SBG_PACKS_ONLY=1, no dev data root) like a player's app.
 /// STEPS = one step per line: loader-on (the Overview button's handler), apply (Apply, no confirm box), update on / update off
-/// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle).
+/// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle), guide (opens it at step 1),
+/// guide-last (its last step), guide-next, guide-skip (its buttons), game-look (the watcher looks for the game).
 /// Clicks on the window's own buttons (a button that is not on screen or is greyed is an error, as for a player):
 ///   preset GROUP N       opens the mod's tab and clicks preset N of its card
 ///   click ID             the button with this automation id (PcClickable: Apply, Review, discard, restore all, loader links)
@@ -61,7 +62,7 @@ public partial class App
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
+/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -), guidestep (its steps | the step shown | the texts of the step, * = the picked card).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -83,6 +84,7 @@ public partial class MainWindow
         "nav.home", "apply.go", "apply.discard", "review.apply", "review.cancel", "home.restoreAll",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
         "top.living", "settings.motion.full", "settings.motion.calm", "settings.motion.lite",
+        "guide.look.living", "guide.look.lite",
     };
 
     static DependencyObject? PcFind(DependencyObject root, string id)
@@ -174,6 +176,11 @@ public partial class MainWindow
                     case "wait": break;
                     case "refresh": Refresh_Click(this, new RoutedEventArgs()); break;
                     case "loader-remove": StageLoaderRemove(); break;
+                    case "guide": ShowGuide(); break;                  // the start of the app opens it like this
+                    case "guide-last": GuideGo(99, 1); break;
+                    case "guide-next": PcClick(_guideFoot!.Children.OfType<Button>().Last(), "guide next"); break;   // Next or Finish
+                    case "guide-skip": PcClick(_guideFoot!.Children.OfType<Button>().First(), "guide skip"); break;
+                    case "game-look": await CheckGameAsync(); break;   // the watcher's look at the running programs
 #if !SBG_NEXUS
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
@@ -246,6 +253,8 @@ public partial class MainWindow
             ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));
         o.Add("look\t" + string.Join(" | ", Motion.Level, _settings.Motion, LivingButton.ToolTip, _motionText?.Text, _motionInfo?.ToolTip, Art.State));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
+        o.Add("guidestep\t" + (GuideOverlay.Visibility == Visibility.Visible && _guideBody?.Child is { } at
+            ? string.Join(", ", _guideSteps) + " | " + _guideSteps[_guideStep] + " | " + string.Join(" | ", FindAll<TextBlock>(at).Select(x => x.Text)) + " | " + GuideLookState() : "-"));
     }
 }
 #endif
