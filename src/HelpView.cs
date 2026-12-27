@@ -100,7 +100,7 @@ public partial class MainWindow
     }
 
     /// <summary>The card of one step: a title, what is in it, and the buttons at the bottom right.</summary>
-    void ReportCard(double width, double maxHeight, string title, FrameworkElement body, UIElement? left, params Button[] buttons)
+    void ReportCard(double width, bool fill, string title, FrameworkElement body, UIElement? left, params Button[] buttons)
     {
         var grid = new DockPanel();
         var head = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
@@ -120,8 +120,8 @@ public partial class MainWindow
         var card = new Border
         {
             Background = Brush("Panel"), BorderBrush = Brush("LineHi"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(20), Margin = new Thickness(40, 28, 40, 28), MaxWidth = width, MaxHeight = maxHeight,
-            VerticalAlignment = maxHeight < 10000 ? VerticalAlignment.Center : VerticalAlignment.Stretch, Child = grid,
+            Padding = new Thickness(20), Margin = new Thickness(40, 28, 40, 28), MaxWidth = width,
+            VerticalAlignment = fill ? VerticalAlignment.Stretch : VerticalAlignment.Center, Child = grid,
         };
         KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetControlTabNavigation(card, KeyboardNavigationMode.Cycle);
@@ -160,7 +160,7 @@ public partial class MainWindow
         {
             Text = "You can leave this empty. One sentence about what you saw helps a lot.", Foreground = Brush("Dim"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
-        ReportCard(560, 10000 - 1, "Report a problem", body, null,
+        ReportCard(560, false, "Report a problem", body, null,
             ReportButtonOf("Cancel", "report.cancel", CloseReport), ReportButtonOf("Show the report", "report.show", () => _ = ReportStep2Async(), primary: true));
         var box = _reportNote;
         box.Loaded += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
@@ -185,7 +185,7 @@ public partial class MainWindow
         DockPanel.SetDock(note, Dock.Bottom);
         body.Children.Add(note);
         body.Children.Add(_reportText);
-        ReportCard(900, double.PositiveInfinity, "Your report", body, back,
+        ReportCard(900, true, "Your report", body, back,
             ReportButtonOf("Cancel", "report.cancel", CloseReport), _reportCopy, _reportDiscord);
         back.Focus();
         int build = ++_reportBuild;
