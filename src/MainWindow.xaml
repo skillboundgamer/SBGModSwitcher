@@ -13,6 +13,10 @@
   </WindowChrome.WindowChrome>
 
   <Window.Resources>
+    <!-- signs of the mod loader's buttons (LoaderScreens.cs): a lock, three dots -->
+    <StreamGeometry x:Key="IcLock">M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3</StreamGeometry>
+    <StreamGeometry x:Key="IcMore">M5 12h.1M12 12h.1M19 12h.1</StreamGeometry>
+
     <!-- small button of a banner (Theme.xaml cannot base on App.xaml's Btn) -->
     <Style x:Key="ThBtnSm" TargetType="Button" BasedOn="{StaticResource Btn}">
       <Setter Property="Padding" Value="10,4"/>
@@ -255,7 +259,28 @@
                   <Border x:Name="ScriptLoaderIco" AutomationProperties.AutomationId="home.loader.icon" Style="{StaticResource IcoBox}"><Path x:Name="ScriptLoaderIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlug}"/></Border>
                   <TextBlock Text="Mod loader" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock x:Name="LoaderStateText" AutomationProperties.AutomationId="settings.loader.state" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <!-- one row: what there is about the loader and its buttons (LoaderScreens.cs PaintLoaderRow) -->
+                <DockPanel Margin="0,0,0,12">
+                  <Path x:Name="LoaderRowIcon" DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcPlug}" VerticalAlignment="Top" Margin="0,0,12,0"/>
+                  <StackPanel>
+                    <TextBlock x:Name="LoaderHead" AutomationProperties.AutomationId="settings.loader.head" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="LoaderStateText" AutomationProperties.AutomationId="settings.loader.state" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="LoaderRowExtra" AutomationProperties.AutomationId="settings.loader.extra" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                    <Border x:Name="LoaderRowBar" Visibility="Collapsed" Height="4" CornerRadius="2" Background="{StaticResource Line}" Margin="0,8,0,0">
+                      <Border CornerRadius="2" Background="{StaticResource Acc}" RenderTransformOrigin="0,0.5">
+                        <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
+                      </Border>
+                    </Border>
+                    <WrapPanel x:Name="LoaderRowButtons" Margin="0,10,0,0" Visibility="Collapsed">
+                      <Button x:Name="LoaderRowMain" AutomationProperties.AutomationId="settings.loader.main" Style="{StaticResource BtnPri}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowMain_Click"/>
+                      <Button x:Name="LoaderRowSecond" AutomationProperties.AutomationId="settings.loader.second" Style="{StaticResource Btn}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowSecond_Click"/>
+                      <Button x:Name="LoaderRowKeep" AutomationProperties.AutomationId="settings.loader.keep" Style="{StaticResource Btn}" Padding="14,7" Content="Keep it" Click="LoaderRowKeep_Click"/>
+                      <Button x:Name="LoaderRowMore" AutomationProperties.AutomationId="settings.loader.more" Style="{StaticResource ThIconBtn}" ToolTip="More" AutomationProperties.Name="More about the mod loader" Click="LoaderRowMore_Click">
+                        <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcMore}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      </Button>
+                    </WrapPanel>
+                  </StackPanel>
+                </DockPanel>
                 <Border x:Name="NeedBanner" AutomationProperties.AutomationId="home.need" Style="{StaticResource ThBanner}" Background="{StaticResource WarnBg}" BorderBrush="{StaticResource WarnLine}" Visibility="Collapsed">
                   <DockPanel>
                     <Button x:Name="NeedAction" AutomationProperties.AutomationId="home.need.turnOn" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn loader on" Margin="10,0,0,0" Click="TurnLoaderOn_Click"/>
@@ -419,6 +444,15 @@
               <Button x:Name="HeroAction" AutomationProperties.AutomationId="home.hero.action" Style="{StaticResource ThLink}" FontSize="14" VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed" Click="HeroAction_Click"/>
             </StackPanel>
             <TextBlock x:Name="HeroSub" AutomationProperties.AutomationId="home.hero.sub" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,4" Visibility="Collapsed"/>
+            <StackPanel x:Name="HomeLoaderExtra" AutomationProperties.AutomationId="home.loader.extra" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
+              <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcInfo}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="HomeLoaderExtraText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Border x:Name="HomeLoaderBar" Visibility="Collapsed" Width="320" Height="4" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource Line}" Margin="0,4,0,6">
+              <Border CornerRadius="2" Background="{StaticResource Acc}" RenderTransformOrigin="0,0.5">
+                <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
+              </Border>
+            </Border>
             <StackPanel x:Name="FolderLine" AutomationProperties.AutomationId="home.folder" Orientation="Horizontal" MinHeight="28">
               <TextBlock x:Name="FolderValue" AutomationProperties.AutomationId="home.folder.state" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               <Button Style="{StaticResource ThIconBtn}" Margin="8,0,2,0" Click="OpenGameFolder_Click" AutomationProperties.AutomationId="home.openFolder" ToolTip="Open the game folder" AutomationProperties.Name="Open the game folder">
@@ -429,17 +463,22 @@
               </Button>
             </StackPanel>
             <StackPanel x:Name="FactsLine" Orientation="Horizontal" MinHeight="28">
-              <TextBlock x:Name="LoaderFact" AutomationProperties.AutomationId="home.loader.fact" Text="Mod loader is on" VerticalAlignment="Center" Visibility="Collapsed"/>
+              <TextBlock x:Name="LoaderFact" AutomationProperties.AutomationId="home.loader.fact" Text="The mod loader is on" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"/>
               <Border x:Name="FactsSep" Width="1" Height="14" Background="{StaticResource BigRim}" Margin="14,0" VerticalAlignment="Center" Visibility="Collapsed"/>
               <TextBlock x:Name="GameVerTitle" AutomationProperties.AutomationId="home.game.title" VerticalAlignment="Center"/>
             </StackPanel>
           </StackPanel>
-          <Button x:Name="PlayButton" AutomationProperties.AutomationId="home.play" Style="{StaticResource ThPlay}" HorizontalAlignment="Left" Height="66" MinWidth="236" Click="Play_Click">
-            <StackPanel Orientation="Horizontal">
-              <Path x:Name="PlayIcon" Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,16,0"/>
-              <local:SpacedText x:Name="PlayText" Weight="Bold" Shade="False" VerticalAlignment="Center" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-            </StackPanel>
-          </Button>
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="PlayButton" AutomationProperties.AutomationId="home.play" Style="{StaticResource ThPlay}" HorizontalAlignment="Left" Height="66" MinWidth="236" Click="Play_Click">
+              <StackPanel Orientation="Horizontal">
+                <Path x:Name="PlayIcon" Width="24" Height="24" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                <local:SpacedText x:Name="PlayText" Weight="Bold" Shade="False" VerticalAlignment="Center" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </StackPanel>
+            </Button>
+            <!-- the second button of a mod loader card ("What changes?", "Check again") -->
+            <Button x:Name="HomeSecond" AutomationProperties.AutomationId="home.loader.second" Style="{StaticResource Btn}" FontSize="15" Padding="22,0" Height="66" Margin="14,0,0,0"
+                    Visibility="Collapsed" Click="HomeSecond_Click"/>
+          </StackPanel>
         </StackPanel>
 
         <StackPanel x:Name="HomeOn" AutomationProperties.AutomationId="home.active" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="34,0,34,26">

@@ -91,7 +91,7 @@ public partial class MainWindow
     {
         var game = _settings.GamePath;
         int gen = ++_ldrGen;
-        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; _loaderReading = false; UpdateScriptLoaderCard(); return; }
+        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; _loaderProof = null; _loaderSaved = false; _loaderReading = false; UpdateScriptLoaderCard(); return; }
         LoaderSnap snap;
         try
         {
@@ -117,8 +117,10 @@ public partial class MainWindow
         if (gen != _ldrGen) return;   // a newer check started meanwhile
         _ldr = snap;
         _loaderState = snap.Dll;
+        if (snap.Dll is { Ok: true, Card: LoaderCards.Ok }) _loaderFail = null;   // put right some other way (the guide)
         UpdateScriptLoaderCard();
         UpdatePlay(true);
+        _ = ReadLoaderProofAsync(game!);   // LoaderScreens.cs: after the state is on screen, it may take longer
     }
 
     /// <summary>The script loader card + the game version card + the "needs the loader" banner (texts only).</summary>
@@ -163,8 +165,10 @@ public partial class MainWindow
         OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
         ScriptLoaderLink.Content = link; _loaderLinkRemoves = linkRemoves;
         ScriptLoaderLink.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
+        // taking the loader out waits while the game runs
+        ScriptLoaderDll.IsEnabled = !(dllRemoves && _gameRunning == true);
+        ScriptLoaderLink.IsEnabled = !(linkRemoves && _gameRunning == true);
 
-        LoaderStateText.Text = s?.Dll?.Status ?? "Set the game folder first";
         UpdateNeedBanner();
         UpdateChips();
         UpdateBanner();

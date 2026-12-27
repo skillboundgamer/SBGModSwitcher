@@ -396,7 +396,7 @@ sealed class UiWalker
     async Task Idle() => await Task.WhenAny(W.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task, Task.Delay(1000));
 
     bool Busy() => Flag("_modChecking") || Flag("_otherLoaderBusy") || Flag("_itemsBuilding") || Flag("_loaderBusy") || Flag("_restoring")
-                   || Flag("_cleanBusy") || Flag("_setupBusy") || Flag("_applying");
+                   || Flag("_cleanBusy") || Flag("_setupBusy") || Flag("_applying") || Flag("_proofReading");
 
     async Task Settle(int ms = 60)
     {

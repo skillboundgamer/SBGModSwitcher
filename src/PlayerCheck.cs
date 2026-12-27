@@ -211,8 +211,8 @@ public partial class MainWindow
     async Task PcSettle()
     {
         await Idle();
-        for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy); i++) await Task.Delay(100);
-        if (_modChecking || _otherLoaderBusy) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
+        for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy || _proofReading); i++) await Task.Delay(100);
+        if (_modChecking || _otherLoaderBusy || _proofReading) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
         // a click starts Apply or Restore all and returns at once: wait until it is through
         bool Writing() => _restoring || _applying;
         for (int i = 0; i < 300 && Writing(); i++) await Task.Delay(100);

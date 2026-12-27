@@ -163,8 +163,10 @@ public partial class MainWindow : Window
         StartUpdateCheck();   // UpdateView.cs: once, off the UI thread (GitHub build; the Nexus build does nothing)
         GuideRefresh();   // the search may have found the game after the guide was drawn
         await CheckGameAsync();
+        bool updated = _settings.GuideDone && _settings.LastSeenVersion != AppVersionText();   // read before the check below notes this version
         _ = CleanFirstRunAsync();   // OverviewView.cs: the clean-state check, once per new app version
         StartWatch();   // GameWatch.cs
+        if (updated) _ = LoaderCardOnceAsync();   // LoaderScreens.cs
         await FirstOpenSpeedAsync();   // SpeedFirstOpen.cs: a custom walk speed in the MIO ini goes back to default, once
     }
 
@@ -176,6 +178,7 @@ public partial class MainWindow : Window
         bool ok = GameLocator.IsGameDir(path);
         PathBox.Text = ok ? path : "Not set";
         _loaderState = null;   // read again off the UI thread (OverviewView.cs); until then nothing is said about it
+        _loaderFail = null;
         _loaderReading = ok;   // and Play waits for it
         UpdateChips();
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
@@ -200,11 +203,13 @@ public partial class MainWindow : Window
         if (_saveError != null) return new("Could not save settings: " + _saveError, "Bad");
         if (!GameLocator.IsGameDir(_settings.GamePath))
             return new("Game folder not found", "Bad", "Set folder", () => { TabSettings.IsChecked = true; Browse_Click(this, new RoutedEventArgs()); });
-        // every word about the loader comes from LoaderInstall.State: one answer in the whole app
-        if (_loaderState is { Ok: false } ld)
-            return ld is { Button: { } name, Enabled: true }
-                ? new(ld.Status, "Warn", name, () => _ = GuideInstallLoaderAsync(_settings.GamePath!), true)
-                : new(ld.Status, "Warn", "Show me how", () => ShowGuide(1), true);
+        // every word about the loader comes from LoaderNow (LoaderScreens.cs): one answer in the whole app. Its button here
+        // opens the card, it never writes at once. A soft state waits behind everything else
+        var loader = LoaderNow();
+        Problem? said = loader == null ? null
+            : loader.Main == null ? new(loader.Line, "Warn", "Show me how", () => ShowGuide(1), true)
+            : new(loader.Line, loader.Bad ? "Bad" : "Warn", loader.Enabled ? loader.Main : null, () => ShowLoaderCard(first: false), true);
+        if (loader is { Soft: false } || loader is { Main: null }) return said;
         if (_restartPending.Count > 0)
             return new($"Restart the game to apply {_restartPending.Count} change{(_restartPending.Count == 1 ? "" : "s")}: "
                        + string.Join(", ", _restartPending), "Warn");
@@ -212,7 +217,7 @@ public partial class MainWindow : Window
         if (_gameRunning == true) return new("Game is running: some changes need it closed", "Warn");
         if (_clean is { IsClean: false } && TabHelp.IsChecked != true)
             return new("Some game files need a repair", "Warn", "Check and repair", OpenRepair);
-        return null;
+        return said;
     }
 
     void OpenRepair() { TabHelp.IsChecked = true; FlashCard(RepairCard); }
@@ -225,6 +230,7 @@ public partial class MainWindow : Window
         if (p != null && !OnHome) ShowBanner(p.Text, p.Tone, p.Action, p.OnAction);
         else Banner.Visibility = Visibility.Collapsed;
         UpdateHero(p);
+        PaintLoaderRow();   // Settings, card Mod loader (LoaderScreens.cs)
     }
 
     void ShowBanner(string text, string tone, string? action, Action? onAction)
@@ -326,6 +332,7 @@ public partial class MainWindow : Window
     /// <summary>The two chips of the title bar: only when there is something to say, and not on Home (its status says it).</summary>
     void UpdateChips()
     {
+        LoaderGameLook();   // the game started or closed: read the loader again (LoaderScreens.cs)
         bool folder = GameLocator.IsGameDir(_settings.GamePath), bad = !folder || _loaderState is { Ok: false };
         SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
         SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mods do not load" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
