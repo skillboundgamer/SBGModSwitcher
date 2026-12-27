@@ -101,7 +101,14 @@ public partial class MainWindow
         top.Children.Add(words);
 
         _problemDetails = Make("Details ▾", "problem.details", "Btn", () => ShowProblemDetails(_problemLog!.Visibility != Visibility.Visible));
-        var retry = Make("Try again", "problem.retry", "BtnPri", () => { if (_problem is { } p) _ = p.Retry(); });
+        Button retry = null!;
+        retry = Make("Try again", "problem.retry", "BtnPri", async () =>
+        {
+            if (_problem is not { } p) return;
+            retry.IsEnabled = false;   // a second click must not start a second Apply
+            try { await p.Retry(); }
+            finally { retry.IsEnabled = true; }
+        });
         var report = Make("Report", "problem.report", "Btn", () => OpenReport());
         var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(retry, Dock.Right);

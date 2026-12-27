@@ -15,9 +15,10 @@ public sealed record HistoryEntry(DateTime When, string Text, string Icon, bool 
 public static class History
 {
     static readonly Regex Line = new(@"^(?<d>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  (?<t>.*)$", RegexOptions.Compiled);
-    static readonly Regex Failed = new(@"^(?<n>[^:]+?)(?: -> (?<l>[^:]+))?: FAILED: ", RegexOptions.Compiled);
-    static readonly Regex Applied = new(@"^(?<n>[^:]+?) -> (?<l>[^:]+): done(?:,|$)", RegexOptions.Compiled);
-    static readonly Regex Tweaked = new(@"^(?<n>[^:]+): done(?:,|$)", RegexOptions.Compiled);
+    // a mod or option name may hold ": " ("Thor Tweaks: cape"): the name runs up to the app's own words
+    static readonly Regex Failed = new(@"^(?<n>.+?)(?: -> (?<l>.+?))?: FAILED: ", RegexOptions.Compiled);
+    static readonly Regex Applied = new(@"^(?<n>.+?) -> (?<l>.+?): done(?:,|$)", RegexOptions.Compiled);
+    static readonly Regex Tweaked = new(@"^(?<n>.+?): done(?:,|$)", RegexOptions.Compiled);
     static readonly Regex Installed = new(@"^installed (?<t>.+?) (?<v>\d[\w.\-]*) \([^()]*(?:\([^()]*\)[^()]*)*\)$", RegexOptions.Compiled);
     static readonly Regex Removed = new(@"^removed (?<t>.+?) (?<v>\d[\w.\-]*)(?: \(a mod was left as it was\))?$", RegexOptions.Compiled);
 
@@ -69,12 +70,15 @@ public static class History
         if (t.StartsWith("UNEXPECTED ERROR", StringComparison.Ordinal)) return ("The app had an error", "IcWarn", true);
         if (t == "Repair done") return ("Original game files put back", "IcUndo", false);
         if (t.StartsWith("Repair failed", StringComparison.Ordinal)) return ("Repair did not work", "IcWarn", true);
-        if (t.StartsWith("Update ", StringComparison.Ordinal) && t.Contains(": downloaded")) return ($"App updated to {t[7..t.IndexOf(':')]}", "IcRefresh", false);
+        // a download is not yet an update: only the updater's own words after the restart say how it ended
+        if (t.StartsWith("Update failed: ", StringComparison.Ordinal)) return ("The app update did not work", "IcWarn", true);
+        if (t.StartsWith("Update installed", StringComparison.Ordinal)) return ("App updated", "IcRefresh", false);
+        if (t.StartsWith("Update ", StringComparison.Ordinal) && t.IndexOf(": downloaded", StringComparison.Ordinal) is > 7 and var u)
+            return ($"Update {t[7..u]} downloaded", "IcRefresh", false);
 
-        if (t.StartsWith("install ", StringComparison.Ordinal) && t.Contains(" failed: "))
-            return ($"{t[8..t.IndexOf(" failed: ", StringComparison.Ordinal)]} could not be added", "IcWarn", true);
-        if (t.StartsWith("remove ", StringComparison.Ordinal) && t.Contains(" failed: "))
-            return ($"{t[7..t.IndexOf(" failed: ", StringComparison.Ordinal)]} could not be removed", "IcWarn", true);
+        int failed = t.IndexOf(" failed: ", StringComparison.Ordinal);
+        if (t.StartsWith("install ", StringComparison.Ordinal) && failed > 8) return ($"{t[8..failed]} could not be added", "IcWarn", true);
+        if (t.StartsWith("remove ", StringComparison.Ordinal) && failed > 7) return ($"{t[7..failed]} could not be removed", "IcWarn", true);
         if (t.StartsWith("remove ", StringComparison.Ordinal) && t.EndsWith(": a mod could not be turned off", StringComparison.Ordinal))
             return ($"{t[7..t.LastIndexOf(':')]} could not be removed", "IcWarn", true);
         if (Installed.Match(t) is { Success: true } i)
@@ -116,12 +120,17 @@ public partial class MainWindow
     bool OptionIsOff(string name, string option) =>
         _catalog?.Groups.FirstOrDefault(g => g.Name == name) is { } g ? g.Presets[g.Vanilla].Label == option : option is "Off";
 
-    /// <summary>The first words of an Activity line in plain form (the report panel says what is in it already).</summary>
-    string PlainLine(string line)
+    /// <summary>A failed change in plain words (the report panel says what is in it already). Its lines may begin with
+    /// detail lines, and the window's own lines carry no date.</summary>
+    string PlainLine(IReadOnlyList<string> lines)
     {
-        var e = History.Read(new[] { line }, OptionIsOff);
-        if (e.Count > 0) return e[0].Text + ".";
-        var t = line.Trim();
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            var l = lines[i].TrimEnd();
+            var dated = l.Length > 8 && l[2] == ':' && l[5] == ':' ? "2000-01-01 " + l : l;
+            if (History.Read(new[] { dated }, OptionIsOff) is [var e, ..]) return e.Text + ".";
+        }
+        var t = lines[^1].Trim();
         return t.Length > 90 ? t[..90] + "…" : t;
     }
 

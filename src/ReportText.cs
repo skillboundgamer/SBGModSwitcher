@@ -30,28 +30,31 @@ public static class ReportText
     {
         if (string.IsNullOrEmpty(text)) return "";
         text = Email.Replace(text, "<EMAIL>");   // first: an address often holds the user name
-        var pairs = new List<(string Folder, string Tag, bool Whole)>();
-        void Known(string? folder, string tag, bool whole = false)
+        var pairs = new List<(string Folder, string Tag, string After)>();
+        void Known(string? folder, string tag, string after)
         {
             var f = folder?.Trim().TrimEnd('\\', '/') ?? "";
-            if (f.Length > 3) pairs.Add((f, tag, whole));   // never a drive root: it would swallow every path on that drive
+            if (f.Length > 3) pairs.Add((f, tag, after));   // never a drive root: it would swallow every path on that drive
         }
-        Known(gameDir, "<GAME>");
-        Known(userDir, "<USER>");
-        foreach (var (f, tag) in folders ?? Array.Empty<(string, string)>()) Known(f, tag, whole: true);
+        // a known folder is replaced only where it ends: "C:\Users\Brun" must not turn "C:\Users\Brunhild Quist\a" into
+        // "<USER>hild Quist\a", and "E:\Mods" not "E:\Mods of Jane\a.zip" into "<MODS> of Jane\a.zip". What is left is
+        // taken out whole by the rules below. The game folder may also be followed by words ("... closed"), as long as
+        // no further backslash says that they are part of a longer folder name.
+        const string Ends = @"(?=$|[\\/""'\r\n,;:)\]|<>]|\.(?=\s|$))";
+        Known(gameDir, "<GAME>", Ends[..^1] + @"|\s(?![^\\/\r\n]*[\\/]))");
+        Known(userDir, "<USER>", Ends);
+        foreach (var (f, tag) in folders ?? Array.Empty<(string, string)>()) Known(f, tag, Ends);
         // longest first: one of these folders is often inside another
-        foreach (var (p, tag, whole) in pairs.OrderByDescending(x => x.Folder.Length))
+        foreach (var (p, tag, after) in pairs.OrderByDescending(x => x.Folder.Length))
             foreach (var spelling in new[] { p.Replace("\\", "\\\\"), p, p.Replace('\\', '/') })   // doubled backslashes: Lua / JSON errors
-                // whole = only the folder itself: "E:\Mods" must not turn "E:\Mods of Jane\a.zip" into "<MODS> of Jane\a.zip"
-                // (that one is left to the drive rule below, which takes all of it out)
-                text = !whole ? text.Replace(spelling, tag, StringComparison.OrdinalIgnoreCase)
-                              : Regex.Replace(text, Regex.Escape(spelling) + @"(?=$|[\\/""'\r\n,;:)\]])", tag.Replace("$", "$$"),
-                                              RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline, Limit);
-        if (!string.IsNullOrWhiteSpace(pcName) && pcName!.Length > 2)
-            text = Regex.Replace(text, @"(?<![A-Za-z0-9])" + Regex.Escape(pcName) + @"(?![A-Za-z0-9])", "<PC>",
-                                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Limit);
-        if (!string.IsNullOrWhiteSpace(userName) && userName!.Length > 2)
-            text = text.Replace(userName, "<USER>", StringComparison.OrdinalIgnoreCase);
+                text = Regex.Replace(text, Regex.Escape(spelling) + after, tag.Replace("$", "$$"),
+                                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline, Limit);
+        // a name, but never inside a placeholder of ours (a login "User" or "Game") and never the "Users" folder itself
+        string Name(string s, string name, string tag, string before, string behind) =>
+            Regex.Replace(s, @"(?<keep><[A-Z0-9 ]{2,20}>|(?<![A-Za-z0-9])(?i:Users)(?=[\\/]))|" + before + "(?i:" + Regex.Escape(name) + ")" + behind,
+                          m => m.Groups["keep"].Success ? m.Value : tag, RegexOptions.CultureInvariant, Limit);
+        if (!string.IsNullOrWhiteSpace(pcName) && pcName!.Length > 2) text = Name(text, pcName!, "<PC>", "(?<![A-Za-z0-9])", "(?![A-Za-z0-9])");
+        if (!string.IsNullOrWhiteSpace(userName) && userName!.Length > 2) text = Name(text, userName!, "<USER>", "", "");
         text = UsersDir.Replace(text, "${head}<USER>");   // before the drive rule: "john.smith" would look like a file name
         var users = text;
         text = UserPath.Replace(users, m => UnderUser(m, quoted: m.Index > 0 && users[m.Index - 1] == '\''));
@@ -68,7 +71,7 @@ public static class ReportText
     // one backslash, a doubled one (Lua / JSON error texts) or a forward slash
     const string Sep = @"(?:\\{1,2}|/)";
     // one part of a path: everything Windows allows in a name, plus the placeholders the earlier rules put in
-    const string Part = @"(?:<USER>|<PC>|[^\\/:*?""<>|\r\n])*";
+    const string Part = @"(?:<USER>|<PC>|<EMAIL>|[^\\/:*?""<>|\r\n])*";
 
     static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
     static Regex Rx(string p) => new(p, RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Limit);
@@ -78,24 +81,26 @@ public static class ReportText
     static readonly Regex UsersDir = Rx(@"(?<![A-Z0-9])(?<head>Users" + Sep + @")(?!<USER>)[^\\/:*?""<>|\r\n]+");
     // like Part, but it stops where a second drive path starts ("C:\a\b.txt to 'E:\x'"), so that one is found by its own
     // match and not half eaten (its drive letter would count as part of the first path)
-    const string DrivePart = @"(?:(?!(?<![A-Z0-9])[A-Z]:[\\/])(?:<USER>|<PC>|[^\\/:*?""<>|\r\n]))*";
+    const string DrivePart = @"(?:(?!(?<![A-Z0-9])[A-Z]:[\\/])(?:<USER>|<PC>|<EMAIL>|[^\\/:*?""<>|\r\n]))*";
     static readonly Regex DrivePath = Rx(@"(?<![A-Z0-9])[A-Z]:" + Sep + "(?:" + DrivePart + Sep + ")*(?<tail>" + DrivePart + ")");
     // like Part, but it stops where the next path starts (a drive, or "<USER>\" after a space or quote), so that path
     // is still found by its own rule
-    const string UserPart = @"(?:(?!(?<=[\s""'(\[=,;])<USER>[\\/]|(?<![A-Z0-9])[A-Z]:[\\/])(?:<USER>|<PC>|[^\\/:*?""<>|\r\n]))*";
+    const string UserPart = @"(?:(?!(?<=[\s""'(\[=,;])<USER>[\\/]|(?<![A-Z0-9])[A-Z]:[\\/])(?:<USER>|<PC>|<EMAIL>|[^\\/:*?""<>|\r\n]))*";
     // a path under the user folder; "<USER>" inside a longer name (a name that is part of a word) does not start one
     static readonly Regex UserPath = Rx(@"(?<![A-Z0-9_\-])<USER>" + Sep + "(?<rest>(?:" + UserPart + Sep + ")*(?<tail>" + UserPart + "))");
     static readonly Regex AppData = Rx(@"^AppData(?:[\\/'),;\]]|$)");
     static readonly Regex ClosingQuote = Rx(@"'(?![\p{L}\p{N}])");   // not the one in "Carol's"
     // \\server\share, also JSON-doubled and \\?\UNC\server\share; only where a path can start, so "mod\\x.lua" and
     // "<GAME>\\mod" stay
-    static readonly Regex Share = Rx(@"(?<![^\s""'(\[{=,;:])\\{2,4}(?:[?.]\\{1,2}UNC\\{1,2}|(?![?.]\\))[A-Z0-9_$\-][A-Z0-9_.$\-]*"
+    static readonly Regex Share = Rx(@"(?<![^\s""'(\[{=,;:])\\{2,4}(?:[?.]\\{1,2}UNC\\{1,2}|(?![?.]\\))[\p{L}\p{N}_$\-][\p{L}\p{N}_.$\-]*"
                                      + @"(?:\\{1,2}(?<seg>" + Part + "))*");
     // the mod loader's own drive for the game's mod\ folder ("z:\int9\...\main.lua" in its logs): nothing of the
     // player's, and the script's folder is a fact the report needs
     static readonly Regex LoaderDrive = Rx(@"(?<![A-Z0-9])z:\\{1,2}(?=int9\\)");
     static readonly Regex SteamId = Rx(@"(?<!\d)7656119\d{10}(?!\d)");
-    static readonly Regex FileLike = Rx(@"\.[A-Z0-9_]{1,10}(?![A-Z0-9_])");
+    // a file, by an ending a game, a mod or this app really uses: "jane.smith" is a folder with a name, not a file. Nothing
+    // before the ending may close a quote or start a new part of the sentence ("Jane Smith' (a.wad)" is no file name)
+    static readonly Regex FileLike = Rx(@"^[^,;'\]]*\.(?:7z|bak|bank|bik|bin|bnk|cfg|cs|dat|dcb|dll|dmp|exe|ini|json|lnk|lodpack|log|lua|mp4|old|original|pak|pdb|png|jpg|rar|sbg_original|sav|texpack|tmp|toc|txt|visualscript|wad|wem|xml|zip)(?![A-Z0-9_])");
     static readonly char[] TailEnds = { ',', ';', ')', ']', '\'' };
 
     /// <summary>A path under the user folder: AppData paths stay (the apps' own folders), every other one becomes
@@ -120,10 +125,10 @@ public static class ReportText
     static string Shortened(string tag, string tail, bool endsWithSep)
     {
         if (tail.Length == 0) return endsWithSep ? tag + "\\" : tag;
-        if (tail[0] == '<') return tag + "\\" + tail;
-        int cut = tail.IndexOfAny(TailEnds);
-        // a file name may hold brackets ("save (2).bin"): look for the extension first
+        // a file name may hold brackets ("save (2).bin"): look for the ending first
         if (FileLike.IsMatch(tail)) return tag + "\\" + tail;
+        if (tail[0] == '<') return tag + "\\" + tail[..(tail.IndexOf('>') + 1)];   // a name we already took out
+        int cut = tail.IndexOfAny(TailEnds);
         return cut < 0 ? tag : tag + tail[cut..];
     }
 

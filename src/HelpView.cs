@@ -21,6 +21,7 @@ public partial class MainWindow
     Button? _reportCopy, _reportDiscord;
     TextBlock? _reportStatus;
     string _reportWords = "";           // what the player typed: it stays when the panel is closed by mistake
+    bool _reportCopied;                 // the report went to the clipboard
     IReadOnlyList<string>? _reportAbout;   // the Activity lines of the failed change the report is about; null = none
     IInputElement? _reportBack;         // where the keyboard goes when the panel closes
     int _reportBuild;                   // a slow build of a closed or changed report is thrown away
@@ -94,6 +95,7 @@ public partial class MainWindow
     {
         if (_report == null) return;
         _reportBuild++;
+        if (_reportCopied) { _reportWords = ""; _reportCopied = false; }
         ((Grid)_report.Parent).Children.Remove(_report);
         _report = null; _reportNote = _reportText = null; _reportCopy = _reportDiscord = null; _reportStatus = null;
         (_reportBack as UIElement)?.Focus();
@@ -144,7 +146,7 @@ public partial class MainWindow
         if (_reportAbout is { Count: > 0 } about)
             body.Children.Add(new TextBlock
             {
-                Text = "This is in the report already: " + PlainLine(about[0]), Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
+                Text = "This is in the report already: " + PlainLine(about), Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
             });
         body.Children.Add(new TextBlock { Text = "What happened?", Margin = new Thickness(0, 0, 0, 6) });
         _reportNote = new TextBox
@@ -208,16 +210,17 @@ public partial class MainWindow
     void CopyReport(bool discord)
     {
         if (_reportText == null) return;
+        try { Clipboard.SetText(_reportText.Text); }   // exactly what is on screen
+        catch (Exception ex) { ShowToast("Could not copy: " + ex.Message, "Bad"); return; }
+        _reportCopied = true;   // the words are used up when the panel closes
+        if (!discord) { if (_reportStatus != null) _reportStatus.Text = "Report copied"; return; }
+        CloseReport();
         try
         {
-            Clipboard.SetText(_reportText.Text);   // exactly what is on screen
-            if (!discord) { if (_reportStatus != null) _reportStatus.Text = "Report copied"; return; }
-            CloseReport();
-            _reportWords = "";
+            Process.Start(new ProcessStartInfo(Edition.SafeUrl(ReportText.DiscordInvite)) { UseShellExecute = true })?.Dispose();
             ShowToast(ReportText.Hint, "Acc");
             Log(ReportText.Hint);
-            Process.Start(new ProcessStartInfo(Edition.SafeUrl(ReportText.DiscordInvite)) { UseShellExecute = true })?.Dispose();
         }
-        catch (Exception ex) { ShowToast("Could not copy: " + ex.Message, "Bad"); }
+        catch (Exception ex) { ShowToast("Copied, but Discord did not open: " + ex.Message, "Warn"); }
     }
 }

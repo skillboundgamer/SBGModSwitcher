@@ -327,7 +327,7 @@ public partial class MainWindow
         CleanCheck.IsEnabled = CleanRepair.IsEnabled = true;
         foreach (var l in lines) Log("  " + l.Replace('\t', ' '));
         bool refused = lines.Count == 1 && lines[0] == CleanState.RefusedLine;
-        if (!refused && lines.Count > 0) Log("Repair done", "Ok");   // the History names it (HistoryView.cs)
+        if (lines.Any(l => !l.StartsWith("skipped", StringComparison.Ordinal) && l != CleanState.RefusedLine)) Log("Repair done", "Ok");   // the History names it
         if (refused) { Log("Repair: close the game first. Nothing was changed.", "Warn"); }
         var summary = refused ? "Close the game first. Nothing was changed."
             : string.Join("\n", lines.Take(6).Select(l => l.Replace('\t', ' '))) + (lines.Count > 6 ? $"\nand {lines.Count - 6} more (see the activity log)" : "");
