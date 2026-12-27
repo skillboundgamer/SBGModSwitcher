@@ -33,8 +33,8 @@ public sealed record LoaderState(LoaderKind Kind, bool Ok, string Title, string 
 public static class LoaderInstall
 {
     /// <summary>The player build in loader\ (switcher2\loader; tests compare it with the file and the build manifest).</summary>
-    public const string PlayerVersion = "0.9.9";
-    public const string PlayerSha = "c1c915ed7dc1f494655d9764493e4e2a67c7b49e3d873c74f175d0bbf8e1d15f";
+    public const string PlayerVersion = "0.9.24";
+    public const string PlayerSha = "50e7129d09d4bf1a1c375d1228cd44107acceff577056f75c584d035e8bcd0aa";
 
     public static string How => LoaderCards.All["noloader"].Text;
     public const string OtherLoaderText = "Another mod loader is in your game. Our mods need the SBG loader. Remove the other one first.";
