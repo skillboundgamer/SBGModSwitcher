@@ -153,12 +153,17 @@ public partial class MainWindow
     }
 }
 
-/// <summary>What Living and Lite cost, as measured: the whole app, window 1180x760, private memory in MB.</summary>
+/// <summary>
+/// What Living and Lite cost, as measured 2026-12-27: the whole app, window 1180x760, private memory in MB. Up to 150 % the starts differ
+/// by less than 10 MB. From 175 % on the graphics driver keeps many pictures as big as the window in some starts and not in others:
+/// Living is the highest that was seen there (without them 300 to 370).
+/// </summary>
 static class LivingCost
 {
     /// <summary>Lite comes first where Living needs more than this on top of it.</summary>
     const int TooMuch = 100;
-    static readonly (double Scale, double Living, double Lite)[] Measured = { (1, 180, 170), (2.25, 560, 210) };
+    static readonly (double Scale, double Living, double Lite)[] Measured =
+        { (1, 180, 137), (1.25, 276, 177), (1.5, 280, 187), (1.75, 520, 193), (2, 550, 199), (2.25, 570, 230) };
 
     static (double Living, double Lite) Between(double scale)
     {
