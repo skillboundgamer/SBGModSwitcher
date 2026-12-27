@@ -184,7 +184,7 @@ public partial class MainWindow
                     case "guide-next": PcClick(_guideFoot!.Children.OfType<Button>().Last(), "guide next"); break;   // Next or Finish
                     case "guide-skip": PcClick(_guideFoot!.Children.OfType<Button>().First(), "guide skip"); break;
                     case "game-look": await CheckGameAsync(); break;   // the watcher's look at the running programs
-                    case "dialog-keys": PcDialogKeys(); break;
+                    case "dialog-keys": await PcDialogKeys(); break;
 #if !SBG_NEXUS
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
@@ -214,7 +214,7 @@ public partial class MainWindow
 
     /// <summary>Opens a real question and a real loader panel and works each with the keyboard: close the window (must not
     /// close), Tab from the safe button, Enter.</summary>
-    void PcDialogKeys()
+    async Task PcDialogKeys()
     {
         static string Focused() => Keyboard.FocusedElement is DependencyObject d ? AutomationProperties.GetAutomationId(d) : "-";
         void Press(Key key) => InputManager.Current.ProcessInput(
@@ -229,7 +229,7 @@ public partial class MainWindow
         {
             string first = "-", second = "-";
             bool stayed = false;
-            Dispatcher.InvokeAsync(async () =>
+            var keys = Dispatcher.InvokeAsync(async () =>   // runs inside the panel's own message loop
             {
                 await Task.Delay(300);
                 Close();
@@ -243,6 +243,7 @@ public partial class MainWindow
                 if (DialogOpen) Press(Key.Escape);   // never leave the test window waiting
             }, DispatcherPriority.ApplicationIdle);
             var said = open();
+            await await keys;   // its last look (the Esc) must not reach the next panel
             PlayerCheckNotes.Add($"dialog-{name}\t{first} > {second} > {said}, window stayed={stayed}");
         }
     }
