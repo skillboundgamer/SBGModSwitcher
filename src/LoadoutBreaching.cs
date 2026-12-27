@@ -14,17 +14,21 @@ public partial class MainWindow
     /// <summary>How many normal glyphs fit: 14 with Penalty of Breaching, else 15.</summary>
     int LoMaxGlyphs => LoBreachingOn ? Loadout.MaxGlyphsBreaching : Loadout.MaxGlyphs;
 
-    /// <summary>The check box under the glyph counter in the card header.</summary>
-    void BuildBreachingBox(StackPanel titles)
+    /// <summary>The check box under the diamonds of the editor.</summary>
+    void BuildBreachingBox(Panel host)
     {
+        var words = new StackPanel();
+        words.Children.Add(new TextBlock { Text = "Penalty of Breaching" });
+        words.Children.Add(new TextBlock { Text = "The game puts it into one glyph slot, so 14 fit.", FontSize = 12.5, Foreground = Brush("Dim") });
         _loBreaching = new CheckBox
         {
-            Content = "Use Penalty of Breaching", FontSize = 12, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            Content = words, HorizontalAlignment = HorizontalAlignment.Left,
             ToolTip = "The game puts Penalty of Breaching into one glyph slot after the door: max 14 glyphs",
         };
+        System.Windows.Automation.AutomationProperties.SetName(_loBreaching, "Use Penalty of Breaching");
         _loBreaching.Checked += (_, _) => LoBreachingChanged();
         _loBreaching.Unchecked += (_, _) => LoBreachingChanged();
-        titles.Children.Add(_loBreaching);
+        host.Children.Add(_loBreaching);
     }
 
     void LoBreachingChanged()
