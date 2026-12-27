@@ -36,6 +36,7 @@ public partial class MainWindow
     {
         var g = c.Group;
         if (g.Presets[index].Disabled) return;
+        if (LoaderHoldsPick(g, index)) return;   // the mod loader blocks: the card says why (LoaderScreens.cs)
         bool isOnDisk = _active.TryGetValue(g.Id, out var cur) && cur == index;
         // a King's Grave preset and the Lab figures write the same script: the newer edit wins
         if (g.Id == "kings" && _extra.TryGetValue("figures", out var fig)) fig.Revert();
