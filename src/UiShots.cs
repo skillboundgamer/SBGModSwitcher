@@ -180,6 +180,14 @@ public partial class MainWindow
             tab.IsChecked = true;
             await ShotSettle();
             await ShotAsync("tab-" + name, full: true);
+            // the loadout editor is a page of its own behind "Edit loadout" (LoadoutEditor.cs)
+            if (tab == TabValhalla && _loadoutRoot is { Visibility: Visibility.Visible })
+            {
+                LoOpenEditor();
+                await ShotSettle();
+                await ShotAsync("tab-" + name + "-loadout");
+                LoCloseEditor();
+            }
         }
         TabOverview.IsChecked = true;
     }
