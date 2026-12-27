@@ -324,7 +324,6 @@ public static class GameStart
         var start = steam ? new ProcessStartInfo(SteamUrl) { UseShellExecute = true }
                           : new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = game };
         Process.Start(start)?.Dispose();
-        LoaderProof.Played(game);
         return steam ? "Play: asked Steam to start the game" : "Play: started GoWR.exe";
     }
 }

@@ -142,7 +142,20 @@ public sealed partial class ModApplier
             foreach (var line in Loader.Install(_game, _data))
                 if (line.Contains(" <- ")) Changed(r, line); else r.Log.Add(line);
         }
+        bool had = Group != null && LoaderParts.Has(_game, Group);
         LoaderFirst(info, r);
+        try { Steps(p, r); }
+        catch (Exception)
+        {
+            if (!TurningOff && Group != null && !had) LoaderParts.Drop(_game, Group, _gameRunning());   // it did not go on: it wants nothing from the loader
+            throw;
+        }
+        if (TurningOff && Group != null) foreach (var l in LoaderParts.Off(_game, Group, _gameRunning())) { Changed(r, l); r.FullRestart = true; }
+        return r;
+    }
+
+    void Steps(ModPreset p, ApplyResult r)
+    {
         foreach (var s in p.Steps)
         {
             switch (s[0])
@@ -198,8 +211,6 @@ public sealed partial class ModApplier
             }
         }
         if (!_m.Matches(p)) throw new IOException("read-back failed: the files do not match the preset after applying it");
-        if (TurningOff && Group != null) foreach (var l in LoaderParts.Off(_game, Group, _gameRunning())) { Changed(r, l); r.FullRestart = true; }
-        return r;
     }
 
     static void Changed(ApplyResult r, string line) { r.Log.Add(line); r.NoChange = false; }

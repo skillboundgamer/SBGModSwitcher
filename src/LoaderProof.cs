@@ -48,7 +48,8 @@ public static class LoaderProof
 
     /// <summary>The app changed the loader or its settings: an older start proves nothing about it.</summary>
     public static void Changed(string game) => Save(game, t => t.Changed = DateTime.Now);
-    /// <summary>The game was started: the Play button (now), or the app saw it run (at = when that program started).</summary>
+    /// <summary>The app saw the game run (at = when that program started). The Play button alone notes nothing: it only asks Steam, and a
+    /// start nobody saw (cancelled, or Steam downloads an update first) is never called a fault.</summary>
     public static void Played(string game, DateTime? at = null) => Save(game, t => t.Played = at ?? DateTime.Now);
 
     /// <summary>The watcher found a GoWR.exe: noted when it is the one of this folder. Its own start time counts, not the moment it was seen
@@ -65,8 +66,8 @@ public static class LoaderProof
 
     // ---------- the log ----------
 
-    /// <summary>The lines from the last start of GoWR.exe to the end; empty = none found.</summary>
-    static List<string> LastStart(string path)
+    /// <summary>The lines from the last start of GoWR.exe to the end; empty = none found; null = none in the last 8 MB of a longer log.</summary>
+    static List<string>? LastStart(string path)
     {
         try
         {
@@ -81,7 +82,8 @@ public static class LoaderProof
                 if (take < f.Length && lines.Count > 0) lines.RemoveAt(0);   // cut in the middle
                 int at = lines.FindLastIndex(IsGame);
                 if (at >= 0) return lines.GetRange(at, lines.Count - at);
-                if (take == f.Length || take == MaxBytes) return new();
+                if (take == f.Length) return new();
+                if (take == MaxBytes) return null;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(); }
@@ -97,11 +99,13 @@ public static class LoaderProof
         var since = changed ?? times.Changed;
         var play = played ?? times.Played;
         if (play > today.AddMinutes(-StartTakes)) play = default;   // that start is still on its way: no line yet is no fault
-        var block = LastStart(Path.Combine(game, "mod", "sbg_loader.log"));
+        var found = LastStart(Path.Combine(game, "mod", "sbg_loader.log"));
+        var block = found ?? new();
         DateTime? start = block.Count > 0 && DateTime.TryParseExact(HeadRx.Match(block[0]).Groups[1].Value, "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
 
         Result Say(string card, string? line = null) => new(card, line ?? LoaderCards.All[card].Line ?? LoaderCards.All[card].Title, LoaderCards.All[card].Button, block);
 
+        if (found == null) return Say("norun");   // the log is longer than what is read: not seen, no fault
         if (start == null || start < since)
             return play > since && (start == null || play > start) ? Say("pnolog") : Say("norun");
         if (play > start.Value.AddMinutes(1)) return Say("pnolog");   // a later start left no line
@@ -117,12 +121,15 @@ public static class LoaderProof
         if (Part("scripts: OFF")) return Say("poff");
         if (LoaderParts.Needed(game).FirstOrDefault(p => p.Proof.Length > 0 && !Part(p.Proof)) is { } miss)
             return Say("ppart", miss.Name == "attack" ? null : $"{char.ToUpperInvariant(miss.Words[0])}{miss.Words[1..]} are off");
-        if (next < 0 ? parts.Count == block.Count && !block.Any(l => l.Contains(" file \"", StringComparison.Ordinal)) : rest.Count == 0) return Say("pcrash");
 
         var clock = start.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+        bool prints = SbgLoader.IniOn(game, "print");   // the player can switch the scripts' own lines off: then nothing more comes, and that is no fault
+        if (prints && (next < 0 ? !block.Any(l => l.Contains(" file \"", StringComparison.Ordinal)) : rest.Count == 0))
+            // the first line of the game comes seconds after the loader's: a start that is still young, or a game that runs, did not close
+            return start.Value.AddMinutes(StartTakes) > today || Loader.GameRunning(game) ? Say("early", $"The loader ran at {clock}. Load a save to start the mods.") : Say("pcrash");
         var live = block.Select(l => Regex.Match(l, @"^\[SBG\] live\.lua loaded, version (.+)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim();
         bool ourLive = Loader.Mine(game).Any(r => r.Game.Equals(@"mod\live.lua", StringComparison.OrdinalIgnoreCase));
-        if (live == null && File.Exists(Path.Combine(game, "mod", "live.lua"))) return Say("early", $"The loader ran at {clock}. Load a save to start the mods.");
+        if (prints && live == null && File.Exists(Path.Combine(game, "mod", "live.lua"))) return Say("early", $"The loader ran at {clock}. Load a save to start the mods.");
         if (live != null && ourLive && !OursRx.IsMatch(live)) return Say("pscript");
 
         var (loaded, failed) = Mods(game, dataRoot, block);

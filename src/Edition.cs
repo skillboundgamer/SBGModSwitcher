@@ -90,7 +90,7 @@ public sealed class Edition
         ed.Groups = (ed.Groups ?? new()).Where(g => !string.IsNullOrEmpty(g)).ToList();
         ed.Tabs = (ed.Tabs ?? new()).Where(t => !string.IsNullOrEmpty(t)).ToList();
         ed.Discord ??= ""; ed.Nexus ??= "";
-        if (ed.NeedsLoader is { } need) { need.Version ??= ""; need.Parts = (need.Parts ?? new()).Where(p => !string.IsNullOrEmpty(p)).ToList(); }
+        if (ed.NeedsLoader is { } need) { need.Version ??= ""; need.Parts = (need.Parts ?? new()).Where(p => !string.IsNullOrEmpty(p)).Distinct().ToList(); }
         ed.Plugins = (ed.Plugins ?? new()).Where(p => p != null).ToList();
         foreach (var p in ed.Plugins) p.File ??= "";
         if (ed.Title.Length == 0 || ed.Groups.Count == 0)

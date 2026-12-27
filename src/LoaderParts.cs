@@ -38,7 +38,7 @@ public static class LoaderParts
     };
 
     public const string PluginsFile = @"mod\sbg_plugins.lua";
-    static readonly Regex PluginRx = new(@"^sbg_[A-Za-z0-9_]+\.lua$");
+    static readonly Regex PluginRx = new(@"^sbg_[A-Za-z0-9_]+\.lua\z");
 
     public static Part? Find(string name)
     {
@@ -110,8 +110,27 @@ public static class LoaderParts
     static IEnumerable<(string Id, string Section, string Key, string Value)> Keys(IEnumerable<string> parts) =>
         parts.Select(Find).Where(p => p != null).SelectMany(p => p!.Keys).Select(k => (k.Section + "." + k.Key, k.Section, k.Key, k.Value));
 
-    /// <summary>The mods that are on and stop without our loader, by name.</summary>
-    public static List<string> Users(string game) => Load(game).Wants.Where(w => w.NeedsOurs).Select(w => w.Name).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+    /// <summary>The mods that are on and stop without our loader, by name. A mod whose files the player took out by hand is off.</summary>
+    public static List<string> Users(string game) => Load(game).Wants.Where(w => w.NeedsOurs && !IsOff(game, w)).Select(w => w.Name).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+    static bool IsOff(string game, Want w)
+    {
+        try
+        {
+            var root = Path.Combine(Packs.Dir, w.Pack);
+            return PackClash.GroupsOf(root, w.Pack).FirstOrDefault(g => g.Id == w.Group) is { } g && new ModMatcher(game, root).Check(g, true) == g.Vanilla;
+        }
+        catch (Exception ex) when (ex is IOException or PackError or InvalidDataException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>The book knows this mod as on.</summary>
+    internal static bool Has(string game, ModGroup g) => Load(game).Wants.Any(w => (w.Pack, w.Group) == (g.PackId, g.Id));
+
+    /// <summary>Turning it on failed at one of its files: it wants nothing.</summary>
+    internal static void Drop(string game, ModGroup g, bool running)
+    {
+        try { Off(game, g, running); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the reason of the failure before is the one to say
+    }
 
     /// <summary>The parts the mods that are on need.</summary>
     public static List<Part> Needed(string game) => Load(game).Wants.SelectMany(w => w.Parts).Distinct().Select(Find).OfType<Part>().ToList();
@@ -172,8 +191,13 @@ public static class LoaderParts
         var b = Load(game);
         if (b.Wants.RemoveAll(w => (w.Pack, w.Group) == (g.PackId, g.Id)) == 0) return new();
         Save(game, b);
-        WritePlugins(game, b);
-        return Settle(game, running);
+        // off always works: a list or a setting that cannot be written now never stops it
+        string? late = null;
+        try { WritePlugins(game, b); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { late = $"{PluginsFile}: could not be written now ({ex.GetType().Name}), a script that is not there is skipped"; }
+        var log = Settle(game, running);
+        if (late != null) log.Add(late);
+        return log;
     }
 
     /// <summary>Settings nobody wants any more go back to the player's own value.</summary>
@@ -188,7 +212,12 @@ public static class LoaderParts
         if (running) { log.Add("Mod loader: its settings go back when the game is closed (the next Apply does it)"); return log; }
         if (File.Exists(Path.Combine(game, SbgLoader.Ini)))
         {
-            LoaderConfig.SetMany(game, free.Select(kv => (kv.Key[..kv.Key.IndexOf('.')], kv.Key[(kv.Key.IndexOf('.') + 1)..], kv.Value)));
+            try { LoaderConfig.SetMany(game, free.Select(kv => (kv.Key[..kv.Key.IndexOf('.')], kv.Key[(kv.Key.IndexOf('.') + 1)..], kv.Value))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.Add($"{SbgLoader.Ini}: your own settings could not be put back now, the next Apply tries again ({ex.GetType().Name})");
+                return log;
+            }
             log.Add("Mod loader: your own settings are back");
         }
         foreach (var kv in free) b.Before.Remove(kv.Key);

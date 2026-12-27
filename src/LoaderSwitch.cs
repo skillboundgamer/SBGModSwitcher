@@ -60,7 +60,7 @@ public static class LoaderSwitch
     public static bool Half(string game) => Load(game) is { Done: false };
 
     /// <summary>A GoWR MIO lies in the safe place and can be put back.</summary>
-    public static bool CanGoBack(string game) => Load(game) is { } j && (File.Exists(Path.Combine(j.Safe, Winmm)) || File.Exists(Path.Combine(game, Winmm)));
+    public static bool CanGoBack(string game) => Load(game) is { } j && (Is(Path.Combine(game, Winmm), j.WinmmSha) || Is(Path.Combine(j.Safe, Winmm), j.WinmmSha));
 
     /// <summary>The safe place of this game's GoWR MIO; null = none.</summary>
     public static string? SafePlace(string game) => Load(game)?.Safe;
@@ -121,6 +121,8 @@ public static class LoaderSwitch
             Save(game, j);
             Stop("2");
         }
+        // another mod's version.dll came in since the switch began: nothing goes out, MIO least of all, until the player moved that file
+        NotForeign(game);
         try
         {
             string winmm = Path.Combine(game, Winmm), mioIni = Path.Combine(game, Loader.Ini);
@@ -128,7 +130,7 @@ public static class LoaderSwitch
             // 3: copies, read back and compared
             Directory.CreateDirectory(j.Safe);
             if (File.Exists(winmm)) Keep(winmm, Path.Combine(j.Safe, Winmm));
-            else if (ShaOf(Path.Combine(j.Safe, Winmm)) != j.WinmmSha) throw new IOException("The copy of GoWR MIO in the safe place is damaged.");
+            else if (!Is(Path.Combine(j.Safe, Winmm), j.WinmmSha)) log.Add($"{Winmm}: GoWR MIO is out and its copy is gone or damaged, so it cannot be put back; our loader goes in");
             if (File.Exists(mioIni)) { Keep(mioIni, Path.Combine(j.Safe, Path.GetFileName(mioIni))); j.MioIniSha = ShaOf(mioIni); }
             if (j.Step < 3 && !j.KeepOurs)
             {
@@ -140,6 +142,8 @@ public static class LoaderSwitch
             Stop("3");
             // 4: ours in; MIO still runs the game, our script part stays off beside it
             if (!j.KeepOurs) log.AddRange(LoaderInstall.PutOurs(game));
+            NotForeign(game);
+            if (!File.Exists(Path.Combine(game, SbgLoader.Dll))) throw new LoaderCardException("gone", LoaderCards.All["gone"].Title + ".");
             if (j.Step < 4) j.Step = 4;
             Save(game, j);
             Stop("4");
@@ -157,7 +161,7 @@ public static class LoaderSwitch
             Stop("5");
             log.Add($"{Winmm}, {Loader.Ini}: GoWR MIO moved to {j.Safe}");
             // 6: who runs the mods now?
-            if (!SbgLoader.Runs(game)) throw new LoaderCardException("gone", LoaderCards.All["gone"].Title + ". GoWR MIO is back as before.");
+            if (!SbgLoader.Runs(game)) throw new LoaderCardException("gone", LoaderCards.All["gone"].Title + ".");
             j.Step = 6; j.Done = true;
             Save(game, j);
             Stop("6");
@@ -165,9 +169,12 @@ public static class LoaderSwitch
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            try { Restore(game, j, failed: true); File.Delete(JournalPath(game)); }
+            bool back = false;
+            try { Restore(game, j, failed: true); back = true; File.Delete(JournalPath(game)); }
             catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException or InvalidOperationException) { }   // the journal stays: "did not finish"
-            throw LoaderInstall.AsCard(ex);
+            // what is said is what is true: "back" only when it is
+            if (!back) throw new LoaderCardException("half", $"{LoaderCards.All["half"].Title}: {ex.Message.Replace(" (nothing was changed)", "")}", ex);
+            throw ex is LoaderCardException { Card: "gone" } ? new LoaderCardException("gone", LoaderCards.All["gone"].Title + ". GoWR MIO is back as before.", ex) : LoaderInstall.AsCard(ex);
         }
     }
 
@@ -181,7 +188,7 @@ public static class LoaderSwitch
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw LoaderInstall.AsCard(ex); }
         File.Delete(JournalPath(game));
         LoaderInstall.ForgetPut(game);
-        LoaderParts.IniIsGone(game);
+        if (j.IniSha == null) LoaderParts.IniIsGone(game);   // else our ini of before the switch is back, and the values noted belong to it
         log.Add($"GoWR MIO is back ({Winmm}, {Loader.Ini}), our loader is out");
         return log;
     }
@@ -217,6 +224,14 @@ public static class LoaderSwitch
     }
 
     static string? ShaOf(string path) => File.Exists(path) ? Loader.Sha(File.ReadAllBytes(path)) : null;
+
+    static bool Is(string path, string sha) => ShaOf(path) == sha;
+
+    static void NotForeign(string game)
+    {
+        var dll = Path.Combine(game, SbgLoader.Dll);
+        if (File.Exists(dll) && SbgLoader.Info(dll) is not { Ours: true }) throw new LoaderCardException("otherversion", LoaderCards.All["otherversion"].Text + " (nothing was changed)");
+    }
 
     static void Keep(string from, string to)
     {
