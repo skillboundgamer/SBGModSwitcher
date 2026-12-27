@@ -41,7 +41,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" MinHeight="30" CornerRadius="15" Background="{StaticResource Chip}" BorderThickness="1"
+          <Border x:Name="Bd" MinHeight="30" CornerRadius="15" Background="{StaticResource ChipFill}" BorderThickness="1"
                   BorderBrush="{StaticResource Line}" Padding="12,4">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
