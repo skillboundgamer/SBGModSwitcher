@@ -41,12 +41,52 @@ public partial class MainWindow
         if (g.Id == "kings" && _extra.TryGetValue("figures", out var fig)) fig.Revert();
         if (isOnDisk || (_pending.TryGetValue(g.Id, out var p) && p == index)) _pending.Remove(g.Id); // back to what the disk has
         else _pending[g.Id] = index;
+        _turnedOff.Remove(g.Id);   // the player picked this one himself now
         RenderCard(c);
+        if (_pending.ContainsKey(g.Id) && index != g.Vanilla) TurnOffClashing(g, g.Presets[index]);
         UpdatePendingUi();
+    }
+
+    /// <summary>Lines in the list that the app added: the mod turned off -> the mod whose turning on did it,
+    /// and the edit that waited for the turned off mod before (null = none).</summary>
+    readonly Dictionary<string, (ModGroup By, int? Before)> _turnedOff = new();
+
+    /// <summary>Two mods of different packs that use the same game files cannot both be on: the other one goes Off
+    /// in the same list, where the player sees it and can drop both (PackClash.Takes).</summary>
+    void TurnOffClashing(ModGroup on, ModPreset picked)
+    {
+        if (_catalog == null || on.PackId.Length == 0) return;
+        foreach (var h in _catalog.Groups)
+        {
+            if (h.PackId.Length == 0 || h.PackId == on.PackId) continue;
+            int? before = _pending.TryGetValue(h.Id, out var p) ? p : null;
+            int now = before ?? (_active.TryGetValue(h.Id, out var a) ? a : -1);
+            if (now < 0 || now == h.Vanilla || PackClash.Takes(picked, h.Presets[now]).Count == 0) continue;
+            // only waiting to go on: the edit is just dropped; on in the game: it goes Off first
+            if (_active.TryGetValue(h.Id, out var disk) && disk == h.Vanilla) _pending.Remove(h.Id);
+            else _pending[h.Id] = h.Vanilla;
+            _turnedOff[h.Id] = (on, before);
+            if (_cards.TryGetValue(h.Id, out var card)) RenderCard(card);
+        }
+    }
+
+    /// <summary>The line that turned another mod off was dropped: the other one is as it was.</summary>
+    void UndoClashOffs()
+    {
+        foreach (var (id, t) in _turnedOff.ToList())
+        {
+            if (_pending.ContainsKey(t.By.Id)) continue;
+            _turnedOff.Remove(id);
+            var h = _catalog?.Groups.FirstOrDefault(x => x.Id == id);
+            if (h == null) continue;
+            if (t.Before is { } b) _pending[id] = b; else _pending.Remove(id);
+            if (_cards.TryGetValue(id, out var card)) RenderCard(card);
+        }
     }
 
     void UpdatePendingUi()
     {
+        UndoClashOffs();
         if (PendingCount > 0) _applied = null; else _listOpen = false;
         var warnings = CurrentWarnings();
         ShowApplyBar(warnings);
@@ -63,6 +103,7 @@ public partial class MainWindow
     void DiscardAll_Click(object sender, RoutedEventArgs e)
     {
         _pending.Clear();
+        _turnedOff.Clear();
         foreach (var c in _cards.Values) RenderCard(c);
         if (LoadoutEdited) LoDropEdits();
         foreach (var x in _extra.Values.ToList()) x.Revert();
@@ -115,9 +156,11 @@ public partial class MainWindow
                 if (!_pending.TryGetValue(g.Id, out var to)) continue;
                 int from = _active.TryGetValue(g.Id, out var a) ? a : -1;
                 var gid = g.Id;
+                var marks = RowMarks(warnings, gid, g.Presets[to], g.Reload, g.Root);
+                if (_turnedOff.TryGetValue(gid, out var why)) marks.Insert(0, $"Off because {why.By.Name} uses the same game files");
                 lines.Add(new("mod:" + gid, g.Icon, g.Name, $"{(from < 0 ? "Custom" : g.Presets[from].Label)}  →  {g.Presets[to].Label}", g.Reload,
-                    RowMarks(warnings, gid, g.Presets[to], g.Reload, g.Root),
-                    () => { _pending.Remove(gid); if (_cards.TryGetValue(gid, out var card)) RenderCard(card); }));
+                    marks,
+                    () => { _pending.Remove(gid); _turnedOff.Remove(gid); if (_cards.TryGetValue(gid, out var card)) RenderCard(card); }));
             }
         foreach (var (key, x) in _extra)
         {
@@ -299,6 +342,7 @@ public partial class MainWindow
         static int Rank(string r) => r switch { "hot" => 0, "checkpoint" => 1, "full" => 3, _ => 2 };
         void Went(string r) { ok++; if (Rank(r) > Rank(reload)) reload = r; }
         _otherLoaderAsk = null;
+        _turnedOff.Clear();
         // all Off first, then On: an Off after an On could take a file away the new mod just wrote (PackClash.cs)
         foreach (var g in _catalog.Groups.Where(g => reviewed.ContainsKey(g.Id)).OrderBy(g => reviewed[g.Id] == g.Vanilla ? 0 : 1).ToList())
         {
