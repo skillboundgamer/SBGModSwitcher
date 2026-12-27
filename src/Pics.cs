@@ -60,6 +60,10 @@ public static class Pics
     public static string? Chip(string packId, string groupId) =>
         Chips.TryGetValue(groupId, out var c) && (packId == "" || packId == c.Pack) ? $"chips/{c.Pic}.jpg" : null;
 
+    /// <summary>"thumbs/hrolf.jpg", the small square picture, or null = draw a sign.</summary>
+    public static string? Thumb(string packId, string groupId) =>
+        Chips.TryGetValue(groupId, out var c) && (packId == "" || packId == c.Pack) ? $"thumbs/{c.Pic}.jpg" : null;
+
     /// <summary>The stone card of a mod (480x600, see-through around the stone). A mod without its own picture gets the empty
     /// frame of its tab; the caller draws a sign into it (ownPicture false).</summary>
     public static string Card(string packId, string groupId, string tab, out bool ownPicture)
