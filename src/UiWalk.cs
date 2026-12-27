@@ -924,6 +924,8 @@ sealed class UiWalker
         UiWalkGuard.During = "reset";
         await CloseAll();
         Call("LoCloseEditor");   // a path may have left the loadout editor open
+        // picks kept while the loadout is Off are no edit for Apply: they are put back too, else they pile up over the paths
+        if (typeof(MainWindow).GetProperty("LoDirty", Any)?.GetValue(W) is true) Call("LoadLoadoutFromDisk");
         await Settle(10);
         if (PendingText() != _pending0)
         {
