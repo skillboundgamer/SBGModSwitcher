@@ -159,7 +159,7 @@ public static class LoaderSwitch
             j.Step = 5;
             Save(game, j);
             Stop("5");
-            log.Add($"{Winmm}, {Loader.Ini}: GoWR MIO moved to {j.Safe}");
+            if (Is(Path.Combine(j.Safe, Winmm), j.WinmmSha)) log.Add($"{Winmm}, {Loader.Ini}: GoWR MIO moved to {j.Safe}");
             // 6: who runs the mods now?
             if (!SbgLoader.Runs(game)) throw new LoaderCardException("gone", LoaderCards.All["gone"].Title + ".");
             j.Step = 6; j.Done = true;

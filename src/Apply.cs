@@ -143,8 +143,7 @@ public sealed partial class ModApplier
                 if (line.Contains(" <- ")) Changed(r, line); else r.Log.Add(line);
         }
         bool had = Group != null && LoaderParts.Has(_game, Group);
-        LoaderFirst(info, r);
-        try { Steps(p, r); }
+        try { LoaderFirst(info, r); Steps(p, r); }
         catch (Exception)
         {
             if (!TurningOff && Group != null && !had) LoaderParts.Drop(_game, Group, _gameRunning());   // it did not go on: it wants nothing from the loader

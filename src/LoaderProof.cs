@@ -123,13 +123,14 @@ public static class LoaderProof
             return Say("ppart", miss.Name == "attack" ? null : $"{char.ToUpperInvariant(miss.Words[0])}{miss.Words[1..]} are off");
 
         var clock = start.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+        bool hasLive = File.Exists(Path.Combine(game, "mod", "live.lua"));   // none = no script of ours to wait for
         bool prints = SbgLoader.IniOn(game, "print");   // the player can switch the scripts' own lines off: then nothing more comes, and that is no fault
         if (prints && (next < 0 ? !block.Any(l => l.Contains(" file \"", StringComparison.Ordinal)) : rest.Count == 0))
             // the first line of the game comes seconds after the loader's: a start that is still young, or a game that runs, did not close
-            return start.Value.AddMinutes(StartTakes) > today || Loader.GameRunning(game) ? Say("early", $"The loader ran at {clock}. Load a save to start the mods.") : Say("pcrash");
+            return start.Value.AddMinutes(StartTakes) > today || Loader.GameRunning(game) ? Say("early", $"The loader ran at {clock}." + (hasLive ? " Load a save to start the mods." : "")) : Say("pcrash");
         var live = block.Select(l => Regex.Match(l, @"^\[SBG\] live\.lua loaded, version (.+)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim();
         bool ourLive = Loader.Mine(game).Any(r => r.Game.Equals(@"mod\live.lua", StringComparison.OrdinalIgnoreCase));
-        if (prints && live == null && File.Exists(Path.Combine(game, "mod", "live.lua"))) return Say("early", $"The loader ran at {clock}. Load a save to start the mods.");
+        if (prints && live == null && hasLive) return Say("early", $"The loader ran at {clock}. Load a save to start the mods.");
         if (live != null && ourLive && !OursRx.IsMatch(live)) return Say("pscript");
 
         var (loaded, failed) = Mods(game, dataRoot, block);
