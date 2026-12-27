@@ -396,7 +396,7 @@ sealed class UiWalker
     async Task Idle() => await Task.WhenAny(W.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task, Task.Delay(1000));
 
     bool Busy() => Flag("_modChecking") || Flag("_otherLoaderBusy") || Flag("_itemsBuilding") || Flag("_loaderBusy") || Flag("_restoring")
-                   || Flag("_cleanBusy") || Flag("_setupBusy") || Flag("_reviewOpen") && !Shown("Confirm");
+                   || Flag("_cleanBusy") || Flag("_setupBusy") || Flag("_applying");
 
     async Task Settle(int ms = 60)
     {
@@ -462,7 +462,7 @@ sealed class UiWalker
 
     /// <summary>An open panel on top of the page, or null: only its controls can be clicked then.</summary>
     FrameworkElement? TopOverlay() =>
-        new[] { "Disclaimer", "PackOverlay", "GuideOverlay", "Confirm" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
+        new[] { "Disclaimer", "PackOverlay", "GuideOverlay" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
 
     IEnumerable<DependencyObject> Ancestors(object el)
     {
@@ -505,7 +505,6 @@ sealed class UiWalker
                 case "Disclaimer": return "disclaimer";
                 case "PackOverlay": return "pack";
                 case "GuideOverlay": return "guide" + (F("_guideStep") is int s ? s : 0);
-                case "Confirm": return "review";
                 case "SearchPanel": return "search";
                 case "ApplyBar": return "applybar";
                 case "ActivityList": return "activity";
@@ -668,7 +667,6 @@ sealed class UiWalker
                 var cap = Caption(el);
                 if (cap.Length == 0 && el is TextBox or ComboBox) cap = el.ToolTip as string ?? "";
                 if (view.StartsWith("guide") && el is not (ButtonBase or ComboBox or TextBox)) cap = "zone";
-                if (view == "review" && cap.Length == 0) cap = "drop edit";
                 key = view == "pack" || view.StartsWith("guide") ? $"{view}|{type}|{cap}" : $"{view}|{type}|{Heading(el)}|{cap}";
             }
             int n = counts.GetValueOrDefault(key);
@@ -800,7 +798,7 @@ sealed class UiWalker
         {
             Pending = PendingText(),
             Page = PageId() + " " + (El<TextBlock>("PageTitle")?.Text ?? ""),
-            Panels = string.Join(",", new[] { "Confirm", "GuideOverlay", "PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow" }.Where(Shown))
+            Panels = string.Join(",", new[] { "ApplyListBox", "ApplyDone", "GuideOverlay","PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow" }.Where(Shown))
                      + (Shown("GuideOverlay") && F("_guideStep") is int g ? $" step {g}" : ""),
             Activity = El<TextBlock>("ActivityLast")?.Text ?? "",
             Focus = FocusText(),
@@ -848,7 +846,12 @@ sealed class UiWalker
 
     async Task CloseAll()
     {
-        if (Flag("_reviewOpen")) Call("CloseReview");
+        if (Flag("_listOpen") || F("_applied") != null)   // the Apply bar as at the start: list closed, no result line
+        {
+            SetF("_listOpen", false);
+            SetF("_applied", null);
+            Call("UpdatePendingUi");
+        }
         if (Shown("PackOverlay") || Flag("_packBusy"))
         {
             if (El<Panel>("PackOverlay") is { } pack)
@@ -1239,7 +1242,7 @@ sealed class UiWalker
         if (target == "action:disclaimer") return (Shown("Disclaimer"), Shown("Disclaimer") ? "opened the disclaimer" : "no disclaimer shown");
         if (target == "action:activity") return (Shown("ActivityList"), Shown("ActivityList") ? "opened the activity log" : "no activity log shown");
         if (target.StartsWith("page:")) return (page == wanted, page == wanted ? $"opened {wanted}" : $"page '{page}' (wanted '{wanted}')");
-        if (target == "action:alloff") return (Shown("Confirm") || El<TextBlock>("ToastText")?.Text.StartsWith("Nothing to restore") == true, Shown("Confirm") ? "opened the review list" : "said there is nothing to turn off");
+        if (target == "action:alloff") return (Shown("ApplyListBox") || El<TextBlock>("ToastText")?.Text.StartsWith("Nothing to restore") == true, Shown("ApplyListBox") ? "filled the Apply list and opened it" : "said there is nothing to turn off");
         if (target.StartsWith("action:guide"))
         {
             int want = target.Split(':') is [_, _, var n] ? int.Parse(n) : 0;
@@ -1314,16 +1317,15 @@ sealed class UiWalker
         }
         await Reset();
         await RunBinding(Key.S);
-        Note("Ctrl+S with no edit", !Shown("Confirm"), Shown("Confirm") ? "a review box opened" : "nothing");
+        Note("Ctrl+S with no edit", !Shown("ApplyDone"), Shown("ApplyDone") ? "something was applied" : "nothing");
         var edit = _rows.FirstOrDefault(r => r.Status == "clicked" && r.Path.Count == 0 && r.Type is "preset" or "tile"
                                              && r.Effects.Any(e => e.StartsWith("edits: ") && e != "edits: none"));
         await Reset();
         if (edit != null && await Go(edit.View, new() { edit.Key }))
         {
             await RunBinding(Key.S);
-            Note("Ctrl+S with an edit", Shown("Confirm"), Shown("Confirm") ? "the review box opened" : "no review box");
-            bool reg = await Escape();
-            Note("Esc in the review box", reg && !Shown("Confirm"), reg ? (Shown("Confirm") ? "still open" : "closed, edit kept: " + PendingText()) : "no Cancel button for Esc");
+            bool done = Shown("ApplyDone") && PendingText().Length == 0;
+            Note("Ctrl+S with an edit", done, done ? "applied at once" : "not applied, still waiting: " + PendingText());
         }
         else Note("Ctrl+S with an edit", true, "no mod card in this state: not tried");
 
@@ -1502,7 +1504,7 @@ sealed class UiWalker
             var presets = ((IEnumerable)Prop(g, "Presets")!).Cast<object>().ToList();
             var steps = ((IEnumerable)Prop(presets[int.Parse(parts[3])], "Steps")!).Cast<string[]>().ToList();
             if (Prop(g, "Reload") as string == "full" || steps.Any(s => s[0] != "put" && s[0] != "rm")) continue;
-            var path = new List<string> { row.Key, "apply.go", "review.apply", "nav." + home };
+            var path = new List<string> { row.Key, "apply.go", "nav." + home };
             await Reset();
             if (!await Go(row.View, path)) continue;
             var found = Discover();
@@ -1512,7 +1514,7 @@ sealed class UiWalker
         }
     }
 
-    /// <summary>The Review box of each kind of edit (a preset, the loadout, a tweak, the loader): its rows differ.</summary>
+    /// <summary>The Apply list of each kind of edit (a preset, the loadout, a tweak, the loader): its lines differ.</summary>
     async Task ReviewKinds()
     {
         var kinds = new HashSet<string>();
@@ -1523,7 +1525,7 @@ sealed class UiWalker
             var fresh = edits[7..].Split(',').Select(x => x.Contains('=') ? "preset" : x).Where(k => kinds.Add(k)).ToList();
             if (fresh.Count == 0) continue;
             var page = row.View == "rail" ? "home" : row.View;
-            var path = new List<string> { row.Key, "apply.go" };
+            var path = new List<string> { row.Key, "apply.list.toggle" };
             await Reset();
             if (await Go(page, path)) Queue(Discover(), path, page);
         }

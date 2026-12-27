@@ -30,9 +30,8 @@ public partial class MainWindow
     }
 
     /// <summary>The amber line under a card's presets: what the edit will cause (never a block).</summary>
-    void ShowRuleWarnings()
+    void ShowRuleWarnings(Dictionary<string, List<string>> w)
     {
-        var w = CurrentWarnings();
         foreach (var c in _cards.Values)
         {
             bool has = w.TryGetValue(c.Group.Id, out var list);
@@ -46,20 +45,29 @@ public partial class MainWindow
         }
     }
 
+    const string CloseFirst = "Close the game first";
+    /// <summary>"does this preset write a start-time file" reads game files: asked once per preset while the game runs
+    /// (emptied when the game starts or stops and after an Apply).</summary>
+    readonly Dictionary<ModPreset, bool> _startFile = new();
+
     /// <summary>Marks for one Apply-list row: rule warnings, and "close the game first" when it writes a start-time file.</summary>
-    List<string> RowMarks(string key, ModPreset? preset, string reload, string? root = null)
+    List<string> RowMarks(Dictionary<string, List<string>> warnings, string key, ModPreset? preset, string reload, string? root = null)
     {
-        var marks = CurrentWarnings().TryGetValue(key, out var l) ? new List<string>(l) : new List<string>();
+        var marks = warnings.TryGetValue(key, out var l) ? new List<string>(l) : new List<string>();
         if (_gameRunning == true)
         {
             bool startFile = false;
             if (preset != null && (root ?? _dataRoot) != null && GameLocator.IsGameDir(_settings.GamePath))
             {
-                try { startFile = new ModApplier(_settings.GamePath!, (root ?? _dataRoot)!, ModApplier.DefaultRecycle, Matcher(root)).NeedsClosedGame(preset); }
-                catch (Exception) { startFile = reload == "full"; }
+                if (!_startFile.TryGetValue(preset, out startFile))
+                {
+                    try { startFile = new ModApplier(_settings.GamePath!, (root ?? _dataRoot)!, ModApplier.DefaultRecycle, Matcher(root)).NeedsClosedGame(preset); }
+                    catch (Exception) { startFile = reload == "full"; }
+                    _startFile[preset] = startFile;
+                }
             }
             else startFile = key.StartsWith("slot:");
-            if (startFile) marks.Add("Close the game first: this writes a file the game reads at start (Apply would refuse it)");
+            if (startFile) marks.Add(CloseFirst + ": this writes a file the game reads at start (Apply would refuse it)");
         }
         return marks;
     }

@@ -55,13 +55,13 @@ public partial class App
 /// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle).
 /// Clicks on the window's own buttons (a button that is not on screen or is greyed is an error, as for a player):
 ///   preset GROUP N       opens the mod's tab and clicks preset N of its card
-///   click ID             the button with this automation id (PcClickable: Apply, Review, discard, restore all, loader links)
+///   click ID             the button with this automation id (PcClickable: Apply, the list, Undo, restore all, loader links)
 ///   click-as ID TEXT     the same, with the button's text changed to TEXT first: a click must not depend on the words
 /// After "start" and after each step, OUT gets key TAB value lines: packmode, dataroot, toast (all toasts since the last
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
+/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar's count), changes (the count and the list's words), list (open or closed), result (the line after Apply), guide (open or -).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -80,7 +80,7 @@ public partial class MainWindow
     /// nothing that can change the game folder.</summary>
     static readonly string[] PcClickable =
     {
-        "nav.home", "apply.go", "apply.discard", "review.apply", "review.cancel", "home.restoreAll",
+        "nav.home", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
         "top.living", "settings.motion.full", "settings.motion.calm", "settings.motion.lite",
     };
@@ -207,7 +207,7 @@ public partial class MainWindow
         for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy); i++) await Task.Delay(100);
         if (_modChecking || _otherLoaderBusy) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
         // a click starts Apply or Restore all and returns at once: wait until it is through
-        bool Writing() => _restoring || _reviewOpen && Confirm.Visibility != Visibility.Visible;
+        bool Writing() => _restoring || _applying;
         for (int i = 0; i < 300 && Writing(); i++) await Task.Delay(100);
         if (Writing()) PlayerCheckNotes.Add("timeout\tApply or Restore all did not end in 30 s");
         await Task.Delay(250);
@@ -241,9 +241,13 @@ public partial class MainWindow
             $"{k}={(_active.TryGetValue(k, out var on) ? on : -1)}" + (_pending.TryGetValue(k, out var pick) ? $">{pick}" : ""))));
         o.Add("half\t" + string.Join(" | ", _cards.Values.Where(c => c.CustomPill.Visibility == Visibility.Visible)
             .Select(c => $"{c.Group.Id}: {c.CustomPill.ToolTip} / {c.WarnLine.Text}").OrderBy(x => x, StringComparer.Ordinal)));
-        o.Add("bar\t" + (ApplyBar.Visibility == Visibility.Visible ? ApplyBarText.Text : "-"));
-        o.Add("review\t" + (Confirm.Visibility == Visibility.Visible
-            ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));
+        bool waiting = ApplyBar.Visibility == Visibility.Visible && ApplyFoot.Visibility == Visibility.Visible;
+        o.Add("bar\t" + (waiting ? ApplyBarText.Text : "-"));
+        // the lines Apply will write, also while the list is closed
+        o.Add("changes\t" + (waiting ? ApplyBarText.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ApplyList).Select(x => x.Text)) : "-"));
+        o.Add("list\t" + (waiting ? ApplyListBox.Visibility == Visibility.Visible ? "open" : "closed" : "-"));
+        o.Add("result\t" + (ApplyBar.Visibility == Visibility.Visible && ApplyDone.Visibility == Visibility.Visible
+            ? ApplyResultText.Text + " | " + ApplyResultSub.Text : "-"));
         o.Add("look\t" + string.Join(" | ", Motion.Level, _settings.Motion, LivingButton.ToolTip, _motionText?.Text, _motionInfo?.ToolTip, Art.State));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
     }

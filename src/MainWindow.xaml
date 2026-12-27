@@ -463,31 +463,64 @@
         </StackPanel>
       </Grid>
 
-      <!-- Apply bar: shown on every tab while there are edits; nothing is written before Apply -->
+      <!-- Apply bar: shown on every tab. One of: the waiting edits (list above, Apply writes at once), "writing", the result line -->
       <Border x:Name="ApplyBar" AutomationProperties.AutomationId="apply.bar" Grid.RowSpan="3" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-              Margin="0,0,0,18" Padding="18,10,10,10" CornerRadius="11" Background="{StaticResource Panel}"
+              Width="640" Margin="0,0,0,18" CornerRadius="11" Background="{StaticResource Panel}"
               BorderBrush="{StaticResource Warn}" BorderThickness="1" Panel.ZIndex="5">
         <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.6" Color="{Binding [Shadow], Source={x:Static local:Palette.Now}}"/></Border.Effect>
-        <StackPanel Orientation="Horizontal">
-          <Ellipse Width="9" Height="9" Fill="{StaticResource Warn}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-          <TextBlock x:Name="ApplyBarText" AutomationProperties.AutomationId="apply.count" VerticalAlignment="Center" Margin="0,0,18,0"/>
-          <Button Style="{StaticResource Btn}" Padding="12,7" Click="DiscardAll_Click" AutomationProperties.AutomationId="apply.discard" ToolTip="Undo every edit (nothing was written yet)">
-            <StackPanel Orientation="Horizontal">
-              <Path Style="{StaticResource IconFg}" Data="{StaticResource IcUndo}" Margin="0,-4,6,-4">
-                <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
-              </Path>
-              <TextBlock Text="Discard"/>
+        <StackPanel>
+          <Border x:Name="ApplyListBox" Visibility="Collapsed" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <ScrollViewer x:Name="ApplyScroll" MaxHeight="300" VerticalScrollBarVisibility="Auto" Background="Transparent" Focusable="False">
+              <StackPanel x:Name="ApplyList" AutomationProperties.AutomationId="apply.list"/>
+            </ScrollViewer>
+          </Border>
+          <DockPanel x:Name="ApplyFoot" Margin="12,9,10,9">
+            <Button DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Padding="14,7" Margin="8,0,0,0" VerticalAlignment="Center" Click="ApplyGo_Click"
+                    AutomationProperties.AutomationId="apply.go" AutomationProperties.Name="Apply" ToolTip="Write these changes into the game (Ctrl+S)">
+              <StackPanel Orientation="Horizontal">
+                <Path Style="{StaticResource IconFg}" Data="{StaticResource IcCheck}" Margin="0,-4,6,-4">
+                  <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
+                </Path>
+                <TextBlock Text="Apply"/>
+              </StackPanel>
+            </Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,7" VerticalAlignment="Center" Click="DiscardAll_Click"
+                    AutomationProperties.AutomationId="apply.discard" AutomationProperties.Name="Undo" ToolTip="Undo every edit (nothing was written yet)">
+              <StackPanel Orientation="Horizontal">
+                <Path Style="{StaticResource IconFg}" Data="{StaticResource IcUndo}" Margin="0,-4,6,-4">
+                  <Path.LayoutTransform><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Path.LayoutTransform>
+                </Path>
+                <TextBlock Text="Undo"/>
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Bare}" HorizontalAlignment="Left" VerticalAlignment="Center" Click="ApplyListToggle_Click"
+                    AutomationProperties.AutomationId="apply.list.toggle" AutomationProperties.Name="Show or hide the changes" ToolTip="Show or hide the changes">
+              <Border Background="Transparent" Padding="6,6">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse Width="9" Height="9" Fill="{StaticResource Warn}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <TextBlock x:Name="ApplyBarText" AutomationProperties.AutomationId="apply.count" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="ApplySub" AutomationProperties.AutomationId="apply.sub" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Border>
+            </Button>
+          </DockPanel>
+          <StackPanel x:Name="ApplyBusy" Visibility="Collapsed" Margin="18,10,18,10">
+            <TextBlock x:Name="ApplyBusyName" AutomationProperties.AutomationId="apply.busy" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ApplyBusySub" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+          </StackPanel>
+          <DockPanel x:Name="ApplyDone" Visibility="Collapsed" Margin="18,9,10,9">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="9" Margin="8,0,0,0" VerticalAlignment="Center" Click="ApplyResultClose_Click"
+                    AutomationProperties.AutomationId="apply.result.close" AutomationProperties.Name="Close" ToolTip="Close">
+              <Path Data="M0 0l8 8M8 0L0 8" Stroke="{StaticResource Dim}" StrokeThickness="1.4"/>
+            </Button>
+            <Button x:Name="ApplyPlay" DockPanel.Dock="Right" Style="{StaticResource BtnPri}" Padding="16,7" Margin="8,0,0,0" VerticalAlignment="Center" Click="ApplyPlay_Click"
+                    AutomationProperties.AutomationId="apply.play" AutomationProperties.Name="Play" Content="Play"/>
+            <Ellipse Width="9" Height="9" Fill="{StaticResource Ok}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="ApplyResultText" AutomationProperties.AutomationId="apply.result" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ApplyResultSub" AutomationProperties.AutomationId="apply.result.sub" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
-          </Button>
-          <Button Style="{StaticResource BtnPri}" Padding="14,7" Margin="8,0,0,0" Click="ReviewApply_Click" AutomationProperties.AutomationId="apply.go"
-                  ToolTip="Review the list, then apply (Ctrl+S)">
-            <StackPanel Orientation="Horizontal">
-              <Path Style="{StaticResource IconFg}" Data="{StaticResource IcCheck}" Margin="0,-4,6,-4">
-                <Path.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></Path.LayoutTransform>
-              </Path>
-              <TextBlock Text="Apply changes"/>
-            </StackPanel>
-          </Button>
+          </DockPanel>
         </StackPanel>
       </Border>
     </Grid>
@@ -610,28 +643,6 @@
       <Button AutomationProperties.AutomationId="win.max" Style="{StaticResource ThWinBtn}" Click="WinMax_Click" AutomationProperties.Name="Maximise"><Path x:Name="WinMaxIcon" Data="M0.500 0.500h10v10h-10z" Style="{StaticResource ThWinIcon}"/></Button>
       <Button AutomationProperties.AutomationId="win.close" Style="{StaticResource ThWinBtn}" Tag="close" Click="WinClose_Click" AutomationProperties.Name="Close"><Path Data="M0.500 0.500l10 10M10.500 0.500l-10 10" Style="{StaticResource ThWinIcon}"/></Button>
     </StackPanel>
-
-    <!-- ========== Review box: the edits that Apply will write, one row each, with a delete button ========== -->
-    <Grid x:Name="Confirm" AutomationProperties.AutomationId="review.overlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{StaticResource Scrim}" Panel.ZIndex="45">
-      <Border Width="600" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-              CornerRadius="18" Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <StackPanel>
-          <Border Style="{StaticResource IcoBox}" Width="58" Height="58" CornerRadius="14" Background="{StaticResource OkBg}">
-            <Path Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Stroke="{StaticResource Ok}"/>
-          </Border>
-          <TextBlock x:Name="ConfirmTitle" AutomationProperties.AutomationId="review.title" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,12"/>
-          <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" Background="Transparent">
-            <StackPanel x:Name="ConfirmRows" AutomationProperties.AutomationId="review.rows"/>
-          </ScrollViewer>
-          <TextBlock x:Name="ConfirmNote" AutomationProperties.AutomationId="review.note" Foreground="{StaticResource Dim}" FontSize="12" TextWrapping="Wrap"
-                     HorizontalAlignment="Center" Margin="0,10,0,0"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
-            <Button x:Name="ConfirmNo" AutomationProperties.AutomationId="review.cancel" Style="{StaticResource Btn}" Content="Cancel" Padding="18,9" IsCancel="True" Click="ConfirmNo_Click"/>
-            <Button x:Name="ConfirmYes" AutomationProperties.AutomationId="review.apply" Style="{StaticResource BtnPri}" Padding="18,9" Margin="10,0,0,0" Click="ConfirmYes_Click"/>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-    </Grid>
 
     <!-- ========== Mod pack install / remove overlay and the drag-over glow (PacksView.cs) ========== -->
     <Grid x:Name="GuideOverlay" AutomationProperties.AutomationId="guide.overlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{StaticResource Veil}" Panel.ZIndex="45"/>

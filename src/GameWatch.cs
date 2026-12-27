@@ -61,6 +61,8 @@ public partial class MainWindow
         RestartWatch(running);
         UpdateChips();
         UpdateBanner();
+        _startFile.Clear();
+        UpdatePendingUi();   // the Apply bar: "close the game first" lines, the result line's words and its Play
     }
 
     void WaitForGameEnd(uint pid)

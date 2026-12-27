@@ -398,10 +398,6 @@ public partial class MainWindow
         if (_pending.TryGetValue(c.Group.Id, out var p) && p == idx) _pending.Remove(c.Group.Id);
         RenderCard(c);
         UpdatePendingUi();
-        if (_reviewOpen && Confirm.IsVisible) // keep an open review list true to what Apply will write
-        {
-            if (PendingCount == 0) CloseReview(); else FillReview();
-        }
     }
 
     void UpdateActiveChips()

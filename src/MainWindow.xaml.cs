@@ -58,7 +58,7 @@ public partial class MainWindow : Window
         InputBindings.Add(new KeyBinding(new Relay(() => { if (SearchBox.IsVisible) SearchText.Focus(); }), Key.F, ModifierKeys.Control));
         InputBindings.Add(new KeyBinding(new Relay(FocusTopSearch), Key.K, ModifierKeys.Control));
         SearchRowsBuild();
-        InputBindings.Add(new KeyBinding(new Relay(() => { if (Rail.IsEnabled && PendingCount > 0) OpenReview(); }), Key.S, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new Relay(() => { if (Rail.IsEnabled && !DialogOpen) _ = ApplyNowAsync(); }), Key.S, ModifierKeys.Control));
         // Coming back from the old Switcher or the game: check the files again (cheap, results are cached).
         Activated += (_, _) => { if (DateTime.UtcNow - _lastModCheck > TimeSpan.FromSeconds(3)) _ = RefreshModsAsync(); };
     }
