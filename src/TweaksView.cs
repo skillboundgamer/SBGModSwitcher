@@ -110,7 +110,7 @@ public partial class MainWindow
         body.Children.Add(head);
         var edited = new Border
         {
-            Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Edited, not applied yet: press Apply changes (or undo it here)",
+            Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Edited, not applied yet: press Apply (or undo it here)",
             Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), FontSize = 12.5 },
         };
         body.Children.Add(edited);

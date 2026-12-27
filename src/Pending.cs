@@ -324,6 +324,7 @@ public partial class MainWindow
         if (ProcessLook.OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
         if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
         if (failed > 0) ShowToast($"Applied {ok}, {failed} failed (still listed; see Activity)", "Bad");
+        if (_applying && _applyNotes.Count > 0) ApplyBar.Visibility = Visibility.Collapsed;   // the note waits: nothing is being written any more
         ShowApplyNotes();
     }
 }

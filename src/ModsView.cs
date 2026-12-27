@@ -108,7 +108,7 @@ public partial class MainWindow
         };
         var edited = new Border
         {
-            Visibility = Visibility.Collapsed, ToolTip = "Edited, not applied yet: press Apply changes (or undo it on the card)", Background = Brushes.Transparent,
+            Visibility = Visibility.Collapsed, ToolTip = "Edited, not applied yet: press Apply (or undo it on the card)", Background = Brushes.Transparent,
             Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap },
         };
         var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
@@ -259,7 +259,7 @@ public partial class MainWindow
     {
         Style = (Style)FindResource("Pill"), Background = Brush("WarnBg"), Visibility = Visibility.Collapsed,
         Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center,
-        ToolTip = "Edited, not applied yet: press Apply changes (or undo it on the card)",
+        ToolTip = "Edited, not applied yet: press Apply (or undo it on the card)",
         Child = new TextBlock { Text = "Edited", Foreground = Brush("Warn"), FontSize = 12 },
     };
 

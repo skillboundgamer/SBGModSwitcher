@@ -96,12 +96,12 @@ public static class SetupCheck
         bool shore = File.Exists(Path.Combine(gameRoot, Recipe.DumpPath(ShoreScript)));
         // a missing dump is not a problem: Apply takes it from the player's own wad (DumpFill)
         rows.Add(new("shore", "Shore script (from your game files)", shore ? true : null, shore ? "Done."
-            : "Nothing to do: Apply changes takes it from your own game files."));
+            : "Nothing to do: Apply takes it from your own game files."));
 
         bool kHave = File.Exists(Path.Combine(gameRoot, Loader.Dump));
         var kd = Loader.DumpProblem(gameRoot);   // null when missing but the wad is there (Apply fills it)
         rows.Add(new("kratos", "Kratos script (from your game files)", kHave || kd != null ? kd == null : null,
-            kd ?? (kHave ? "Done." : "Nothing to do: Apply changes takes it from your own game files.")));
+            kd ?? (kHave ? "Done." : "Nothing to do: Apply takes it from your own game files.")));
 
         rows.Add(new("door", "Door applied", doorApplied,
             doorApplied == true ? "Done. The door works after the Valhalla story; before that it stays normal."
