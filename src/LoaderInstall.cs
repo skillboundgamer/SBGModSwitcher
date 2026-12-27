@@ -54,12 +54,13 @@ public static class LoaderInstall
 
     /// <summary>The one answer for the first start, Home, Settings and a mod's switch: which card (LoaderCards.cs) and what its button does.
     /// Only our own loader counts as done. File checks; the checksum of a winmm.dll is read once per file.</summary>
-    public static LoaderState State(string game)
+    /// <param name="askGame">false = the caller does not need the button, so Windows is not asked if the game runs (some ms: never on the window's thread)</param>
+    public static LoaderState State(string game, bool askGame = true)
     {
         LoaderState Card(LoaderKind kind, string id, bool ok = false, bool managed = false, string? extra = null, bool button = true, string? status = null)
         {
             var c = LoaderCards.All[id];
-            bool wait = button && LoaderCards.Writes(id) && Loader.GameRunning(game);
+            bool wait = askGame && button && LoaderCards.Writes(id) && Loader.GameRunning(game);
             return new(kind, ok, c.Title, c.Text, status ?? c.Line ?? c.Title, !button || c.Button == "-" ? null : wait ? LoaderCards.CloseGame : c.Button, button && c.Button != "-" && !wait,
                        managed, id, c.Second, extra, c.Blocks);
         }

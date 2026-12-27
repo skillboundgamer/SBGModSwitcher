@@ -89,7 +89,7 @@ public static class GameLocator
     public const long MioWinmmBytes = 480768;
 
     /// <summary>Our loader runs the mods here (no other one counts). The guide, the banner and the chip ask this: one answer, LoaderInstall.State.</summary>
-    public static bool HasAnyLoader(string dir) => LoaderInstall.State(dir).Ok;
+    public static bool HasAnyLoader(string dir) => LoaderInstall.State(dir, askGame: false).Ok;
 
     public static string? Detect()
     {

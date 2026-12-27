@@ -162,7 +162,7 @@ public static partial class Loader
     public static string? Problem(string gameRoot)
     {
         // only our own loader runs the chain: every other state says what to do first (the same words as its card)
-        var st = LoaderInstall.State(gameRoot);
+        var st = LoaderInstall.State(gameRoot, askGame: false);
         if (st.Blocks) return LoaderCards.All[st.Card].Why + ".";
         if (SbgLoader.ScriptsProblem(gameRoot) is { } off) return off;
         return StubWanted(gameRoot) ? DumpProblem(gameRoot) : ColorProblem(gameRoot);
