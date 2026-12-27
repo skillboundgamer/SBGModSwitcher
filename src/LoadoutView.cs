@@ -34,7 +34,7 @@ public partial class MainWindow
     void LoDropEdits()
     {
         if (LoCodeStale) _loCodeSkip = LoCodeKey;
-        LoadLoadoutFromDisk();
+        LoadLoadoutFromDisk(drop: true);
     }
     TextBox _loSearch = null!;
     CheckBox _loSwitch = null!;     // the card's switch; the editor's own one is bound to it
@@ -138,11 +138,17 @@ public partial class MainWindow
     }
 
     /// <summary>Fill the card from mod\sbg_loadout_cfg.lua (start-up, after Apply, or Refresh when nothing is unsaved).</summary>
-    void LoadLoadoutFromDisk()
+    /// <param name="drop">the picks are being dropped: without a game folder the card goes back to what it last showed.</param>
+    void LoadLoadoutFromDisk(bool drop = false)
     {
-        if (_loList == null || !GameLocator.IsGameDir(_settings.GamePath)) return;
-        try { _loSaved = Loadout.Read(_settings.GamePath!); }
-        catch (Exception ex) { Log("loadout file could not be read: " + ex.Message, "Bad"); _loSaved = new LoadoutState(); }
+        if (_loList == null) return;
+        bool game = GameLocator.IsGameDir(_settings.GamePath);
+        if (!game && !drop) return;
+        if (game)
+        {
+            try { _loSaved = Loadout.Read(_settings.GamePath!); }
+            catch (Exception ex) { Log("loadout file could not be read: " + ex.Message, "Bad"); _loSaved = new LoadoutState(); }
+        }
         bool rowsOk = LoRowsBuilt;   // the rows were built from this item list
         if (rowsOk && LoShowsSaved()) { LoCheckCode(); LoUpdateState(); return; }   // the card already shows the file (re-activate, after Apply)
         _loFilling = true;
