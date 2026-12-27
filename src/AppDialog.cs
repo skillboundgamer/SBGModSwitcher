@@ -22,6 +22,9 @@ public partial class MainWindow
     internal static Func<string, string, bool>? DialogAnswer;
 #endif
 
+    /// <summary>Tab and the arrows go on to WPF, which moves between the panel's buttons (only for a key not marked handled).</summary>
+    static bool MovesFocus(Key k) => k is Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down;
+
     /// <summary>A message with one button.</summary>
     void Tell(string title, string text, string tone = "Ok", string icon = "IcInfo") => Ask(title, text, "OK", null, tone, icon);
 
@@ -81,7 +84,7 @@ public partial class MainWindow
         Grid.SetColumnSpan(over, 9);
         Panel.SetZIndex(over, 57 + _dialogs);
         over.Children.Add(box);
-        over.KeyDown += (_, e) => { if (e.Key == Key.Escape) Done(false); e.Handled = true; };   // no page shortcut while a question waits
+        over.KeyDown += (_, e) => { if (e.Key == Key.Escape) Done(false); e.Handled = !MovesFocus(e.Key); };   // no page shortcut while a question waits
         DragEventHandler refuse = (_, e) => { e.Effects = DragDropEffects.None; e.Handled = true; };
         over.DragEnter += refuse;
         over.DragOver += refuse;

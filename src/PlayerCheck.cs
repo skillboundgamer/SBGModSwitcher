@@ -1,8 +1,11 @@
 #if SBG_DEV
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace ModSwitcher2;
 
@@ -181,6 +184,7 @@ public partial class MainWindow
                     case "guide-next": PcClick(_guideFoot!.Children.OfType<Button>().Last(), "guide next"); break;   // Next or Finish
                     case "guide-skip": PcClick(_guideFoot!.Children.OfType<Button>().First(), "guide skip"); break;
                     case "game-look": await CheckGameAsync(); break;   // the watcher's look at the running programs
+                    case "dialog-keys": PcDialogKeys(); break;
 #if !SBG_NEXUS
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
@@ -207,6 +211,41 @@ public partial class MainWindow
 #else
     bool PcUpdateChecking => _updChecked && _updLast == null && _settings.CheckUpdates;
 #endif
+
+    /// <summary>Opens a real question and a real loader panel and works each with the keyboard: close the window (must not
+    /// close), Tab from the safe button, Enter.</summary>
+    void PcDialogKeys()
+    {
+        static string Focused() => Keyboard.FocusedElement is DependencyObject d ? AutomationProperties.GetAutomationId(d) : "-";
+        void Press(Key key) => InputManager.Current.ProcessInput(
+            new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent });
+        var panels = new (string Name, Func<string> Open)[]
+        {
+            ("ask", () => Ask("Test question", "Tab, then Enter.", "Yes", "No") ? "yes" : "no"),
+            ("loader", () => LoaderPanel("Test panel", "test", 520, (_, _) => { },
+                                         new PanelButton("no", "No", "Btn"), new PanelButton("yes", "Yes", "BtnPri")) ?? "none"),
+        };
+        foreach (var (name, open) in panels)
+        {
+            string first = "-", second = "-";
+            bool stayed = false;
+            Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(300);
+                Close();
+                stayed = DialogOpen && IsLoaded;
+                first = Focused();
+                Press(Key.Tab);
+                await Task.Delay(100);
+                second = Focused();
+                Press(Key.Enter);
+                await Task.Delay(300);
+                if (DialogOpen) Press(Key.Escape);   // never leave the test window waiting
+            }, DispatcherPriority.ApplicationIdle);
+            var said = open();
+            PlayerCheckNotes.Add($"dialog-{name}\t{first} > {second} > {said}, window stayed={stayed}");
+        }
+    }
 
     async Task PcSettle()
     {

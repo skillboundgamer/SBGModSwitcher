@@ -485,7 +485,7 @@ public partial class MainWindow
         Grid.SetColumnSpan(over, 9);
         Panel.SetZIndex(over, 57 + _dialogs);
         over.Children.Add(box);
-        over.KeyDown += (_, e) => { if (e.Key == Key.Escape) Done(null); e.Handled = true; };
+        over.KeyDown += (_, e) => { if (e.Key == Key.Escape) Done(null); e.Handled = !MovesFocus(e.Key); };
         DragEventHandler refuse = (_, e) => { e.Effects = DragDropEffects.None; e.Handled = true; };
         over.DragEnter += refuse;
         over.DragOver += refuse;

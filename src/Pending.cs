@@ -32,12 +32,14 @@ public partial class MainWindow
 
     // ---------- edits ----------
 
-    void StageEdit(Card c, int index)
+    /// <param name="restore">the app puts an earlier pick back after an update: it waits in the list even while the loader
+    /// blocks (Apply says why), so it is not lost.</param>
+    void StageEdit(Card c, int index, bool restore = false)
     {
         var g = c.Group;
         if (g.Presets[index].Disabled) return;
-        if (LoaderHoldsPick(g, index)) return;   // the mod loader blocks: the card says why (LoaderScreens.cs)
         bool isOnDisk = _active.TryGetValue(g.Id, out var cur) && cur == index;
+        if (!restore && !isOnDisk && LoaderHoldsPick(g, index)) return;   // the loader blocks: the card says why (LoaderScreens.cs)
         // a King's Grave preset and the Lab figures write the same script: the newer edit wins
         if (g.Id == "kings" && _extra.TryGetValue("figures", out var fig)) fig.Revert();
         // the app turned it off and the player picks Off too: it stays Off, and it is his own line now
@@ -72,19 +74,32 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>The line that turned another mod off was dropped: the other one is as it was.</summary>
+    /// <summary>The line that turned another mod off was dropped, or its pick no longer uses the same files: the other one is
+    /// as it was. Unless a third waiting mod uses them too: then it stays Off because of that one.</summary>
     void UndoClashOffs()
     {
         foreach (var (id, t) in _turnedOff.ToList())
         {
-            if (_pending.ContainsKey(t.By.Id)) continue;
-            _turnedOff.Remove(id);
+            if (!_turnedOff.ContainsKey(id)) continue;
             var h = _catalog?.Groups.FirstOrDefault(x => x.Id == id);
+            int now = t.Before ?? (_active.TryGetValue(id, out var a) ? a : -1);
+            bool on = h != null && now >= 0 && now != h.Vanilla;
+            if (on && Clashes(t.By, h!.Presets[now])) continue;
+            _turnedOff.Remove(id);
             if (h == null) continue;
-            if (t.Before is { } b) _pending[id] = b; else _pending.Remove(id);
+            if (on && _catalog!.Groups.FirstOrDefault(o => o.PackId.Length > 0 && o.PackId != h.PackId && Clashes(o, h.Presets[now])) is { } other)
+                _turnedOff[id] = (other, t.Before);
+            else if (t.Before is { } b) _pending[id] = b;
+            else _pending.Remove(id);
             if (_cards.TryGetValue(id, out var card)) RenderCard(card);
+            // it waits to go on again: what uses the same files goes Off, as when it was picked
+            if (!_turnedOff.ContainsKey(id) && t.Before is { } again && again != h.Vanilla) TurnOffClashing(h, h.Presets[again]);
         }
     }
+
+    /// <summary>The mod waits to go on with a pick that uses files of <paramref name="mine"/>.</summary>
+    bool Clashes(ModGroup other, ModPreset mine) =>
+        _pending.TryGetValue(other.Id, out var p) && p != other.Vanilla && PackClash.Takes(other.Presets[p], mine).Count > 0;
 
     void UpdatePendingUi()
     {
@@ -136,6 +151,7 @@ public partial class MainWindow
         // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
         if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
         if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
+        _turnedOff.Clear();   // every Off in the list is now the player's own
         foreach (var c in _cards.Values) RenderCard(c);
         _listOpen = true;
         UpdatePendingUi();
