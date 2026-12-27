@@ -859,6 +859,12 @@ sealed class UiWalker
     {
         Call("CloseSheet");   // the "More" panel of a mod card (nothing happens when it is closed)
         if (F("_modMenu") is Popup menu) menu.IsOpen = false;
+        if (F("_openFolds") is HashSet<string> { Count: > 0 } folds)   // the Add mods page: its folds are closed as at the start,
+        {                                                              // else a replayed click on a fold closes it again
+            folds.Clear();
+            Call("FillRows");
+            Call("RenderAdd");
+        }
         if (Flag("_listOpen") || F("_applied") != null)   // the Apply bar as at the start: list closed, no result line
         {
             SetF("_listOpen", false);
