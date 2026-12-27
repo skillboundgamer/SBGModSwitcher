@@ -78,7 +78,11 @@ public sealed class PackScan
         if (drop is { Count: > 0 })
         {
             foreach (var d in drop)
-                if (Directory.Exists(d)) files.AddRange(ListFolder(d, out folderError));
+                if (Directory.Exists(d))
+                {
+                    files.AddRange(ListFolder(d, out var error));
+                    if (folderError.Length == 0) folderError = error;
+                }
                 else if (IsZip(d)) files.Add(d);
         }
         else if (!string.IsNullOrEmpty(folder)) files.AddRange(ListFolder(folder, out folderError));
@@ -198,7 +202,7 @@ public sealed class PackScan
                 using var inner = new ZipArchive(mem, ZipArchiveMode.Read, leaveOpen: true);
                 if (inner.GetEntry(PackManifest.FileName) != null) packs.Add(ReadPack(inner, mem, mem.Length, e.FullName));
             }
-            catch (InvalidDataException) { }   // a damaged file inside an other zip: not ours to report
+            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or NotSupportedException or PackError) { }   // one bad inner file hides only itself
         }
         return packs.Count > 0 ? new(ScanKind.Bad, "", packs) : OtherZip;
     }

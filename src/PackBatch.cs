@@ -146,6 +146,7 @@ public static class PackBatch
         var row = item.Row;
         PackInstaller? inst = null;
         string? temp = null;
+        Entry? noted = null;   // this try's line in batch.json
         try
         {
             var zip = row.Zip;
@@ -154,15 +155,23 @@ public static class PackBatch
             var target = Path.Combine(Packs.Dir, row.Id);
             InstalledPack? old = null;
             var saved = Path.Combine(dir, row.Id);
+            var known = record.Packs.Any(e => e.Id == row.Id);   // a Retry: the first saved copy and line stay
             if (PackManifest.IdRx.IsMatch(row.Id) && Directory.Exists(target))
             {
                 old = await Task.Run(() =>
                 {
                     var p = new InstalledPack(PackManifest.ReadInfo(target), target);
-                    Copy(target, saved);
+                    if (!known) Copy(target, saved);
                     return p;
                 });
                 if (hooks.Picks != null) item.Picks.AddRange(await hooks.Picks(old));
+            }
+
+            // written before the install, so an Undo after a crash in the middle knows this pack and keeps the old version
+            if (!known)
+            {
+                record.Packs.Add(noted = new Entry { Id = row.Id, From = old?.Info.Version ?? "" });
+                await Task.Run(() => Save(dir, record));
             }
 
             inst = new PackInstaller
@@ -184,8 +193,6 @@ public static class PackBatch
             TestSwitches(inst, row);
 #endif
             item.Installed = await inst.InstallAsync(zip, app);
-            record.Packs.Add(new Entry { Id = row.Id, From = old?.Info.Version ?? "" });
-            await Task.Run(() => Save(dir, record));
             item.State = BatchState.Done;
             return true;
         }
@@ -193,6 +200,12 @@ public static class PackBatch
         {
             item.State = BatchState.Failed;
             item.Why = ex is FileNotFoundException or DirectoryNotFoundException ? "The file is gone. Read the folder again." : ex.Message;
+            if (noted != null && inst?.UndoFailed != true)   // nothing of it stayed: no line for it
+            {
+                record.Packs.Remove(noted);
+                try { await Task.Run(() => Save(dir, record)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the line stays: its Undo finds nothing new
+            }
             if (inst != null && hooks.Failed != null) await hooks.Failed(item, inst);
             return inst?.UndoFailed != true;
         }
@@ -256,6 +269,11 @@ public static class PackBatch
                         if (hooks.Undone != null) await hooks.Undone(now, old);
                     }
                 }
+                else if (e.From.Length > 0)   // the folder is gone (a half-done undo): the old version still comes back
+                {
+                    var old = await Task.Run(() => PutBack(saved, target, e.Id));
+                    if (hooks.Undone != null) await hooks.Undone(old, old);
+                }
                 lines.Add((e.From.Length == 0 ? "removed" : "restored", e.Id, ""));
                 record.Packs.Remove(e);
             }
@@ -273,11 +291,12 @@ public static class PackBatch
     static InstalledPack PutBack(string saved, string target, string id)
     {
         var gone = Path.Combine(Packs.Dir, ".del-" + Guid.NewGuid().ToString("N"));
-        Directory.Move(target, gone);
+        bool had = Directory.Exists(target);
+        if (had) Directory.Move(target, gone);
         try { Directory.Move(saved, target); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Directory.Move(gone, target);
+            if (had) Directory.Move(gone, target);
             throw;
         }
         TryDelete(gone);

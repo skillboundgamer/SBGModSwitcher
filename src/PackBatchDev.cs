@@ -77,6 +77,15 @@ public partial class MainWindow
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
+    /// <summary>One click on the switch of a mod on the Turn on page.</summary>
+    void BatchSwitch(string group)
+    {
+        var s = BatchFind<CheckBox>(this).FirstOrDefault(x => x.Tag as string == "on" + group && x.IsVisible && x.IsEnabled)
+                ?? throw new InvalidOperationException("no switch: " + group);
+        s.IsChecked = s.IsChecked != true;
+        s.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
     void BatchKey(UIElement on, Key key) => on.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
 
     // ---------- walk ----------
@@ -123,6 +132,7 @@ public partial class MainWindow
                     case "space": { var c = BatchContainer(BatchRow(arg)); c.Focus(); BatchKey(c, Key.Space); break; }
                     case "enter": BatchKey(BatchContainer(_addRows.First(r => r.Kind == "pack")), Key.Enter); await BatchWait(() => _addStep != AddStep.Adding && !_packBusy); break;
                     case "add": await AddTickedAsync(); break;
+                    case "switch": BatchSwitch(arg); break;
                     case "press": BatchPress(arg); await Task.Delay(400); await BatchWait(() => !_packBusy && !_modChecking); break;
                     case "undo":
                         BatchPress("add.undo");
@@ -212,6 +222,11 @@ public partial class MainWindow
             await beat;
             o.Add($"adding\t{_batch.Count(i => i.State == BatchState.Done)}\t{adding.ElapsedMilliseconds}");
             o.Add($"stall\t{worst:0.0}\t{worst:0.0}");
+            await BatchWait(() => !_modChecking);
+            var turn = new List<double>();
+            foreach (var group in BatchFind<CheckBox>(this).Where(x => x.IsVisible && x.Tag is string t && t.StartsWith("on")).Select(x => ((string)x.Tag)[2..]).Take(20).ToList())
+                turn.Add(await BatchTimed(() => BatchSwitch(group)));
+            if (turn.Count > 0) Line("turn-on", turn);
         }
         catch (Exception ex) { o.Add("error\t" + ex.Message.Replace('\n', ' ')); }
         File.WriteAllLines(outPath, o);

@@ -85,7 +85,7 @@ public partial class MainWindow
         _addRoot = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
         PacksSection.Children.Add(_addRoot);
         ViewAdd.IsVisibleChanged += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(); };
-        Activated += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(); };
+        Activated += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(onlyIfChanged: true); };
         PageScroll.SizeChanged += (_, _) => FitAddList();
         ApplyBar.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(FitAddList, System.Windows.Threading.DispatcherPriority.Loaded);
         _addRoot.PreviewKeyDown += Add_Key;
@@ -103,7 +103,17 @@ public partial class MainWindow
         (_catalog?.Groups.Where(g => g.PackId.Length > 0) ?? Enumerable.Empty<ModGroup>())
             .ToDictionary(g => g.Id, g => (g.PackId, _packs.FirstOrDefault(x => x.Info.Id == g.PackId)?.Info.Title ?? g.PackId)));
 
-    async Task RescanAsync()
+    string _scanShown = "";
+
+    /// <summary>What the list is made from, as one text.</summary>
+    string ScanText(ScanResult r, string? folder, List<string>? drop, ScanInstalled have) =>
+        string.Join("\n", new[] { folder, r.FolderError, $"{_gameRunning}|{_settings.GamePath}" }
+            .Concat(drop ?? new()).Concat(r.Others)
+            .Concat(r.Rows.Select(s => $"{s.Key}|{s.Kind}|{s.Name}|{s.Version}|{s.From}|{s.UnpackedBytes}|{AnyModOn(s.Id)}"))
+            .Concat(have.Versions.Select(p => p.Key + "@" + p.Value)));
+
+    /// <param name="onlyIfChanged">The window got the focus: leave the list (and the click on its way) alone when nothing changed.</param>
+    async Task RescanAsync(bool onlyIfChanged = false)
     {
         if (_scanner == null || _addStep != AddStep.List) return;
         int turn = ++_scanTurn;
@@ -125,6 +135,9 @@ public partial class MainWindow
             Log("Add mods: " + ex.Message, "Bad");
         }
         if (turn != _scanTurn || _addStep != AddStep.List) return;   // a newer read, or adding started
+        var text = ScanText(result, folder, drop, have);
+        if (onlyIfChanged && text == _scanShown) return;
+        _scanShown = text;
         _scanned = result;
         FillRows();
         RenderAdd();
@@ -568,12 +581,20 @@ public partial class MainWindow
         if (string.IsNullOrEmpty(_settings.ModsFolder)) PickFolder(); else _ = RescanAsync();
     }
 
-    /// <summary>The zips and folders of a drag, or null when there is none.</summary>
-    static string[]? DroppedMods(DragEventArgs e)
+    string[] _dragSeen = Array.Empty<string>();
+    string[]? _dragMods;
+
+    /// <summary>The zips and folders of a drag, or null when there is none. Asked on every drag-over: the disk is read once per drag.</summary>
+    string[]? DroppedMods(DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetData(DataFormats.FileDrop) is not string[] f) return null;
-        var mods = f.Where(x => x.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || Directory.Exists(x)).ToArray();
-        return mods.Length > 0 ? mods : null;
+        if (!f.SequenceEqual(_dragSeen))
+        {
+            var mods = f.Where(x => x.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || Directory.Exists(x)).ToArray();
+            _dragSeen = f;
+            _dragMods = mods.Length > 0 ? mods : null;
+        }
+        return _dragMods;
     }
 
     internal void BatchDropped(string[] paths)
@@ -744,11 +765,14 @@ public partial class MainWindow
         var ids = ok.Select(i => i.Row.Id).ToHashSet();
         var fresh = (_catalog?.Groups ?? new()).Where(g => ids.Contains(g.PackId)).ToList();
         _addRoot!.Children.Add(new TextBlock { Text = DoneTitle(), FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 0, 2) });
-        var say = fresh.Count == 0 ? "" : fresh.Any(g => _pending.ContainsKey(g.Id)) ? "Press Apply to put them in the game." : fresh.Any(IsOn) ? "Some of the new mods are on." : "Nothing new is on yet.";
-        if (say.Length > 0) { var t = Dim(say); t.Margin = new Thickness(2, 0, 0, 12); _addRoot.Children.Add(t); }
-        var wrap = new WrapPanel();
-        foreach (var g in fresh) wrap.Children.Add(TurnCard(g, fresh));
-        _addRoot.Children.Add(wrap);
+        _turnFresh = fresh;
+        _turnSay = Dim("");
+        _turnSay.Margin = new Thickness(2, 0, 0, 12);
+        _addRoot.Children.Add(_turnSay);
+        FillTurnSay();
+        _turnWrap = new WrapPanel();
+        foreach (var g in fresh) _turnWrap.Children.Add(TurnCard(g));
+        _addRoot.Children.Add(_turnWrap);
         foreach (var i in _batch.Where(x => x.State == BatchState.Failed || (x.State == BatchState.Done && x.Row.From.Length > 0)))
         {
             var dock = new DockPanel { Margin = new Thickness(2, 6, 0, 0) };
@@ -788,7 +812,38 @@ public partial class MainWindow
         return names;
     }
 
-    FrameworkElement TurnCard(ModGroup g, List<ModGroup> fresh)
+    List<ModGroup> _turnFresh = new();
+    WrapPanel? _turnWrap;
+    TextBlock? _turnSay;
+
+    void FillTurnSay()
+    {
+        var say = _turnFresh.Count == 0 ? "" : _turnFresh.Any(g => _pending.ContainsKey(g.Id)) ? "Press Apply to put them in the game."
+            : _turnFresh.Any(IsOn) ? "Some of the new mods are on." : "Nothing new is on yet.";
+        _turnSay!.Text = say;
+        _turnSay.Visibility = say.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>A switch or a pick on the Turn on page: stage it and draw again only the other cards it changes.</summary>
+    void TurnStage(ModGroup g, Card card, int preset)
+    {
+        var was = _turnFresh.Select(IsOn).ToList();
+        Stage(card, preset);
+        for (int i = 0; i < _turnFresh.Count; i++)
+        {
+            var h = _turnFresh[i];
+            if (h == g || (IsOn(h) == was[i] && !Related(g, h))) continue;
+            _turnWrap!.Children.RemoveAt(i);
+            _turnWrap.Children.Insert(i, TurnCard(h));
+        }
+        FillTurnSay();
+    }
+
+    /// <summary>Can one of these two change what the other's card says?</summary>
+    static bool Related(ModGroup g, ModGroup h) => h.PackId != g.PackId && (Shares(new[] { g }, new[] { h })
+        || g.Presets.Any(a => h.Presets.Any(b => PackClash.Takes(a, b).Count > 0 || PackClash.Takes(b, a).Count > 0)));
+
+    FrameworkElement TurnCard(ModGroup g)
     {
         var card = new Border { Width = 244, MinHeight = 118, Background = Brush("Card"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 10, 10) };
         var sp = new StackPanel();
@@ -796,7 +851,7 @@ public partial class MainWindow
         sp.Children.Add(Row(IconPath(TryFindResource(g.Icon) is Geometry ? g.Icon : "IcFile", "Acc", 1),
                             new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 180, ToolTip = g.Name, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }));
         var tabName = g.Tab switch { "companions" => "Companions", "valhalla" => "Valhalla", "tweaks" => "Game Tweaks", _ => "Boss Fights" };
-        var rivals = IsOn(g) ? new List<string>() : Rivals(g, fresh);
+        var rivals = IsOn(g) ? new List<string>() : Rivals(g, _turnFresh);
         bool loadout = _packs.Any(p => p.Info.Id == g.PackId && p.Info.Loadout) && g.Id == "loadout";
         if (rivals.Count > 0 || loadout || !_cards.TryGetValue(g.Id, out var modCard))
         {
@@ -819,10 +874,13 @@ public partial class MainWindow
         var dock = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
         var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = IsOn(g), Tag = "on" + g.Id, VerticalAlignment = VerticalAlignment.Center };
         System.Windows.Automation.AutomationProperties.SetName(sw, g.Name);
+        TextBlock? state = null;
+        string StateText() => !IsOn(g) ? "Off" : _pending.ContainsKey(g.Id) ? "Waits for Apply" : "On";
         sw.Click += (_, _) =>
         {
-            if (sw.IsChecked == true) Stage(modCard, chosen); else Stage(modCard, g.Vanilla);
-            RenderAdd();
+            TurnStage(g, modCard, sw.IsChecked == true ? chosen : g.Vanilla);
+            sw.IsChecked = IsOn(g);
+            if (state != null) state.Text = StateText();
         };
         DockPanel.SetDock(sw, Dock.Right);
         dock.Children.Add(sw);
@@ -832,15 +890,14 @@ public partial class MainWindow
             box.SelectionChanged += (_, _) =>
             {
                 if (box.SelectedIndex < 0) return;
-                _turnOption[g.Id] = options[box.SelectedIndex];
-                if (IsOn(g)) Stage(modCard, options[box.SelectedIndex]);
-                RenderAdd();
+                _turnOption[g.Id] = chosen = options[box.SelectedIndex];
+                if (IsOn(g)) TurnStage(g, modCard, chosen);
             };
             dock.Children.Add(box);
         }
         else
         {
-            var state = Dim(!IsOn(g) ? "Off" : _pending.ContainsKey(g.Id) ? "Waits for Apply" : "On");
+            state = Dim(StateText());
             state.VerticalAlignment = VerticalAlignment.Center;
             state.Margin = new Thickness(0);
             dock.Children.Add(state);
@@ -906,12 +963,18 @@ public partial class MainWindow
             };
             var lines = await PackBatch.UndoAsync(_batchId, hooks, _settings.GamePath, _gameRunning == true, AnyModOn);
             foreach (var (what, id, why) in lines) Log($"undo: {id} {what} {why}".TrimEnd(), what == "failed" ? "Bad" : "Ok");
+            foreach (var x in lines.Where(x => x.What == "failed")) await ShowCardsAgainAsync(x.Id);
             UpdateActiveChips();
             UpdatePendingUi();
             RebuildSearch();
             await RefreshModsAsync();
             var bad = lines.FirstOrDefault(x => x.What == "failed");
-            if (bad.What != null) { PackFinish(p, false, "Not everything was undone", $"{bad.Id}: {bad.Why}", ("Close", true, ClosePackPanel)); return; }
+            if (bad.What != null)
+            {
+                RenderAdd();   // no cards of the packs that are gone
+                PackFinish(p, false, "Not everything was undone", $"{bad.Id}: {bad.Why}", ("Close", true, ClosePackPanel));
+                return;
+            }
             ClosePackPanel();
             _addStep = AddStep.List;
             ShowToast("Undone. The zips are still there.", "Ok");
@@ -922,6 +985,13 @@ public partial class MainWindow
             Log("undo failed: " + ex.Message, "Bad");
             PackFinish(p, false, "Not undone", ex.Message, ("Close", true, ClosePackPanel));
         }
+    }
+
+    /// <summary>A pack whose undo failed is still installed: its cards come back.</summary>
+    async Task ShowCardsAgainAsync(string id)
+    {
+        if (_catalog == null || _packs.FirstOrDefault(x => x.Info.Id == id) is not { } pack || _catalog.Groups.Any(g => g.PackId == id)) return;
+        if (await Task.Run(() => LoadPackCatalog(pack)) is { } cat) AddGroupCards(AddPackGroups(pack, cat));
     }
 
     /// <summary>After a pack is gone: the tabs, title links and the loadout card follow the packs left (as after a Remove).</summary>
