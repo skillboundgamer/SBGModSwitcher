@@ -106,15 +106,17 @@ public static class PackBatch
 
     /// <summary>Install the items one after the other. A failure is noted and the rest goes on, except when an install
     /// could not be undone: then the batch stops. <paramref name="stop"/> is asked between two packs.</summary>
+    /// <param name="addTo">A Retry: the batch these items belong to, so Undo still takes back all of it.</param>
     /// <returns>The batch id for <see cref="UndoAsync"/>.</returns>
-    public static async Task<string> RunAsync(IReadOnlyList<BatchItem> items, BatchHooks hooks, Version app, Func<bool> stop)
+    public static async Task<string> RunAsync(IReadOnlyList<BatchItem> items, BatchHooks hooks, Version app, Func<bool> stop, string? addTo = null)
     {
-        var batch = DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
+        var old = string.IsNullOrEmpty(addTo) ? null : await Task.Run(() => Load(Path.Combine(UndoDir, addTo)));
+        var batch = old?.Batch ?? DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
         var dir = Path.Combine(UndoDir, batch);
-        var record = new Record { Batch = batch };
+        var record = old ?? new Record { Batch = batch };
         await Task.Run(() =>
         {
-            TryDelete(UndoDir);   // only the last batch can be undone
+            if (old == null) TryDelete(UndoDir);   // only the last batch can be undone
             TryDelete(TempDir);
             Directory.CreateDirectory(dir);
             Save(dir, record);
@@ -179,7 +181,7 @@ public static class PackBatch
                 Show = async (pack, man) => { if (hooks.Show != null) await hooks.Show(pack, man, item); },
             };
 #if SBG_DEV
-            UndoFailTest(inst, row.Id);
+            TestSwitches(inst, row);
 #endif
             item.Installed = await inst.InstallAsync(zip, app);
             record.Packs.Add(new Entry { Id = row.Id, From = old?.Info.Version ?? "" });
@@ -321,6 +323,17 @@ public static class PackBatch
 
 #if SBG_DEV
     static FileStream? _held;
+
+    /// <summary>Test only. SBG_BATCH_CRASH_ID + SBG_BATCH_CRASH_AT: end the process at that point of that pack (case 23).
+    /// SBG_BATCH_SWAP=zip|other: the zip is replaced after the scan (case 29).</summary>
+    static void TestSwitches(PackInstaller inst, ScanRow row)
+    {
+        if (Environment.GetEnvironmentVariable("SBG_BATCH_CRASH_ID") is { } crash)
+            PackInstaller.CrashAt = crash == row.Id ? Environment.GetEnvironmentVariable("SBG_BATCH_CRASH_AT") : null;
+        if (Environment.GetEnvironmentVariable("SBG_BATCH_SWAP")?.Split('|') is [var zip, var other] && zip == row.Zip)
+            File.Copy(other, zip, overwrite: true);
+        UndoFailTest(inst, row.Id);
+    }
 
     /// <summary>Test only (case 24): SBG_BATCH_UNDOFAIL=&lt;id&gt; fails that install after the swap and holds a file of the new
     /// folder open, so the undo cannot run.</summary>
