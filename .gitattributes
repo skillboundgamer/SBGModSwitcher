@@ -1,3 +1,5 @@
-# These Lua files are built into the exe and written into the game as they are. LF, so that every build writes the same
-# bytes whatever the machine's core.autocrlf says (2.0.13 was built with CRLF).
-src/loader/*.lua text eol=lf
+# These files are built into the exe and written into the game as they are. CRLF, so that every build writes the same
+# bytes whatever the machine's core.autocrlf says (the released 2.0.13 writes CRLF).
+src/loader/*.lua text eol=crlf
+src/loader/*.ini text eol=crlf
+src/loader/*.txt text eol=crlf
