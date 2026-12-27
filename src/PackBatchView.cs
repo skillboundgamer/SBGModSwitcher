@@ -619,8 +619,8 @@ public partial class MainWindow
         _ = RescanAsync();
     }
 
-    void ShowOthers() => MessageBox.Show(this, string.Join("\n", _scanned.Others.Take(30)) + (_scanned.Others.Count > 30 ? $"\nand {_scanned.Others.Count - 30} more" : ""),
-                                         $"No mods for {Brand.Name} in these", MessageBoxButton.OK, MessageBoxImage.Information);
+    void ShowOthers() => Tell($"No mods for {Brand.Name} in these",
+        string.Join("\n", _scanned.Others.Take(30)) + (_scanned.Others.Count > 30 ? $"\nand {_scanned.Others.Count - 30} more" : ""));
 
     // ---------- adding ----------
 
