@@ -229,7 +229,7 @@ public sealed class LivingArt : Grid
 
     void Update()
     {
-        bool card = Shaders && !_refused, shader = _fx != null && card && Motion.Level is MotionLevel.Full or MotionLevel.Calm;
+        bool card = Shaders && !_refused, shader = _fx != null && card && Motion.Level == MotionLevel.Full;
         _photo.Effect = shader ? _fx : null;
         OwnPicture(shader);
         var shades = _brush != null && !shader ? Visibility.Visible : Visibility.Collapsed;

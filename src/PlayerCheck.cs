@@ -83,7 +83,7 @@ public partial class MainWindow
     {
         "nav.home", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
-        "top.living", "settings.motion.full", "settings.motion.calm", "settings.motion.lite",
+        "top.living", "settings.motion.full", "settings.motion.lite",
         "guide.look.living", "guide.look.lite",
     };
 
