@@ -575,7 +575,7 @@
 
     <!-- ========== "More" about a mod: a sheet from the right (ModSheet.cs). Under the title bar and every question ========== -->
     <Grid x:Name="ModSheetLayer" AutomationProperties.AutomationId="mods.panel" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="35"
-          Background="{StaticResource Scrim}" MouseLeftButtonDown="ModSheetLayer_MouseDown">
+          Background="{StaticResource Scrim}" MouseLeftButtonDown="ModSheetLayer_MouseDown" KeyboardNavigation.TabNavigation="Cycle">
       <Border HorizontalAlignment="Right" Width="430" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
         <Border.RenderTransform><TranslateTransform x:Name="ModSheetShift"/></Border.RenderTransform>
         <DockPanel Margin="0,40,0,0">

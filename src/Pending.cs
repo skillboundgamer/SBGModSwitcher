@@ -97,6 +97,7 @@ public partial class MainWindow
     void OpenReview()
     {
         if (PendingCount == 0) return;
+        CloseSheet();   // two boxes with their own Esc button would not know which one Esc closes
         _reviewOpen = true;
         FillReview();
         Confirm.Visibility = Visibility.Visible;
