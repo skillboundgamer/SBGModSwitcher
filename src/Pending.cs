@@ -20,7 +20,9 @@ public partial class MainWindow
     bool _reviewOpen;
 
     int PendingCount => _pending.Count + _extra.Count + (LoadoutEdited ? 1 : 0);
-    bool LoadoutEdited => _loList != null && (LoDirty || LoCodeStale); // an old plug-in copy in the game is one row too
+    // Picks changed while the loadout stays Off are kept on the page (LoDirty still protects them) but are nothing to
+    // apply: they count once it is switched On. An old plug-in copy in the game is one row too.
+    bool LoadoutEdited => _loList != null && ((LoDirty && (_loOnNow || _loSaved.On)) || LoCodeStale);
 
     // ---------- edits ----------
 
