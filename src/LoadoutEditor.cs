@@ -25,7 +25,8 @@ public partial class MainWindow
     void BuildLoadoutEditor()
     {
         var look = LoLook();
-        _loEditor = new Grid { Visibility = Visibility.Collapsed, MaxWidth = 1320, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Top };
+        // 12: the page keeps less room at the right than at the left, for the scroll bar
+        _loEditor = new Grid { Visibility = Visibility.Collapsed, MaxWidth = 1320, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
         _loEditor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _loEditor.RowDefinitions.Add(new RowDefinition());
 
@@ -246,7 +247,6 @@ public partial class MainWindow
         PageScroll.SizeChanged += (_, _) => LoSizePage();
         ApplyBar.SizeChanged += (_, _) => LoSizePage();
         ApplyBar.IsVisibleChanged += (_, _) => LoSizePage();
-        ViewValhalla.IsVisibleChanged += (_, _) => LoSizePage();
 #if SBG_DEV
         // for the hidden picture and timing modes, which open a tab but click nothing: the editor comes with the tab
         // (not "SBG_...": the test sandbox drops every such variable)
@@ -275,25 +275,16 @@ public partial class MainWindow
         ViewValhalla.Visibility = Show(TabValhalla.IsChecked == true);
     }
 
-    /// <summary>The editor is as high as the window (less the Apply bar), and the card keeps a size that fits it.</summary>
+    /// <summary>The editor is as high as the window, less the page's margins and the Apply bar: only its lists scroll.</summary>
     void LoSizePage()
     {
         double width = PageScroll.ActualWidth, height = PageScroll.ActualHeight;
-        if (width <= 0 || height <= 0) return;
-        if (_loEditor.Visibility == Visibility.Visible)
-        {
-            // the Apply bar lies over the foot of the page: the editor ends above it (34 = the page's own top and bottom margin)
-            double bar = ApplyBar.Visibility == Visibility.Visible ? Math.Max(0, ApplyBar.ActualHeight + ApplyBar.Margin.Bottom - 28) + 8 : 0;
-            double h = Math.Max(420, height - 34 - bar);
-            if (Math.Abs(_loEditor.Height - h) > .5 || double.IsNaN(_loEditor.Height)) _loEditor.Height = h;
-            _loGap.Width = new GridLength(Math.Clamp(width * .04, 24, 60));
-        }
-        if (_loadoutRoot != null)
-        {
-            int n = Math.Max(1, ViewValhalla.Children.OfType<FrameworkElement>().Count(c => c.Visibility == Visibility.Visible));
-            double w = Math.Round(Math.Clamp(Math.Min((width - 40 - n * 22) / n, (height - 220) * .8), 220, 310));
-            if (Math.Abs(_loadoutRoot.Width - w) > .5) _loadoutRoot.Width = w;
-        }
+        if (_loEditor.Visibility != Visibility.Visible || width <= 0 || height <= 0) return;
+        // the Apply bar lies over the foot of the page: the editor ends above it
+        double bar = ApplyBar.Visibility == Visibility.Visible ? Math.Max(0, ApplyBar.ActualHeight + ApplyBar.Margin.Bottom - PageBody.Margin.Bottom) + 8 : 0;
+        double h = Math.Max(400, height - PageBody.Margin.Top - PageBody.Margin.Bottom - bar);
+        if (double.IsNaN(_loEditor.Height) || Math.Abs(_loEditor.Height - h) > .5) _loEditor.Height = h;
+        _loGap.Width = new GridLength(Math.Clamp(width * .04, 24, 60));
     }
 
     // ---------- the counters ----------
@@ -319,9 +310,9 @@ public partial class MainWindow
         }
         _loSum.Text = over ? $"{n} of {top} glyphs: take one out" : $"{n} of {top} glyphs";
         _loSum.Foreground = Brush(over ? "Warn" : "Dim");
-        var (state, tone) = LoadoutEdited ? ("Waits for Apply", "Acc") : _loOnNow ? ("On", "Ok") : ("Off", "Dim");
+        var (state, tone) = LoadoutEdited ? ("Waits for Apply", "Warn") : _loOnNow ? ("On", "Ok") : ("Off", "Dim");   // the words of the mods' cards
         foreach (var t in new[] { _loState, _loStateTop }) { t.Text = state; t.Foreground = Brush(tone); }
-        _loStone.Opacity = _loOnNow ? 1 : .65;
+        _loStone.Opacity = _loOnNow ? 1 : .55;
 
         bool fullG = n >= top, fullS = _loStats.Count >= Loadout.MaxStats;
         if (fullG == _loFullG && fullS == _loFullS) return;

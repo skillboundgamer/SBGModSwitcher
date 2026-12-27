@@ -89,7 +89,7 @@ public partial class MainWindow
         var body = new StackPanel();
         var root = new Border
         {
-            Width = 320, Margin = new Thickness(0, 0, 16, 16), Padding = new Thickness(18, 14, 18, 18), CornerRadius = new CornerRadius(8),
+            Width = 320, Padding = new Thickness(18, 14, 18, 18), CornerRadius = new CornerRadius(8),
             Background = Brush("Card"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Child = body,
         };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -111,7 +111,7 @@ public partial class MainWindow
         var edited = new Border
         {
             Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Edited, not applied yet: press Apply changes (or undo it here)",
-            Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Acc"), FontSize = 12.5 },
+            Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), FontSize = 12.5 },
         };
         body.Children.Add(edited);
         return (root, body, edited);

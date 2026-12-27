@@ -107,11 +107,8 @@ public partial class MainWindow
         // the search of the title bar finds a card by its heading (TopSearch.FindCard); the stone's plate says only "Loadout"
         col.Children.Add(new TextBlock { Text = "Kratos loadout", Visibility = Visibility.Collapsed });
 
-        return new Border
-        {
-            Child = col, Width = 280, Margin = new Thickness(0, 0, 22, 16), VerticalAlignment = VerticalAlignment.Top,
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(0, 0, 0, 8),
-        };
+        // no width of its own: the card grid sizes it like the mods' cards beside it (ModGrid)
+        return new Border { Child = col, VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10) };
     }
 
     void FillSlotCombo(ComboBox cb, string slot)
