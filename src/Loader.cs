@@ -129,7 +129,7 @@ public static partial class Loader
     /// <summary>The game started from this folder is running: no file of the chain is written there. Only this folder counts
     /// (2026-12-12): a game run from another copy does not hold these files. A failed process query counts as running
     /// (the safe side: nothing is written).</summary>
-    public static bool GameRunning(string gameRoot) { try { return GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
+    public static bool GameRunning(string gameRoot) { try { return ProcessLook.Now().Game != 0 && GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
     /// <summary>Any GoWR process on this PC, from any folder (Clean Repair keeps this meaning); a failed query = running.</summary>
     public static bool AnyGameRunning() { try { return GameLocator.IsGameRunning(); } catch (InvalidOperationException) { return true; } }
     static readonly byte[] LuaR = { 0x1b, (byte)'L', (byte)'u', (byte)'a', (byte)'R' };
