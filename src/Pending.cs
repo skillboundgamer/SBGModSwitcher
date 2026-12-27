@@ -39,9 +39,10 @@ public partial class MainWindow
         bool isOnDisk = _active.TryGetValue(g.Id, out var cur) && cur == index;
         // a King's Grave preset and the Lab figures write the same script: the newer edit wins
         if (g.Id == "kings" && _extra.TryGetValue("figures", out var fig)) fig.Revert();
+        // the app turned it off and the player picks Off too: it stays Off, and it is his own line now
+        if (_turnedOff.Remove(g.Id) && _pending.TryGetValue(g.Id, out var mine) && mine == index) { RenderCard(c); UpdatePendingUi(); return; }
         if (isOnDisk || (_pending.TryGetValue(g.Id, out var p) && p == index)) _pending.Remove(g.Id); // back to what the disk has
         else _pending[g.Id] = index;
-        _turnedOff.Remove(g.Id);   // the player picked this one himself now
         RenderCard(c);
         if (_pending.ContainsKey(g.Id) && index != g.Vanilla) TurnOffClashing(g, g.Presets[index]);
         UpdatePendingUi();
