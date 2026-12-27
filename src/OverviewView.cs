@@ -308,8 +308,8 @@ public partial class MainWindow
         if (ask.Count > 0)
         {
             var list = string.Join("\n", ask.Take(8).Select(i => "  " + i.Path)) + (ask.Count > 8 ? $"\n  and {ask.Count - 8} more" : "");
-            yes = MessageBox.Show(this, "These files were changed by another mod or tool. Put the originals back?\n\n" + list,
-                "Repair", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            yes = Ask("Repair", "These files were changed by another mod or tool. Put the originals back?\n\n" + list,
+                      "Put them back", "Keep them", "Warn", "IcTools");
         }
         _cleanBusy = true;
         CleanCheck.IsEnabled = CleanRepair.IsEnabled = false;

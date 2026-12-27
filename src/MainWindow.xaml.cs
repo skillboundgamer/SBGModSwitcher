@@ -314,8 +314,7 @@ public partial class MainWindow : Window
 
         if (!GameLocator.IsGameDir(dlg.FolderName))
         {
-            MessageBox.Show(this, $"{GameLocator.ExeName} is not in that folder.", "Wrong folder",
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+            Tell("Wrong folder", $"{GameLocator.ExeName} is not in that folder.", "Warn", "IcWarn");
             return;
         }
         _settings.GamePath = dlg.FolderName;
@@ -331,8 +330,7 @@ public partial class MainWindow : Window
         btn.IsEnabled = true;
         if (found == null)
         {
-            MessageBox.Show(this, "Could not find the game in your Steam libraries. Use Browse.", "Not found",
-                            MessageBoxButton.OK, MessageBoxImage.Information);
+            Tell("Not found", "Could not find the game in your Steam libraries. Use Browse.", "Warn", "IcSearch");
             return;
         }
         _settings.GamePath = found;

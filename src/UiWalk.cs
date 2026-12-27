@@ -92,6 +92,8 @@ static class UiWalkGuard
         app.DispatcherUnhandledException += (_, e) => { Add("exception", e.Exception.ToString()); e.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, e) => { Add("exception", "unobserved: " + e.Exception); e.SetObserved(); };
         StartDialogGuard();
+        // the in-window dialog: recorded, and answered "no" like a message box by the guard
+        MainWindow.DialogAnswer = (title, text) => { lock (Dialogs) Dialogs.Add($"{title} :: {text.Replace('\n', ' ')}"); return false; };
     }
 
     // ---------- native dialogs of this process: off the screen, never activated, recorded, closed ----------
