@@ -90,6 +90,7 @@ public partial class MainWindow
         _nav[_navAt].Scroll = PageScroll.VerticalOffset;
         _navAt = to;
         _navGoing = true;
+        CloseSheet();   // "More" belongs to what is left; the loadout page is on the same tab as its cards
         try
         {
             p.Tab.IsChecked = true;

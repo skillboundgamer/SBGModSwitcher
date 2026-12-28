@@ -377,7 +377,7 @@ public partial class MainWindow
             await Task.Run(() => Packs.Delete(id));
             var sw = Stopwatch.StartNew();
             _packs.Remove(pack);
-            AddedForget(id);
+            await AddedForgetAsync(id);
             RemovePackCards(id, animate: true);
                 if (_edition != null)
             {
@@ -449,17 +449,20 @@ public partial class MainWindow
     /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout or a mod that
     /// runs through it. When it stays for such a mod, the loadout is switched Off: its card goes, and it would run on.</summary>
     /// <param name="keepLoader">"Remove all": the loader stays in the game, only the loadout is switched Off.</param>
-    async Task RemoveLoaderIfLastAsync(InstalledPack pack, bool keepLoader = false)
+    /// <returns>False when it could not be done (the log says why).</returns>
+    async Task<bool> RemoveLoaderIfLastAsync(InstalledPack pack, bool keepLoader = false)
     {
-        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return;
+        bool done = true;
+        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return true;
         var game = _settings.GamePath!;
         bool stays = keepLoader || _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
         await _io.WaitAsync();
         try { foreach (var line in await Task.Run(() => stays ? Loadout.SwitchOff(game, pack.Root) : Loader.Remove(game))) Log("  " + line); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException || (stays && ex is InvalidDataException or ArgumentException or InvalidOperationException))
-        { Log((stays ? "  Kratos loadout: could not be switched off: " : "  loader: ") + ex.Message, "Bad"); }
+        { done = false; Log((stays ? "  Kratos loadout: could not be switched off: " : "  loader: ") + ex.Message, "Bad"); }
         finally { _io.Release(); }
         if (stays) LoadLoadoutFromDisk();   // the hidden card must not think it is still on
+        return done;
     }
 
     /// <summary>After a turn-off that stopped half-way: cards, chips and the Apply bar show what is on the disk now.</summary>

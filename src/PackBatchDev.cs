@@ -198,6 +198,19 @@ public partial class MainWindow
                     case "lock": _batchHold = new FileStream(arg, FileMode.Open, FileAccess.Read, FileShare.Read); break;   // others can read it, not change it
                     case "script-on": StageLoaderOn(); break;
                     case "retry": BatchPress("add.retry" + BatchRow(arg).Key); await Task.Delay(100); await BatchWait(() => _addStep != AddStep.Adding && !_packBusy && !_modChecking); break;
+                    case "remove":                // the bin of one installed mod, or of each (*): its question, Remove, Done
+                        foreach (var id in arg == "*" ? _packs.Select(p => p.Info.Id).ToList() : new List<string> { arg })
+                        {
+                            Button? Find(string text) => BatchFind<Button>(PackOverlay).FirstOrDefault(b => b.IsVisible && b.Content as string == text);
+                            BatchPress($"pack.{id}.remove");
+                            await BatchWait(() => Find("Remove") != null);
+                            Find("Remove")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                            await BatchWait(() => Find("Done") != null);
+                            Find("Done")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                            await BatchWait(() => !_packBusy && !PackOverlay.IsVisible);
+                            await BatchOpen();
+                        }
+                        break;
                     case "remove-all":
                         BatchPress("add.removeAll");
                         await Task.Delay(300);

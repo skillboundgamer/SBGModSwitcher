@@ -65,13 +65,17 @@ public partial class MainWindow
         else if (pack.Info.Tabs.Select(TabFor).FirstOrDefault(t => t is { Visibility: Visibility.Visible }) is { } tab) tab.IsChecked = true;
     }
 
-    /// <summary>A pack of the last batch is gone by another way. The line has nothing to undo for it; an old version that would
-    /// come back for a mod the player has removed is not wanted either.</summary>
-    void AddedForget(string id)
+    /// <summary>A pack of the last batch is gone by another way: nothing to undo for it any more. The old version of a mod the player
+    /// has removed must not come back, also not with a later Retry and "Undo this" (it uses the same batch).</summary>
+    async Task AddedForgetAsync(string id)
     {
         if (_batch.FirstOrDefault(i => i.Row.Id == id && i.State == BatchState.Done) is not { } item) return;
         _batch.Remove(item);
-        if (item.Row.From.Length > 0 || !_batch.Any(i => i.State == BatchState.Done)) _addedShown = false;
+        var batch = _batchId;
+        bool forgot = await Task.Run(() => PackBatch.Forget(batch, id));
+        if (!forgot) _batchId = "";   // a Retry starts a new batch then
+        if (!forgot || !_batch.Any(i => i.State == BatchState.Done)) _addedShown = false;
+        if (!_batch.Any(i => i.State is BatchState.Done or BatchState.Failed)) _addNote = false;
         PaintAdded();
     }
 
@@ -156,12 +160,17 @@ public partial class MainWindow
                     Log($"remove {pack.Info.Title}: a mod could not be turned off", "Bad");
                     continue;
                 }
-                await RemoveLoaderIfLastAsync(pack, keepLoader: true);
+                if (!await RemoveLoaderIfLastAsync(pack, keepLoader: true))   // the loader stays, so the loadout would run on without its card
+                {
+                    stay.Add(pack.Info.Title);
+                    Log($"remove {pack.Info.Title}: the Kratos loadout could not be turned off", "Bad");
+                    continue;
+                }
                 await Task.Run(() => Packs.Delete(pack.Info.Id));
                 _packs.Remove(pack);
                 RemovePackCards(pack.Info.Id, animate: false);
                 PacksGone(pack);
-                AddedForget(pack.Info.Id);
+                await AddedForgetAsync(pack.Info.Id);
                 gone++;
                 Log($"removed {pack.Info.Title} {pack.Info.Version}", "Ok");
             }
