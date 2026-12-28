@@ -202,7 +202,8 @@ public partial class MainWindow
                         foreach (var id in arg == "*" ? _packs.Select(p => p.Info.Id).ToList() : new List<string> { arg })
                         {
                             Button? Find(string text) => BatchFind<Button>(PackOverlay).FirstOrDefault(b => b.IsVisible && b.Content as string == text);
-                            BatchPress($"pack.{id}.remove");
+                            if (Find("Close") is { } old) { old.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await BatchWait(() => !_packBusy); }   // the panel of the step before
+                            _ = RemovePackAsync(id);   // what the bin does; its row can be out of view
                             await BatchWait(() => Find("Remove") != null);
                             Find("Remove")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                             await BatchWait(() => Find("Done") != null);
