@@ -107,6 +107,9 @@ public static class Wrote
         return true;
     }
 
+    /// <summary>His newer file lies in the place now, so our saved copy of the older one never comes back by itself. The copy stays in our folder.</summary>
+    public static void ForgetRoom(string game, string rel) { if (Read(game, b => b.Room.ContainsKey(Norm(rel)))) Change(game, b => b.Room.Remove(Norm(rel))); }
+
     /// <summary>Puts the saved file back when its place is empty.</summary>
     public static bool RoomBack(string game, string rel)
     {

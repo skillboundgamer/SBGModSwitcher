@@ -98,7 +98,7 @@ public static class GameReset
         if (!dev && (OurIni(game) || has(Log))) names.Add("its settings and log");
         if (LoadoutFiles.Any(has)) names.Add("the Kratos loadout");
         if (OurDumps(game).Count > 0) names.Add("saved scripts");
-        if (LeftOver(game, packs).Count > 0 || has(LoaderParts.PluginsFile)) names.Add("files of mods that were removed");
+        if (LeftOver(game, packs).Count > 0 || has(LoaderParts.PluginsFile) && !LoaderParts.AnyPlugin(game)) names.Add("files of mods that were removed");
         if (names.Count == 0 && PackedAgain(game).Count > 0) names.Add("game files packed again");
         if (names.Count == 0 && Wrote.AnyEmptyDir(game, OurPaths(packs))) names.Add("empty folders");
         return new(names, changed ? packs.ChangedOriginals() : new(), LoaderUse.RemoveBlock(game) != null);
@@ -119,6 +119,13 @@ public static class GameReset
     }
 
     static bool Headed(string path) => File.ReadLines(path).FirstOrDefault("").TrimStart('\ufeff', ' ').StartsWith(IniHead, StringComparison.Ordinal);
+    /// <summary>The saved original is there and whole (a cut-off copy cannot be read, so it is not).</summary>
+    static bool Good(string game, string rel, string saved)
+    {
+        try { return File.Exists(saved) && Matcher(game).IsGameOriginal(rel, saved) != false; }
+        catch (Exception ex) when (ex is EndOfStreamException || ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException)) { return false; }
+    }
+
     static bool FirstIsTheirs(string game) => LoaderConfig.First(game) is { } p && !Headed(p);
     /// <summary>The settings file in the game is ours: the app wrote it, or it is one the loader came with. One that a reset put back is not.</summary>
     static bool OurIni(string game) => File.Exists(Path.Combine(game, SbgLoader.Ini)) && !WasReset(game) && (LoaderConfig.WroteIt(game) || Headed(Path.Combine(game, SbgLoader.Ini)));
@@ -166,13 +173,23 @@ public static class GameReset
             // every mod is off now: what still has our bytes was left by one that could not go off, or is gone from the list
             foreach (var rel in Wrote.Known(game).Where(f => !f.StartsWith(DumpDir + "\\", StringComparison.Ordinal) && Wrote.Is(game, f)))
             {
-                if (!rel.StartsWith(@"exec\", StringComparison.Ordinal)) { Out(rel); continue; }
-                var saved = Path.Combine(Originals, rel);
-                if (!File.Exists(saved) || Matcher(game).IsGameOriginal(rel, saved) == false) { left.Add($"{Path.GetFileName(rel)} stays: our copy of the original is missing or damaged. Steam can repair it: check the game files."); continue; }
-                LoaderInstall.Put(Path.Combine(game, rel), File.ReadAllBytes(saved), true);
-                Matcher(game).Forget(rel);
-                Wrote.Drop(game, rel);
-                log.Add($"original back: {rel}");
+                try
+                {
+                    var saved = Path.Combine(Originals, rel);
+                    // a file that the game does not have, and no copy of one: a mod of ours made it new (Apply.cs never changes an unknown file)
+                    bool made = !File.Exists(saved) && Matcher(game).IsGameOriginal(rel) == null;
+                    if (made || !rel.StartsWith(@"exec\", StringComparison.Ordinal)) { Out(rel); continue; }
+                    if (!Good(game, rel, saved)) { left.Add($"{Path.GetFileName(rel)} stays: our copy of the original is missing or damaged. Steam can repair it: check the game files."); continue; }
+                    LoaderInstall.Put(Path.Combine(game, rel), File.ReadAllBytes(saved), true);
+                    Matcher(game).Forget(rel);
+                    Wrote.Drop(game, rel);
+                    log.Add($"original back: {rel}");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)   // one file that is held never stops the others
+                {
+                    whole = false;
+                    left.Add($"{Path.GetFileName(rel)}: {ex.Message}");
+                }
             }
             var boot = Path.Combine(game, WaistPatch.Boot);
             if (File.Exists(boot) && WaistBoot.Read(boot) is var (text, bom) && WaistBoot.Names(text).Contains(WaistPatch.PackName))
@@ -197,7 +214,9 @@ public static class GameReset
             if (File.Exists(first))
             {
                 Dictionary<string, string> was = LoaderConfig.Values(File.ReadAllText(first)), now = LoaderConfig.Values(File.ReadAllText(ini));
-                if (was.Keys.Union(now.Keys).All(k => k.EndsWith(".hero_speed", StringComparison.OrdinalIgnoreCase) || was.GetValueOrDefault(k) == now.GetValueOrDefault(k)))
+                // a speed that is on now is his own choice of later: his file stays
+                bool his = now.Any(kv => kv.Key.EndsWith(".hero_speed", StringComparison.OrdinalIgnoreCase) && kv.Value.Trim('0', ' ').Length > 0);
+                if (!his && was.Keys.Union(now.Keys).All(k => k.EndsWith(".hero_speed", StringComparison.OrdinalIgnoreCase) || was.GetValueOrDefault(k) == now.GetValueOrDefault(k)))
                 {
                     LoaderInstall.Put(ini, File.ReadAllBytes(first), true);
                     log.Add($"{Loader.Ini}: your first file is back");

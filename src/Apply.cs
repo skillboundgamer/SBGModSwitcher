@@ -151,6 +151,7 @@ public sealed partial class ModApplier
         // app's data) before it writes one, so a missing one leaves the game as it was
         if (p.UsesLoader)
         {
+            foreach (var line in Loadout.OffWithoutCard(_game, _data)) r.Log.Add(line);   // an old choice must not start to run with our scripts
             foreach (var line in Loader.Install(_game, _data, UseOurScripts))
                 if (line.Contains(" <- ")) Changed(r, line); else r.Log.Add(line);
         }
@@ -164,6 +165,7 @@ public sealed partial class ModApplier
         if (TurningOff && Group != null)
             foreach (var rel in Group.Presets.SelectMany(x => x.Steps).Select(OtherLoader.StepDest).OfType<string>().Where(f => !IsExec(f)).Distinct())
                 if (Wrote.RoomBack(_game, rel)) { _m.Invalidate(Game(rel)); Changed(r, $"{rel}: the file of before is back"); }
+                else if (File.Exists(Game(rel)) && Theirs(rel)) Wrote.ForgetRoom(_game, rel);   // a newer one of his is there: the old copy never comes back by itself
         if (TurningOff && Group != null) foreach (var l in LoaderParts.Off(_game, Group, _gameRunning())) { Changed(r, l); r.FullRestart = true; }
         return r;
     }
@@ -441,7 +443,10 @@ public sealed partial class ModApplier
         var o = Orig(rel);
         if (File.Exists(o) || !File.Exists(Game(rel))) return;
         Directory.CreateDirectory(Path.GetDirectoryName(o)!);
-        File.Copy(Game(rel), o);
+        // whole or not at all: this copy is made once and never again
+        var tmp = o + ".sbgtmp";
+        try { File.Copy(Game(rel), tmp, overwrite: true); File.Move(tmp, o); }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 
     /// <summary>

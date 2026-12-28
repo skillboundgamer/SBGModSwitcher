@@ -256,6 +256,9 @@ public static class LoaderParts
         Save(game, b);
     }
 
+    /// <summary>A mod that is on wants a script file started.</summary>
+    internal static bool AnyPlugin(string game) => Load(game).Wants.Any(w => w.Plugins.Count > 0);
+
     /// <summary>mod\sbg_plugins.lua: the script files of all mods that are on; none = no file.</summary>
     static void WritePlugins(string game, Book b)
     {

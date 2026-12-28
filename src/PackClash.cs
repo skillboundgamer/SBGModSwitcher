@@ -211,7 +211,8 @@ public sealed class PackClash
     {
         if (file == OtherLoader.Norm(WaistPatch.Wad))
             foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => s[0] == "waistpatch"))
-                if (Whole(() => m.WaistMakes(s[1]))) return true;
+                try { if (m.WaistMakes(s[1])) return true; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }   // its patch is gone, or the wad is damaged: it did not make this one
         foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => OtherLoader.StepDest(s) == file))
             try
             {
@@ -256,7 +257,7 @@ public sealed class PackClash
         {
             var dir = DataRoot.BackupDir(g.Root);
             if (!Directory.Exists(dir)) continue;
-            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".sbgtmp", StringComparison.Ordinal)))
             {
                 var rel = OtherLoader.Norm(Path.GetRelativePath(dir, f));
                 _matcher(g.Root).Forget(rel);
