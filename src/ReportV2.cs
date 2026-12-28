@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace ModSwitcher2;
@@ -14,12 +15,13 @@ namespace ModSwitcher2;
 /// "Report a problem" v2 (release plan 2.0.5 step 2, research/switcher2/release_plan.md): one plain .txt the player can
 /// read first. Versions, loader state, the file owner map, mods, log tails (load noise filtered), settings without
 /// paths, the last Apply, and a crash section from the newest game crash dump. Facts only, no verdict text.
-/// Scrubbed with <see cref="ReportText.Scrub"/>, capped at ~200 KB. No network code: the button copies the text.
+/// Scrubbed with <see cref="ReportText.Scrub"/>, capped at ~200 KB. No network code: the player copies the text.
 /// Pure reads; build it off the UI thread.
 /// </summary>
 public static class ReportV2
 {
     public const int Cap = 200_000, LineCap = 300;
+    public const int NoteChars = 1500, NoteWrap = 100;
     const int ActivityTail = ReportText.ActivityTail, MioTail = ReportText.MioTail, LoaderTail = 40, CrashLines = 30;
     const long LogBytes = 4L << 20;   // our loader's log grows from run to run (it is never cut): only its end is read
     const string SbgLog = @"mod\sbg_loader.log";
@@ -31,8 +33,18 @@ public static class ReportV2
     static readonly Regex Stamp = new(@"^\[(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(\.\d+)?\] \[(?<src>[^\]]+)\] \[(?<lvl>[^\]]+)\] (?<msg>.*)$", RegexOptions.Compiled);
     static readonly Regex ScriptLoad = new(@"load \(script\): (?<f>@?\S+)", RegexOptions.Compiled);
 
+    /// <param name="Note">What the player wrote; null = nobody was asked (the section is left out).</param>
+    /// <param name="Problem">The Activity lines of the Apply that failed, when the report is about one.</param>
+    /// <param name="ModsOn">One line per mod that is on in the game, from the window; null = not known here.</param>
+    /// <param name="Waiting">One line per change that waits for Apply.</param>
     public sealed record Input(string AppVersion, string Activity, string? Game, string? DataRoot,
-                               string? UserDir, string? UserName, AppSettings? Settings);
+                               string? UserDir, string? UserName, AppSettings? Settings,
+                               string? PcName = null, string? Note = null, IReadOnlyList<string>? Problem = null,
+                               IReadOnlyList<string>? ModsOn = null, IReadOnlyList<string>? Waiting = null);
+
+    /// <summary>A piece of our own text, cleaned as the whole report is (Help's "Copy log").</summary>
+    public static string CleanText(string text, string? game, string? userDir, string? userName, AppSettings? settings, string? pcName = null) =>
+        ReportText.Scrub(text, game?.TrimEnd('\\', '/'), userDir, userName, pcName ?? Environment.MachineName, SettingsFolders(settings));
 
     public static string Build(Input i)
     {
@@ -44,6 +56,12 @@ public static class ReportV2
 
         sb.AppendLine(Brand.Name + " problem report (v2)");
         sb.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+        int head = sb.Length;   // "What happened" goes in here, after the cleaning
+        if (i.Problem is { Count: > 0 })
+        {
+            Section(sb, "The problem");
+            foreach (var l in i.Problem.Take(30)) sb.AppendLine("  " + l.Trim());
+        }
         Section(sb, "Versions");
         sb.AppendLine("  Switcher: " + i.AppVersion);
         sb.AppendLine("  Windows: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription);
@@ -66,7 +84,9 @@ public static class ReportV2
         }
 
         Section(sb, "Mods");
-        foreach (var l in ModLines()) sb.AppendLine("  " + l);
+        foreach (var l in ModLines(i.ModsOn == null)) sb.AppendLine("  " + l);
+        if (i.ModsOn != null) ListSection(sb, "Mods on", i.ModsOn);
+        if (i.Waiting != null) ListSection(sb, "Waiting for Apply", i.Waiting);
         Section(sb, "Settings");
         sb.AppendLine("  " + SettingsText(i.Settings));
 
@@ -76,14 +96,69 @@ public static class ReportV2
 
         // one very long log line (a loader's list of every loaded wad) must not fill the report: cut each line at 300
         // scrub first: a cut inside a path must never leave part of a user or folder name
-        var scrubbed = ReportText.Scrub(sb.ToString(), game, i.UserDir, i.UserName);
-        var text = string.Join(Environment.NewLine, scrubbed.Replace("\r", "").Split('\n')
+        string Clean(string s) => CleanText(s, game, i.UserDir, i.UserName, i.Settings, i.PcName);
+        string Cut(string s) => string.Join(Environment.NewLine, s.Replace("\r", "").Split('\n')
                                  .Select(l => l.Length > LineCap ? l[..LineCap] + " …" : l));
+        var raw = sb.ToString();
+        var text = Cut(Clean(raw[..head]));
+        if (i.Note != null) text += NoteBlock(Clean(i.Note.Length > NoteChars ? i.Note[..NoteChars] : i.Note));
+        text += Cut(Clean(raw[head..]));
         if (text.Length > Cap) text = text[..Cap] + Environment.NewLine + "(report cut at 200 KB)" + Environment.NewLine;
         return text;
     }
 
     static void Section(StringBuilder sb, string title) { sb.AppendLine(); sb.AppendLine("== " + title + " =="); }
+
+    static void ListSection(StringBuilder sb, string title, IReadOnlyList<string> lines)
+    {
+        Section(sb, $"{title} ({lines.Count})");
+        if (lines.Count == 0) sb.AppendLine("  none");
+        foreach (var l in lines) sb.AppendLine("  " + l);
+    }
+
+    /// <summary>The player's words: already cleaned, wrapped so no line of theirs is cut off.</summary>
+    static string NoteBlock(string note)
+    {
+        var sb = new StringBuilder();
+        Section(sb, "What happened");
+        var lines = note.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        if (lines.Count == 0) sb.AppendLine("  (nothing written)");
+        foreach (var line in lines)
+        {
+            var rest = line;
+            while (rest.Length > NoteWrap)
+            {
+                int at = rest.LastIndexOf(' ', NoteWrap);
+                if (at <= 0) at = NoteWrap;
+                sb.AppendLine("  " + rest[..at]);
+                rest = rest[at..].TrimStart();
+            }
+            sb.AppendLine("  " + rest);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The folders the settings name (the God of War (2018) copy, the mods folder, any later one), each with the
+    /// name it gets in a report. The game folder has its own.</summary>
+    internal static IEnumerable<(string Folder, string Tag)> SettingsFolders(AppSettings? s)
+    {
+        foreach (var (name, value) in PathSettings(s))
+            if (name != nameof(AppSettings.GamePath))
+                yield return (value, name == nameof(AppSettings.Gow2018Path) ? "<GOD OF WAR 2018>" : name == "ModsFolder" ? "<MODS FOLDER>" : "<FOLDER>");
+    }
+
+    static List<(string Name, string Value)> PathSettings(AppSettings? s)
+    {
+        var o = new List<(string, string)>();
+        if (s == null) return o;
+        try
+        {
+            foreach (var (name, v) in JsonSerializer.SerializeToNode(s)!.AsObject())
+                if (v is JsonValue j && j.TryGetValue<string>(out var str) && (str.Contains('\\') || str.Contains('/'))) o.Add((name, str));
+        }
+        catch (Exception) { }
+        return o;
+    }
 
     /// <summary>The clean-state check (2.0.6) as report lines: winmm kind, receipt / leftovers of another loader, each stale and foreign file, hints.</summary>
     internal static List<string> CleanLines(string game, string? data)
@@ -239,7 +314,7 @@ public static class ReportV2
     static string On(string ini, string sec, string key) => Loader.IniOn(ini, sec, key) ? "1" : "0";
     static string Short(string s) => s.Length > 16 ? s[..16] : s == "" ? "?" : s;
 
-    static List<string> ModLines()
+    static List<string> ModLines(bool hint)
     {
         var o = new List<string>();
         try
@@ -249,7 +324,7 @@ public static class ReportV2
             foreach (var (_, info) in packs) o.Add($"  {info.Id}  version {info.Version}  ({info.Groups.Count} mod{(info.Groups.Count == 1 ? "" : "s")}: {string.Join(", ", info.Groups)})");
         }
         catch (Exception ex) { o.Add("(could not read the packs: " + ex.Message + ")"); }
-        o.Add("On / off per mod: see the Activity lines and the owner map (OURS files in the game = applied).");
+        if (hint) o.Add("On / off per mod: see the Activity lines and the owner map (OURS files in the game = applied).");
         return o;
     }
 
@@ -260,6 +335,7 @@ public static class ReportV2
         {
             var node = JsonSerializer.SerializeToNode(s)!.AsObject();
             node.Remove(nameof(AppSettings.GamePath));   // no paths
+            foreach (var (name, _) in PathSettings(s)) node.Remove(name);
             return node.ToJsonString();
         }
         catch (Exception ex) { return "(could not read: " + ex.Message + ")"; }

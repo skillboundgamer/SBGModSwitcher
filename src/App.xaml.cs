@@ -337,12 +337,21 @@ public partial class App : Application
             }
             case "--report-v2":
             {
-                // --report-v2 --game DIR [--data DIR] [--activity FILE] [--user DIR] [--name N] : the v2 report text (ReportV2.cs; tests only)
+                // --report-v2 --game DIR [--data DIR] [--activity FILE] [--user DIR] [--name N] [--pc N] [--note FILE] [--problem FILE] :
+                // the v2 report text (ReportV2.cs; tests only)
                 var act = Opt("--activity") is { } af ? File.ReadAllText(af) : "";
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var text = ReportV2.Build(new ReportV2.Input("9.9.9", act, Opt("--game"), Opt("--data"), Opt("--user"), Opt("--name"), AppSettings.Load()));
+                var text = ReportV2.Build(new ReportV2.Input("9.9.9", act, Opt("--game"), Opt("--data"), Opt("--user"), Opt("--name"), AppSettings.Load(),
+                    Opt("--pc"), Opt("--note") is { } nf ? File.ReadAllText(nf) : null, Opt("--problem") is { } pf ? File.ReadAllLines(pf) : null));
                 o.Write(text);
                 Console.Error.WriteLine($"report-v2: {text.Length} chars in {sw.ElapsedMilliseconds} ms");
+                return 0;
+            }
+            case "--history":
+            {
+                // --history FILE : the plain words of an activity.log, newest first (HistoryView.cs; tests only). "Off" = a mod's off option.
+                foreach (var h in History.Read(File.ReadAllLines(Opt("--history") ?? throw new ArgumentException("--history FILE")), (_, option) => option == "Off"))
+                    o.WriteLine($"{h.When:yyyy-MM-dd HH:mm}\t{(h.Bad ? "bad" : "ok")}\t{h.Icon}\t{h.Text}\t{h.Raw.Count}");
                 return 0;
             }
             case "--crash-dmp":

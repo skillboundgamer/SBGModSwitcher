@@ -1,7 +1,5 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 
 namespace ModSwitcher2;
@@ -74,41 +72,8 @@ public partial class MainWindow
 
     // ---------- bug report ----------
 
-    void CopyBugReport_Click(object sender, RoutedEventArgs e)
-    {
-        var sb = new StringBuilder();
-        var v = Assembly.GetExecutingAssembly().GetName().Version;
-        sb.AppendLine((_packMode ? Brand.Name : _edition?.Title ?? Brand.Name) + " bug report");
-        sb.AppendLine($"Version: {v}  |  Windows: {RuntimeInformation.OSDescription}  |  .NET: {RuntimeInformation.FrameworkDescription}");
-        var game = _settings.GamePath;
-        sb.AppendLine($"Game folder: {(GameLocator.IsGameDir(game) ? game : "NOT FOUND")}");
-        sb.AppendLine($"Mod loader: {(!GameLocator.IsGameDir(game) ? "missing" : LoaderInstall.State(game!) is var ls && ls.Ok ? "found (" + ls.Kind + ")" : "missing (" + ls.Kind + ")")}  |  Game running: {(_gameRunning == true ? "yes" : "no")}");
-        // the Overview's answers (read off the UI thread already): no file work on this click
-        sb.AppendLine($"Game exe: {_ldr?.ExeVersion ?? "-"}  |  Script loader: "
-                      + (_ldr == null ? "-" : _ldr.Present ? (_ldr.Mine ? "in (ours)" : "in (not ours)") : "off")
-                      + (_ldr?.Problem is { } lp ? " (cannot run: " + lp + ")" : "")
-                      + (_loaderWait.Count > 0 ? "  |  waiting for it: " + string.Join(", ", WaitingNames()) : ""));
-        sb.AppendLine("Other mod loader files: " + (_otherLoaderLine ?? "not found"));
-        sb.AppendLine("Mods:");
-        if (_catalog != null)
-            foreach (var g in _catalog.Groups)
-            {
-                var idx = _active.TryGetValue(g.Id, out var a) ? a : int.MinValue;
-                var now = idx == int.MinValue ? "not checked" : idx < 0 ? "custom" : g.Presets[idx].Label;
-                sb.AppendLine($"  {g.Name}: {now}" + (_pending.TryGetValue(g.Id, out var p) ? $"  (edit not applied: {g.Presets[p].Label})" : ""));
-            }
-        if (_edition == null)
-            sb.AppendLine($"Tweaks: bar names \"{_namesSaved ?? "-"}\", messages {(_msgsSaved == true ? "on" : "off")}");
-        if (_loList != null)   // the loadout card was built (the full app, or an edition with "loadout": true)
-            sb.AppendLine($"Loadout: {(_loSaved.Exists ? (_loSaved.On ? "on" : "off") + $", rev {_loSaved.Rev}, {_loSaved.Glyphs.Count} glyphs" : "none")}"
-                          + (_loCode != null ? $", plug-in app v{_loCode.App} / game v{_loCode.Game ?? "-"}" : "")
-                          + $", loader {(_loProblem != null ? "blocked: " + _loProblem : "ok")}");
-        sb.AppendLine("Last activity:");
-        var lines = _activity.ToString().TrimEnd().Split('\n');
-        foreach (var line in lines.Skip(Math.Max(0, lines.Length - 50))) sb.AppendLine("  " + line.TrimEnd('\r'));
-        try { Clipboard.SetText(sb.ToString()); ShowToast("Diagnostic info copied: paste it into your message", "Ok"); }
-        catch (Exception ex) { ShowToast("Could not copy: " + ex.Message, "Bad"); }
-    }
+    // Settings' and Home's buttons and the search: the same report as Help's (HelpView.cs), read before it is copied
+    void CopyBugReport_Click(object sender, RoutedEventArgs e) => OpenReport();
 
     // ---------- one app at a time ----------
 

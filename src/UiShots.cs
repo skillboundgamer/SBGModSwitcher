@@ -131,6 +131,7 @@ public partial class MainWindow
             Disclaimer.Visibility = Visibility.Collapsed;
             MainArea.IsEnabled = Rail.IsEnabled = true;
         });
+        await Group("help", ShotHelpAsync);   // HelpShots.cs
         await Group("packs", ShotPacksAsync);
 
         File.WriteAllLines(Path.Combine(_shotDir, "screens.tsv"), _shotScreens);

@@ -52,8 +52,10 @@ Team roles:
 Only files built by this repo's GitHub Actions workflow from this repo's source code are signed.
 
 Privacy policy: this program will not transfer any information to other networked systems unless specifically
-requested by the user or the person installing or operating it. The app itself makes no network connections. It only
-opens a web link in your browser when you click a link button.
+requested by the user or the person installing or operating it. The app never sends a report by itself: a problem
+report is a text you read first and paste yourself. The GitHub build asks GitHub for the newest version once at start
+(you can turn that off in Settings) and downloads it only when you say so. The Nexus build holds no network code. A web
+link opens in your browser only when you click a link button.
 
 ## Licence
 

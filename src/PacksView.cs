@@ -481,6 +481,7 @@ public partial class MainWindow
             _active.Remove(g.Id);
             _pending.Remove(g.Id);
             _lostTo.Remove(g.Id);
+            ClearProblem(g.Name);   // a failed change of a mod that is gone
         }
         var ids = gone.Select(g => g.Id).ToHashSet();
         _catalog.Groups.RemoveAll(g => ids.Contains(g.Id));

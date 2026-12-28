@@ -34,6 +34,10 @@ public partial class MainWindow
         var m = Matcher(g.Root);
         var clash = Clash();
         var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m) { Group = g, TurningOff = p == g.Presets[g.Vanilla] };
+        // for the card of a failed change (ProblemCard.cs): what was asked, and the Activity lines from here on
+        int asked = g.Presets.IndexOf(p), logFrom = _activity.Length;
+        bool turningOn = asked != g.Vanilla && _active.TryGetValue(g.Id, out var was) && was == g.Vanilla;
+        bool cancelled = false;   // the player's own No is not a failure: no card for it
         await _io.WaitAsync();
         try
         {
@@ -49,7 +53,7 @@ public partial class MainWindow
             {
                 var names = string.Join("\n", vc.Files.Select(f => "  " + Path.GetFileName(f)));
                 if (!Ask("Another mod changed these files", $"{names}\n\nApplying '{g.Name} -> {p.Label}' can break that mod, and its uninstall would put the old files back.",
-                         "Apply anyway")) throw new InvalidOperationException("Cancelled: " + vc.Message);
+                         "Apply anyway")) { cancelled = true; throw new InvalidOperationException("Cancelled: " + vc.Message); }
                 applier.AllowOtherLoaderClash = true;
                 r = await Task.Run(() => applier.Apply(p));
             }
@@ -59,12 +63,17 @@ public partial class MainWindow
             bool full = r.FullRestart || (!r.NoChange && g.Reload == "full");
             Log($"{g.Name} -> {p.Label}: " + (r.NoChange ? "no change" : full ? "done, full game restart needed" : "done, " + ReloadBadge(g.Reload).Tip), "Ok");
             if (full) AddRestartPending(g.Name);
+            ClearProblem(g.Name);
             return full;
         }
         catch (Exception ex)
         {
             Log($"{g.Name} -> {p.Label}: FAILED: {ex.Message}", "Bad");
             ShowToast($"{g.Name}: {ex.Message}", "Bad");
+            // an update or a remove of a pack says it in its own panel: a card with "Try again" would only turn the mod off
+            if (!cancelled && !packGoes)
+                ShowProblem(g.Name, turningOn, ex, _activity.ToString(logFrom, _activity.Length - logFrom).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(l => l.TrimEnd('\r')).ToList(), () => TryAgainAsync(g.Id, asked));
             return null;
         }
         finally
@@ -82,6 +91,32 @@ public partial class MainWindow
             UpdateActiveChips();
             _ = RefreshSetupAsync();
         }
+    }
+
+    /// <summary>The problem card's "Try again": the failed change waits for Apply again, then the list is written as the
+    /// Apply button does. When the line was dropped, or another pick of the mod waits, it is put back with the rules of a
+    /// click on the card. When that also changes another line (a mod that uses the same files goes Off), nothing is
+    /// written: the list opens, and the player reads it before Apply.</summary>
+    async Task TryAgainAsync(string id, int asked)
+    {
+        if (_applying || !_cards.TryGetValue(id, out var card)) return;
+        if (!_pending.TryGetValue(id, out var waits) || waits != asked)
+        {
+            if (_active.TryGetValue(id, out var now) && now == asked) { ClearProblem(card.Group.Name); return; }   // it is in the game already
+            string OtherLines() => string.Join("|", _pending.Where(x => x.Key != id).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}")) + "+" + _extra.Count;
+            var before = OtherLines();
+            StageEdit(card, asked);
+            if (!_pending.TryGetValue(id, out waits) || waits != asked) return;   // not possible now (the card of the mod says why)
+            if (OtherLines() != before)
+            {
+                ShowProblemDetails(false);   // a short card: the list below it is what to read now
+                _listOpen = true;
+                ShowApplyBar(CurrentWarnings());
+                ShowToast("This also changes another mod. Look at the list, then press Apply.", "Warn");
+                return;
+            }
+        }
+        await ApplyNowAsync();
     }
 
     // ---------- restart banner ----------
@@ -142,40 +177,41 @@ public partial class MainWindow
             File.AppendAllText(Path.Combine(AppSettings.Dir, "activity.log"), $"{DateTime.Now:yyyy-MM-dd} {line}{Environment.NewLine}");
         }
         catch (Exception) { /* the on-screen log still has it */ }
+        HistoryChanged();
+    }
+
+    bool _historyDue;
+
+    /// <summary>A new log line while the Help page is open: the History reads the log again, once for many lines.</summary>
+    void HistoryChanged()
+    {
+        if (_historyDue || !ViewHelp.IsVisible) return;
+        _historyDue = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { _historyDue = false; _ = RefreshHistoryAsync(); });
     }
 
     void ActivityToggle_Click(object sender, RoutedEventArgs e)
     {
         bool open = ActivityList.Visibility != Visibility.Visible;
         ActivityList.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        ActivityArrow.Text = open ? "Show less ▴" : "Show all ▾";
+        ActivityArrow.Text = open ? "Hide ▴" : "Details ▾";
         if (open) ActivityScroll.ScrollToEnd();
     }
 
-    /// <summary>Report a problem (2026-11-13): builds the report off the UI thread, copies it, opens the Discord invite.</summary>
-    async void ReportProblem_Click(object sender, RoutedEventArgs e)
+    /// <summary>Help's "Report a problem": opens the report panel (HelpView.cs), where the text is read before it is copied.</summary>
+    void ReportProblem_Click(object sender, RoutedEventArgs e) => OpenReport();
+
+    /// <summary>The whole Activity log of this run, cleaned as the report is (no folders, no names).</summary>
+    async void CopyLog_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            string ver = _edition != null && !_packMode ? _edition.Version : AppVersionText();
-            string activity = _activity.ToString(), game = _settings.GamePath ?? "";
-            string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name = Environment.UserName;
-            var settings = _settings;
-            // v2 (2.0.5 B2): versions, loader state, owner map, crash section; undo = the ReportText.Build line below
-            var text = await Task.Run(() => ReportV2.Build(new ReportV2.Input(ver, activity, game, DataRoot.Find(), user, name, settings)));
-            // var text = await Task.Run(() => ReportText.Build(ver, activity, ReportText.ReadMioTail(game), game, user, name));
-            Clipboard.SetText(text);
-            ShowToast(ReportText.Hint, "Acc");
-            Log(ReportText.Hint);
-            Process.Start(new ProcessStartInfo(Edition.SafeUrl(ReportText.DiscordInvite)) { UseShellExecute = true })?.Dispose();
+            string text = _activity.ToString(), user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name = Environment.UserName;
+            var (game, settings) = (_settings.GamePath, _settings);
+            var clean = text.Length == 0 ? "(empty)" : await Task.Run(() => ReportV2.CleanText(text, game, user, name, settings));
+            Clipboard.SetText(clean);
+            ShowToast("Activity log copied", "Acc");
         }
-        catch (Exception ex) { ShowToast("Could not make the report: " + ex.Message, "Bad"); }
-    }
-
-    // the old Copy-log button (whole activity log, no scrub); kept as a second button, undo = remove Report a problem
-    void CopyLog_Click(object sender, RoutedEventArgs e)
-    {
-        try { Clipboard.SetText(_activity.Length == 0 ? "(empty)" : _activity.ToString()); ShowToast("Activity log copied", "Acc"); }
         catch (Exception ex) { ShowToast("Could not copy: " + ex.Message, "Bad"); }
     }
 }
