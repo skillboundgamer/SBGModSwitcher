@@ -99,6 +99,13 @@ public static class Motion
         w.Closed += (_, _) => { if (ticket != IntPtr.Zero) UnregisterPowerSettingNotification(ticket); };
     }
 
+    /// <summary>A progress line that fills while something works; with no short moves it just stands there, filled.</summary>
+    internal static void Fill(ScaleTransform line, bool on)
+    {
+        if (on && !ShortOnes) line.ScaleX = 0.9;
+        line.BeginAnimation(ScaleTransform.ScaleXProperty, on && ShortOnes ? new DoubleAnimation(0.05, 0.9, TimeSpan.FromSeconds(1.5)) : null);
+    }
+
     // ---- the beat ----
 
     /// <summary>Puts one endless thing on the shared beat; it gets the seconds since the last beat. The caller asks Open first.</summary>

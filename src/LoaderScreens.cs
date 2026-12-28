@@ -373,8 +373,7 @@ public partial class MainWindow
     {
         if (track.Visibility == Show(on)) return;
         track.Visibility = Show(on);
-        var fill = (ScaleTransform)((Border)track.Child).RenderTransform;
-        fill.BeginAnimation(ScaleTransform.ScaleXProperty, on ? new DoubleAnimation(0.05, 0.9, TimeSpan.FromSeconds(1.5)) : null);
+        Motion.Fill((ScaleTransform)((Border)track.Child).RenderTransform, on);
     }
 
     /// <summary>The row of the Settings card "Mod loader". Texts only.</summary>

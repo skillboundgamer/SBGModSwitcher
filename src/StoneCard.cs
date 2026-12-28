@@ -26,7 +26,7 @@ public sealed class StoneCard : Grid
         _name.Text = name;
         _name.SetResourceReference(TextBlock.FontFamilyProperty, "ThTitleFont");
         _name.Foreground = Palette.Brush("Stone");
-        _name.Effect = new DropShadowEffect { BlurRadius = 0, ShadowDepth = 1, Direction = 90, Color = Colors.Black, Opacity = 1 };
+        _name.Effect = new DropShadowEffect { BlurRadius = 0, ShadowDepth = 1, Direction = 90, Color = Palette.Now["Shadow"], Opacity = 1 };
         _fit.Child = _name;
         Children.Add(_art);
         if (sign != null)
