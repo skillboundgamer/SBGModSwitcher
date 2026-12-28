@@ -11,7 +11,7 @@ namespace ModSwitcher2;
 /// Edit first, apply on purpose: a click on a preset only marks an edit. The Apply bar (every tab) holds one line per
 /// edit, each with its reload sign and an x that drops it; "Apply" writes the game files at once. The list opens by
 /// itself when a line has something to say (one mod takes another's files, the game must be closed).
-/// The Kratos loadout joins the same list as one line while it has unsaved picks.
+/// The Kratos loadout joins the same list as one line while it has unsaved picks. The card after an Apply: ResultView.cs.
 /// </summary>
 public partial class MainWindow
 {
@@ -23,7 +23,7 @@ public partial class MainWindow
 
     bool _applying;                        // Apply is writing: the window is locked and the bar says which mod
     bool _listOpen;                        // the player opened the list
-    (int Count, string Reload)? _applied;  // the result line: stays until it is closed or a new edit waits
+    (int Count, string Reload)? _applied;  // the result card: goes by itself (ResultView.cs), or when it is closed or a new edit waits
 
     int PendingCount => _pending.Count + _extra.Count + (LoadoutEdited ? 1 : 0);
     // Picks changed while the loadout stays Off are kept on the page (LoDirty still protects them) but are nothing to
@@ -40,6 +40,7 @@ public partial class MainWindow
         if (g.Presets[index].Disabled) return;
         bool isOnDisk = _active.TryGetValue(g.Id, out var cur) && cur == index;
         if (!restore && !isOnDisk && LoaderHoldsPick(g, index)) return;   // the loader blocks: the card says why (LoaderScreens.cs)
+        Touched(g);   // AddedView.cs: not "New" any more
         // a King's Grave preset and the Lab figures write the same script: the newer edit wins
         if (g.Id == "kings" && _extra.TryGetValue("figures", out var fig)) fig.Revert();
         // the app turned it off and the player picks Off too: it stays Off, and it is his own line now
@@ -114,6 +115,7 @@ public partial class MainWindow
         DotTweaks.Visibility = Show(Tab("tweaks") || _extra.Values.Any(x => x.Tab == "tweaks"));
         ShowRuleWarnings(warnings);
         UpdateModTabs();      // ModCard.cs
+        PaintAdded();         // AddedView.cs
         RefreshSheet(null);   // ModSheet.cs: an open "More" shows the same warnings
     }
 
@@ -125,7 +127,6 @@ public partial class MainWindow
         if (LoadoutEdited) LoDropEdits();
         foreach (var x in _extra.Values.ToList()) x.Revert();
         UpdatePendingUi();
-        TurnPageChanged();
         ShowToast("Edits discarded: nothing was changed", "Acc");
     }
 
@@ -148,22 +149,45 @@ public partial class MainWindow
         return true;
     }
 
-    async Task RestoreAllAsync()
+    /// <summary>"Turn all mods off" (Home, Mods, the search): the mods only. The mod loader stays, so the next mod works at once.</summary>
+    void ModsOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalog == null || _restoring || PacksAreBusy()) return;
+        int n = StageModsOff();
+        ShowRestoreList();
+        if (n == 0 && PendingCount == 0) ShowToast("No mod is on", "Acc");
+    }
+
+    /// <summary>Every mod that is on waits to go Off; one that only waits to go On is dropped.</summary>
+    int StageModsOff()
     {
         int n = 0;
-        foreach (var g in _catalog.Groups)
+        foreach (var g in _catalog!.Groups)
             if (_active.TryGetValue(g.Id, out var i) && i != g.Vanilla) { _pending[g.Id] = g.Vanilla; n++; }
+            else _pending.Remove(g.Id);
         // memory slots back to their original size too (the old app's Restore EVERYTHING did this)
         foreach (var s in Lab.Slots)
             if (_slotSize.TryGetValue(s.Wad, out var sz) && sz.Now != sz.Orig) { _slotTarget[s.Wad] = sz.Orig; SlotEdited(s); n++; }
         if (_extra.TryGetValue("figures", out var figEdit)) figEdit.Revert(); // King's Grave goes to Vanilla instead
-        // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
-        if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
-        if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
         _turnedOff.Clear();   // every Off in the list is now the player's own
+        return n;
+    }
+
+    void ShowRestoreList()
+    {
         foreach (var c in _cards.Values) RenderCard(c);
         _listOpen = true;
         UpdatePendingUi();
+    }
+
+    /// <summary>"Turn everything off" (Help): the mods and the loader files.</summary>
+    async Task RestoreAllAsync()
+    {
+        int n = StageModsOff();
+        // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
+        if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
+        if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
+        ShowRestoreList();
         if (n == 0 && PendingCount == 0) ShowToast("Nothing to restore: the game is vanilla", "Acc");
     }
 
@@ -229,20 +253,7 @@ public partial class MainWindow
                 : open ? "Nothing is written before Apply" : "Show";
             if (open) ApplyScroll.MaxHeight = Math.Clamp(Root.ActualHeight * .4, 120, 300);
         }
-        if (done)
-        {
-            var (count, reload) = _applied!.Value;
-            ApplyResultText.Text = count == 1 ? "1 change is in the game." : $"{count} changes are in the game.";
-            ApplyResultSub.Text = _gameRunning != true ? "Ready to play." : reload switch
-            {
-                "full" => "Close the game and start it again.",
-                "menu" => "In the game: go to the main menu, then Continue.",
-                "checkpoint" => "In the game: load a checkpoint.",
-                _ => "The game picks it up at once.",
-            };
-            // as the Play button on Home: not while the game runs, not while Repair writes, not without the loader it needs
-            ApplyPlay.Visibility = Show(_gameRunning != true && !_repairing && _loaderState is not { Ok: false, Button: not null });
-        }
+        if (done) PaintResult();   // ResultView.cs
         ApplyBar.BorderBrush = Brush(waiting ? "Warn" : "Line");
         ApplyBar.Visibility = Show(waiting || done);
     }
@@ -306,7 +317,6 @@ public partial class MainWindow
     {
         l.Drop();
         UpdatePendingUi();
-        TurnPageChanged();
         if (PendingCount == 0) ShowToast("No edits left: nothing was changed", "Acc");
     }
 
@@ -316,12 +326,7 @@ public partial class MainWindow
         ShowApplyBar(CurrentWarnings());
     }
 
-    void ApplyResultClose_Click(object sender, RoutedEventArgs e)
-    {
-        _applied = null;
-        ShowApplyBar(CurrentWarnings());
-        UpdateModTabs();   // the room under the cards
-    }
+    void ApplyResultClose_Click(object sender, RoutedEventArgs e) => HideResult();
 
     void ApplyPlay_Click(object sender, RoutedEventArgs e) => PlayGame();
 
@@ -391,9 +396,8 @@ public partial class MainWindow
             Writing("Kratos loadout", ++at, of);
             if (await WriteLoadoutAsync()) Went("hot"); else failed++;
         }
-        if (failed == 0 && ok > 0) _applied = (ok, reload);
+        if (failed == 0 && ok > 0) ShowResult(ok, reload);
         UpdatePendingUi();
-        TurnPageChanged();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
         if (ProcessLook.OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
         if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure

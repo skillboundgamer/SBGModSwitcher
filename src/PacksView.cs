@@ -106,13 +106,14 @@ public partial class MainWindow
 
     void BuildPacksSection()
     {
-        BuildBatchPage();   // PackBatchView.cs: the folder list, adding, turn on
+        BuildBatchPage();   // PackBatchView.cs: the folder list, adding
         UpdatePackHeader();
     }
 
     void UpdatePackHeader()
     {
         HomeEmpty();
+        NavPaint();
         BatchPacksChanged();
     }
 
@@ -376,6 +377,7 @@ public partial class MainWindow
             await Task.Run(() => Packs.Delete(id));
             var sw = Stopwatch.StartNew();
             _packs.Remove(pack);
+            AddedForget(id);
             RemovePackCards(id, animate: true);
                 if (_edition != null)
             {
@@ -446,11 +448,12 @@ public partial class MainWindow
 
     /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout or a mod that
     /// runs through it. When it stays for such a mod, the loadout is switched Off: its card goes, and it would run on.</summary>
-    async Task RemoveLoaderIfLastAsync(InstalledPack pack)
+    /// <param name="keepLoader">"Remove all": the loader stays in the game, only the loadout is switched Off.</param>
+    async Task RemoveLoaderIfLastAsync(InstalledPack pack, bool keepLoader = false)
     {
         if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return;
         var game = _settings.GamePath!;
-        bool stays = _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
+        bool stays = keepLoader || _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
         await _io.WaitAsync();
         try { foreach (var line in await Task.Run(() => stays ? Loadout.SwitchOff(game, pack.Root) : Loader.Remove(game))) Log("  " + line); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException || (stays && ex is InvalidDataException or ArgumentException or InvalidOperationException))
@@ -481,6 +484,7 @@ public partial class MainWindow
             _active.Remove(g.Id);
             _pending.Remove(g.Id);
             _lostTo.Remove(g.Id);
+            _newMods.Remove(g.Id);
             ClearProblem(g.Name);   // a failed change of a mod that is gone
         }
         var ids = gone.Select(g => g.Id).ToHashSet();

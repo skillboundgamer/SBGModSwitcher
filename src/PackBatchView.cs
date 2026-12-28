@@ -11,23 +11,24 @@ using System.Windows.Media.Imaging;
 namespace ModSwitcher2;
 
 /// <summary>
-/// The page Add mods: a folder of zips (or dropped files) as a list, one button that adds the ticked ones, and the page
-/// that turns the new mods on (the Apply list; nothing is written to the game there). PackScan.cs reads, PackBatch.cs
-/// installs; this file only shows. Speed: a tick redraws its row, the row on top and the bottom bar; the list is
-/// virtualized; zips and pictures are read off the UI thread.
+/// The page Add mods: a line to add more, a folder of zips (or dropped files) as a list, and one button that adds the ticked
+/// ones; then the Mods page opens (AddedView.cs). When one failed or the player pressed Stop, this page stays. PackScan.cs
+/// reads, PackBatch.cs installs; this file only shows. Speed: a tick redraws its row, the row on top and the bottom bar; the
+/// list is virtualized; zips and pictures are read off the UI thread.
 /// </summary>
 public partial class MainWindow
 {
-    enum AddStep { List, Adding, Done }
+    enum AddStep { List, Adding }
 
     /// <summary>One line of the list. A change redraws this line only.</summary>
     internal sealed class AddRow : INotifyPropertyChanged
     {
         public required Func<AddRow, UIElement> Build;
-        public string Kind = "pack";                 // pack, head, fold, note
+        public string Kind = "pack";                 // pack, head, mine, fold, note
         public ScanRow? Scan;
         public InstalledPack? Installed;             // the trash button
         public BatchItem? Item;                      // while adding
+        public BatchItem? Fail;                      // the last try to add it did not work
         public string Text = "", FoldKey = "", Block = "", SameAs = "";
         public bool Ticked;
         public ImageSource? Picture;
@@ -75,7 +76,8 @@ public partial class MainWindow
     List<BatchItem> _batch = new();
     string _batchId = "";
     bool _stopBatch;
-    readonly Dictionary<string, int> _turnOption = new();   // Turn on page: group id -> picked preset
+    readonly Dictionary<string, BatchItem> _failed = new(StringComparer.OrdinalIgnoreCase);   // row key -> the try that did not work
+    double _addScroll;   // how far down the list was when the page was left
 
     // ---------- build ----------
 
@@ -84,7 +86,11 @@ public partial class MainWindow
         _scanner = new PackScan(PackManifest.AppVersion);
         _addRoot = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 4, 0, 0) };
         PacksSection.Children.Add(_addRoot);
-        ViewAdd.IsVisibleChanged += (_, _) => { if (ViewAdd.IsVisible) { TurnPageChanged(); _ = RescanAsync(); } };
+        ViewAdd.IsVisibleChanged += (_, _) =>
+        {
+            if (ViewAdd.IsVisible) { _ = RescanAsync(); return; }
+            _addScroll = _addList != null && AddScroller() is { } at ? at.VerticalOffset : 0;   // the list is made again on the way back
+        };
         Activated += (_, _) => { if (ViewAdd.IsVisible) _ = RescanAsync(onlyIfChanged: true); };
         PageScroll.SizeChanged += (_, _) => FitAddList();
         ApplyBar.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(FitAddList, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -96,12 +102,6 @@ public partial class MainWindow
     void BatchPacksChanged()
     {
         if (_addRoot != null && _addStep == AddStep.List) _ = RescanAsync();
-    }
-
-    /// <summary>The edits changed from outside the Turn on page: it is drawn again (a handful of cards).</summary>
-    void TurnPageChanged()
-    {
-        if (_addRoot != null && _addStep == AddStep.Done && !_packBusy) RenderAdd();
     }
 
     ScanInstalled InstalledNow() => new(
@@ -159,10 +159,14 @@ public partial class MainWindow
             Build = BuildAddRow, Scan = s,
             Block = PackBatch.Block(s, _settings.GamePath, running, AnyModOn),
             Installed = s.From.Length > 0 ? _packs.FirstOrDefault(p => p.Info.Id == s.Id) : null,
+            Fail = PackBatch.CanAdd(s) ? _failed.GetValueOrDefault(s.Key) : null,
         };
         var rows = all.Select(Pack).ToList();
-        foreach (var r in rows) r.Ticked = r.CanTick && (_addTicks.TryGetValue(r.Key, out var t) ? t : PackBatch.ByItself(r.Scan!));
-        var open = rows.Where(r => PackBatch.CanAdd(r.Scan!)).ToList();
+        // one that failed and whose zip is gone still says why
+        rows.AddRange(_failed.Where(f => rows.All(r => !r.Key.Equals(f.Key, StringComparison.OrdinalIgnoreCase))).Select(f => Pack(f.Value.Row)).ToList());
+        // one that failed is not ticked again by itself: it has its own Retry
+        foreach (var r in rows) r.Ticked = r.CanTick && (_addTicks.TryGetValue(r.Key, out var t) ? t : r.Fail == null && PackBatch.ByItself(r.Scan!));
+        var open = rows.Where(r => PackBatch.CanAdd(r.Scan!)).OrderBy(r => r.Fail == null).ToList();
         var installed = rows.Where(r => r.Scan!.Kind == ScanKind.Installed).ToList();
         var cannot = rows.Where(r => !PackBatch.CanAdd(r.Scan!) && r.Scan!.Kind != ScanKind.Installed).ToList();
         var shown = all.Where(s => s.From.Length > 0).Select(s => s.Id).ToHashSet();
@@ -175,7 +179,8 @@ public partial class MainWindow
             _addRows.Add(new AddRow { Build = BuildAddRow, Kind = "note", Text = "Nothing new here. You have them all." });
         _addRows.AddRange(open);
         _addRows.AddRange(Together(open).Select((t, i) => new AddRow { Build = BuildAddRow, Kind = "note", Text = t, FoldKey = "n" + i }));
-        Fold("in", installed, installed.Count > 8, $"{installed.Count} already installed");
+        if (_packs.Count > 0) _addRows.Add(new AddRow { Build = BuildAddRow, Kind = "mine", FoldKey = installed.Count > 8 ? "in" : "", Text = $"{_packs.Count} installed" });
+        if (installed.Count <= 8 || _openFolds.Contains("in")) _addRows.AddRange(installed);
         Fold("bad", cannot, cannot.Count > 2 && _drop == null, $"{cannot.Count} that cannot be added");
         ApplySameAs();
 
@@ -229,18 +234,20 @@ public partial class MainWindow
     {
         if (_addRoot == null) return;
         var focus = Keyboard.FocusedElement is FrameworkElement f && _addRoot.IsKeyboardFocusWithin ? f.Tag as string : null;
+        double scroll = _addScroll;
+        _addScroll = 0;
         if (_addList?.Parent is Panel old) old.Children.Remove(_addList);
         _addRoot.Children.Clear();
         _addBar = null;
 #if SBG_DEV
         if (_addStep == AddStep.List) _batchScans++;   // PackBatchDev.cs waits for it
 #endif
-        if (_addStep == AddStep.Done) RenderDone();
-        else if (_addStep == AddStep.Adding) RenderAdding();
+        if (_addStep == AddStep.Adding) RenderAdding();
         else RenderList();
         Dispatcher.BeginInvoke(() =>
         {
             FitAddList();
+            if (scroll > 0) AddScroller()?.ScrollToVerticalOffset(scroll);
             if (focus != null) Find(_addRoot, focus)?.Focus();
         }, System.Windows.Threading.DispatcherPriority.Loaded);
 
@@ -259,10 +266,12 @@ public partial class MainWindow
     void RenderList()
     {
         bool picked = !string.IsNullOrEmpty(_settings.ModsFolder) || _drop != null;
-        if (!picked) _addRoot!.Children.Add(PickZone());
-        else
+        if (!picked && _packs.Count == 0) _addRoot!.Children.Add(PickZone());
+        else _addRoot!.Children.Add(MoreLine());
+        if (_addNote) _addRoot.Children.Add(AddNote());
+        if (picked)
         {
-            var from = new DockPanel { Margin = new Thickness(2, 0, 0, 10) };
+            var from = new DockPanel { Margin = new Thickness(2, 0, 0, 8) };
             if (_scanned.Others.Count > 0)
             {
                 var n = _scanned.Others.Count;
@@ -270,11 +279,12 @@ public partial class MainWindow
                 DockPanel.SetDock(others, Dock.Right);
                 from.Children.Add(others);
             }
+            var again = Link("Read again", "refresh", () => { _failed.Clear(); _addNote = false; _ = RescanAsync(); });
+            again.ToolTip = "Read the folder again";
             from.Children.Add(_drop != null
-                ? Row(IconPath("IcFile", "Dim", 0.9), Dim($"{_drop.Count} dropped"), Link(string.IsNullOrEmpty(_settings.ModsFolder) ? "Choose a folder" : "Show the mods folder", "back", BackToFolder))
-                : Row(IconPath("IcFolder", "Dim", 0.9), new TextBlock { Text = _settings.ModsFolder, ToolTip = _settings.ModsFolder, MaxWidth = 360, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) },
-                      Link("Change", "change", PickFolder), IconButton("IcRefresh", "Read the folder again", "refresh", () => _ = RescanAsync())));
-            _addRoot!.Children.Add(from);
+                ? Row(IconPath("IcFile", "Dim", 0.9), Dim($"{_drop.Count} dropped"), string.IsNullOrEmpty(_settings.ModsFolder) ? again : Link("Show the mods folder", "back", BackToFolder))
+                : Row(IconPath("IcFolder", "Dim", 0.9), new TextBlock { Text = _settings.ModsFolder, ToolTip = _settings.ModsFolder, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, again));
+            _addRoot.Children.Add(from);
             if (_scanned.FolderError.Length > 0 || (_scanned.Rows.Count == 0 && _drop == null))
                 _addRoot.Children.Add(new TextBlock
                 {
@@ -282,13 +292,50 @@ public partial class MainWindow
                     Foreground = Brush(_scanned.FolderError.Length > 0 ? "Warn" : "Dim"), Margin = new Thickness(2, 6, 0, 12), TextWrapping = TextWrapping.Wrap,
                 });
         }
-        if (_addRows.Count > 0) _addRoot!.Children.Add(AddList());
+        if (_addRows.Count > 0) _addRoot.Children.Add(AddList());
         if (_addRows.Any(r => r.Scan != null && r.CanTick))
         {
             _addBar = BottomBar();
-            _addRoot!.Children.Add(_addBar);
+            _addRoot.Children.Add(_addBar);
             FillBar();
         }
+    }
+
+    /// <summary>Always on top of the list: the way to more mods.</summary>
+    UIElement MoreLine()
+    {
+        var dock = new DockPanel();
+        var zips = Button("Choose zips", "zips", true, PickZips);
+        zips.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(zips, Dock.Right);
+        dock.Children.Add(zips);
+        var folder = Button("Choose a folder", "choose", false, PickFolder);
+        DockPanel.SetDock(folder, Dock.Right);
+        dock.Children.Add(folder);
+        dock.Children.Add(Row(IconPath("IcPlus", "Acc", 0.9), new TextBlock
+        {
+            Text = "Add more: drop zips anywhere here", FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+        }));
+        return new Border { Background = Brush("Panel"), BorderBrush = Brush("Acc"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 0, 0, 10), Child = dock };
+    }
+
+    /// <summary>Not all went in: what did, what did not, and the way to the ones that did.</summary>
+    UIElement AddNote()
+    {
+        int left = _batch.Count(i => i.State == BatchState.Stopped);
+        var dock = new DockPanel();
+        if (_batch.Any(i => i.State == BatchState.Done))
+        {
+            var show = Button("Show in Mods", "show", false, OpenAdded);
+            DockPanel.SetDock(show, Dock.Right);
+            dock.Children.Add(show);
+        }
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(text, "add.note");
+        text.Inlines.Add(new System.Windows.Documents.Run(AddedTitle() + ".") { FontWeight = FontWeights.SemiBold });
+        if (left > 0) text.Inlines.Add(new System.Windows.Documents.Run($" You stopped before {left} more: still in the list, ready to add.") { Foreground = Brush("Dim") });
+        dock.Children.Add(text);
+        return new Border { Background = Brush("Card"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 8, 10, 8), Margin = new Thickness(0, 0, 0, 10), MinHeight = 44, Child = dock };
     }
 
     UIElement PickZone()
@@ -299,12 +346,19 @@ public partial class MainWindow
         var choose = Button("Choose a folder", "choose", true, PickFolder);
         choose.HorizontalAlignment = HorizontalAlignment.Center;
         sp.Children.Add(choose);
-        var one = Link("Choose one zip", "onezip", PickOneZip);
-        one.HorizontalAlignment = HorizontalAlignment.Center;
-        one.Margin = new Thickness(0, 8, 0, 0);
-        sp.Children.Add(one);
+        var zips = Link("Choose zips", "zips", PickZips);
+        zips.HorizontalAlignment = HorizontalAlignment.Center;
+        zips.Margin = new Thickness(0, 8, 0, 0);
+        sp.Children.Add(zips);
         sp.Children.Add(new TextBlock { Text = $"{Brand.Name} only reads the zips. Nothing in the game changes.", Foreground = Brush("Dim"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) });
         return sp;
+    }
+
+    ScrollViewer? AddScroller()
+    {
+        for (DependencyObject? d = _addList; d != null; d = VisualTreeHelper.GetChildrenCount(d) > 0 ? VisualTreeHelper.GetChild(d, 0) : null)
+            if (d is ScrollViewer s) return s;
+        return null;
     }
 
     ListBox AddList()
@@ -350,14 +404,28 @@ public partial class MainWindow
     {
         var card = new Border { Background = Brush("Card"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 10, 8) };
         if (r.Kind == "note") { card.Background = Brushes.Transparent; card.Child = Row(IconPath("IcInfo", "Dim", 0.8), Dim(r.Text)); return card; }
-        if (r.Kind == "fold")
+        if (r.Kind is "fold" or "mine")
         {
-            card.Child = Link((_openFolds.Contains(r.FoldKey) ? "▾  " : "▸  ") + r.Text, "fold" + r.FoldKey, () =>
+            Button Fold() => Link((_openFolds.Contains(r.FoldKey) ? "▾  " : "▸  ") + r.Text, "fold" + r.FoldKey, () =>
             {
                 if (!_openFolds.Remove(r.FoldKey)) _openFolds.Add(r.FoldKey);
                 FillRows();
                 RenderAdd();
             });
+            if (r.Kind == "fold") { card.Child = Fold(); return card; }
+            var mine = new DockPanel();
+            if (_packs.Count > 1)
+            {
+                var all = Link("Remove all", "removeAll", () => _ = RemoveAllAsync());
+                all.ToolTip = "Take every installed mod out of the app";
+                DockPanel.SetDock(all, Dock.Right);
+                mine.Children.Add(all);
+            }
+            if (r.FoldKey.Length > 0) { var fold = Fold(); fold.HorizontalAlignment = HorizontalAlignment.Left; mine.Children.Add(fold); }
+            else mine.Children.Add(new TextBlock { Text = r.Text, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            card.Background = Brushes.Transparent;
+            card.Padding = new Thickness(2, 6, 2, 0);
+            card.Child = mine;
             return card;
         }
         if (r.Kind == "head")
@@ -389,12 +457,13 @@ public partial class MainWindow
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         var name = s?.Name ?? r.Installed!.Info.Title;
         words.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = name });
-        var line = r.Item is { Why.Length: > 0 } f ? f.Why
+        var line = (r.Item ?? r.Fail) is { Why.Length: > 0 } f ? f.Why
             : r.Block.Length > 0 ? (r.Block.StartsWith("Close") ? "It is on in the game right now." : "An update has to turn the old one off.")
             : r.SameAs.Length > 0 ? "Same mod as " + r.SameAs
             : s?.Text ?? r.Text;
         var sub = Dim(line);
-        sub.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (r.Fail != null) sub.TextWrapping = TextWrapping.Wrap;   // why it failed is read here, not in a tooltip
+        else sub.TextTrimming = TextTrimming.CharacterEllipsis;
         sub.ToolTip = line;
         sub.Margin = new Thickness(0);
         words.Children.Add(sub);
@@ -418,10 +487,16 @@ public partial class MainWindow
         if (!adding && s?.Kind == ScanKind.Cloud) extra = Link("Read it", "cloud" + r.Key, () => { _readCloud.Add(s.Zip); _ = RescanAsync(); });
         else if (!adding && s?.Kind == ScanKind.InUse) extra = Link("Read it again", "again" + r.Key, () => _ = RescanAsync());
         else if (!adding && s?.Kind == ScanKind.Need) extra = Link("See the update", "update" + r.Key, () => TabSettings.IsChecked = true);
-        else if (!adding && r.Installed is { } pack)
+        if (!adding && r.Fail != null) extra = Button("Retry", "retry" + r.Key, false, () => _ = RetryAsync(r));
+        if (!adding && r.Installed is { } pack)
         {
-            extra = IconButton("IcTrash", "Remove " + pack.Info.Title, "remove" + pack.Info.Id, () => _ = RemovePackAsync(pack.Info.Id));
-            System.Windows.Automation.AutomationProperties.SetAutomationId(extra, $"pack.{pack.Info.Id}.remove");   // the click walk's name for it
+            var show = Link("Show", "show" + pack.Info.Id, () => ShowPack(pack.Info.Id));
+            show.ToolTip = "Show it on the page Mods";
+            System.Windows.Automation.AutomationProperties.SetAutomationId(show, $"pack.{pack.Info.Id}.show");
+            System.Windows.Automation.AutomationProperties.SetName(show, "Show " + pack.Info.Title);
+            var remove = IconButton("IcTrash", "Remove " + pack.Info.Title, "remove" + pack.Info.Id, () => _ = RemovePackAsync(pack.Info.Id));
+            System.Windows.Automation.AutomationProperties.SetAutomationId(remove, $"pack.{pack.Info.Id}.remove");   // the click walk's name for it
+            extra = extra == null ? Row(show, remove) : Row(extra, show, remove);
         }
         if (extra != null) At(extra, 5);
 
@@ -445,6 +520,7 @@ public partial class MainWindow
                 BatchState.Failed => ("Not added", "Bad"), _ => ("Stopped", "Dim"),
             };
         if (r.Block.Length > 0) return (r.Block, "Warn");
+        if (r.Fail != null) return ("Not added", "Bad");
         return r.Scan?.Kind switch
         {
             ScanKind.New => ("New", "Acc"), ScanKind.Update => ("Update", "Acc"), ScanKind.Test => ("Test build", "Warn"),
@@ -572,25 +648,27 @@ public partial class MainWindow
     /// <summary>Also the window tests (no folder dialog there).</summary>
     internal void UseFolder(string folder)
     {
+        if (_addStep == AddStep.Adding || _packBusy) return;   // the folder dialog can stand open while mods are added
         _settings.ModsFolder = folder;
         TrySave();
-        _drop = null;
-        _addTicks.Clear();
-        _addStep = AddStep.List;
-        _ = RescanAsync();
+        BackToFolder();
     }
 
-    void PickOneZip()
+    void PickZips()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Mod pack (*.zip)|*.zip", Title = "Add a mod" };
-        if (dlg.ShowDialog(this) == true) BatchDropped(new[] { dlg.FileName });
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Mod pack (*.zip)|*.zip", Title = "Add mods", Multiselect = true };
+        if (dlg.ShowDialog(this) == true) BatchDropped(dlg.FileNames);
     }
 
+    /// <summary>The list of the mods folder again, without the dropped files and what was said about them.</summary>
     void BackToFolder()
     {
         _drop = null;
         _addTicks.Clear();
-        if (string.IsNullOrEmpty(_settings.ModsFolder)) PickFolder(); else _ = RescanAsync();
+        _failed.Clear();
+        _addNote = false;
+        _addStep = AddStep.List;
+        _ = RescanAsync();
     }
 
     string[] _dragSeen = Array.Empty<string>();
@@ -612,9 +690,8 @@ public partial class MainWindow
     internal void BatchDropped(string[] paths)
     {
         if (_addStep == AddStep.Adding || _packBusy) { ShowToast("Wait until the mods are added, then drop them again", "Warn"); return; }
-        _drop = paths.ToList();
-        _addTicks.Clear();
-        _addStep = AddStep.List;
+        // more dropped files come to the ones that are there; the ticks stay
+        _drop = (_drop ?? new()).Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         TabAdd.IsChecked = true;
         _ = RescanAsync();
     }
@@ -670,26 +747,52 @@ public partial class MainWindow
     {
         var rows = _addRows.Where(r => r.Ticked && r.CanTick).ToList();
         if (_addStep != AddStep.List || rows.Count == 0 || _packBusy || _catalog == null) return;
+        await RunRowsAsync(rows, null);
+    }
+
+    /// <summary>One that failed again, into the same batch: "Undo this" still takes all of it back.</summary>
+    async Task RetryAsync(AddRow row)
+    {
+        if (_addStep != AddStep.List || _packBusy || _catalog == null || row.Fail == null) return;
+        await RunRowsAsync(new() { row }, row.Fail);
+    }
+
+    async Task RunRowsAsync(List<AddRow> rows, BatchItem? again)
+    {
         _packBusy = true;
         var full = await Task.Run(() => PackBatch.NoRoom(rows.Select(r => r.Scan!)));
         if (full.Length > 0) { _packBusy = false; Log(full, "Bad"); ShowToast(full, "Bad"); return; }
-        _batch = rows.Select(r => new BatchItem { Row = r.Scan! }).ToList();
-        foreach (var (r, item) in rows.Zip(_batch)) r.Item = item;
+        var items = rows.Select(r => new BatchItem { Row = r.Scan! }).ToList();
+        int at = again == null ? -1 : _batch.IndexOf(again);
+        if (at >= 0) _batch[at] = items[0];
+        else
+        {
+            _batch = items;
+            _failed.Clear();
+            _addedShown = false;   // the line on the Mods page belongs to the mods of before
+            PaintAdded();
+        }
+        _addNote = false;
+        foreach (var (r, item) in rows.Zip(items)) { r.Item = item; r.Fail = null; }
         _addRows.Clear();
         _addRows.AddRange(rows);
         _addStep = AddStep.Adding;
         _stopBatch = false;
         RenderAdd();
-        await RunBatchAsync(_batch);
+        await RunBatchAsync(items, at >= 0 ? again : null);
     }
 
-    /// <summary>Install the items (the first run, and a Retry), then the Turn on page.</summary>
-    async Task RunBatchAsync(List<BatchItem> items)
+    /// <summary>Install the items. All went in: the Mods page opens at the first new one. Else this page stays: a row that failed says
+    /// why, what was stopped is in the list again. A player who went to another page meanwhile only gets a short message.</summary>
+    async Task RunBatchAsync(List<BatchItem> items, BatchItem? again)
     {
         var shown = new HashSet<string>();
-        try { _batchId = await PackBatch.RunAsync(items, WindowHooks(shown), PackManifest.AppVersion, () => _stopBatch); }
+        bool broke = false;
+        try { _batchId = await PackBatch.RunAsync(items, WindowHooks(shown), PackManifest.AppVersion, () => _stopBatch, again == null ? null : _batchId); }
         catch (Exception ex)
         {
+            broke = true;
+            if (again != null) _batch[_batch.IndexOf(items[0])] = again;   // nothing was tried: what was known before stands
             Log("Add mods: " + ex.Message, "Bad");
             ShowToast(ex.Message, "Bad");
         }
@@ -699,20 +802,20 @@ public partial class MainWindow
         RebuildSearch();
         await RefreshModsAsync();
         StagePicks(items);
+        MarkNew(items);
         _addTicks.Clear();
-        _drop = null;
-        _turnOption.Clear();
-        if (_batch.All(i => i.State is BatchState.Stopped or BatchState.Waiting))
-        {
-            _addStep = AddStep.List;
-            ShowToast("Nothing was added", "Acc");
-            await RescanAsync();
-            return;
-        }
-        _addStep = AddStep.Done;
-        RenderAdd();
-        if (!ViewAdd.IsVisible) ShowToast(DoneTitle(), "Ok");
-        PageScroll.ScrollToTop();
+        foreach (var i in items) _failed.Remove(i.Row.Key);
+        foreach (var i in _batch.Where(i => i.State == BatchState.Failed)) _failed[i.Row.Key] = i;
+        bool some = _batch.Any(i => i.State == BatchState.Done), all = _batch.All(i => i.State == BatchState.Done);
+        if (all) _drop = null;
+        _addNote = !all && _batch.Any(i => i.State is BatchState.Done or BatchState.Failed);
+        _addedShown = some;
+        _addStep = AddStep.List;
+        PaintAdded();
+        bool here = ViewAdd.IsVisible && !PageIsCovered;
+        if (all && here) OpenAdded();
+        else if (!broke && (!here || !_addNote)) ShowToast(AddedTitle(), !some ? "Acc" : all ? "Ok" : "Warn");
+        await RescanAsync();
     }
 
     /// <summary>An update: what was on in the old version waits in the Apply list again.</summary>
@@ -759,165 +862,6 @@ public partial class MainWindow
         _addCount.Text = $"{Math.Min(_batch.Count, over + (now != null ? 1 : 0))} of {_batch.Count}   " + (_stopBatch ? "Stops after this one." : now?.Row.Name ?? "");
     }
 
-    // ---------- turn on ----------
-
-    string DoneTitle()
-    {
-        var ok = _batch.Where(i => i.State == BatchState.Done).ToList();
-        int news = ok.Count(i => i.Row.From.Length == 0), ups = ok.Count - news;
-        static string Of(int n) => $"{n} mod{(n == 1 ? "" : "s")}";
-        return news + ups == 0 ? "Nothing was added" : news == 0 ? $"{Of(ups)} updated" : $"{Of(news)} added" + (ups > 0 ? $", {ups} updated" : "");
-    }
-
-    bool IsOn(ModGroup g) => _pending.TryGetValue(g.Id, out var p) ? p != g.Vanilla : _active.TryGetValue(g.Id, out var a) && a >= 0 && a != g.Vanilla;
-
-    void RenderDone()
-    {
-        var ok = _batch.Where(i => i.State == BatchState.Done).ToList();
-        var ids = ok.Select(i => i.Row.Id).ToHashSet();
-        var fresh = (_catalog?.Groups ?? new()).Where(g => ids.Contains(g.PackId)).ToList();
-        _addRoot!.Children.Add(new TextBlock { Text = DoneTitle(), FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 0, 2) });
-        _turnFresh = fresh;
-        _turnSay = Dim("");
-        _turnSay.Margin = new Thickness(2, 0, 0, 12);
-        _addRoot.Children.Add(_turnSay);
-        FillTurnSay();
-        _turnWrap = new WrapPanel();
-        foreach (var g in fresh) _turnWrap.Children.Add(TurnCard(g));
-        _addRoot.Children.Add(_turnWrap);
-        foreach (var i in _batch.Where(x => x.State == BatchState.Failed || (x.State == BatchState.Done && x.Row.From.Length > 0)))
-        {
-            var dock = new DockPanel { Margin = new Thickness(2, 6, 0, 0) };
-            if (i.State == BatchState.Failed)
-            {
-                var retry = Button("Retry", "retry" + i.Row.Key, false, () => _ = RetryAsync(i));
-                DockPanel.SetDock(retry, Dock.Right);
-                dock.Children.Add(retry);
-            }
-            var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-            text.Inlines.Add(new System.Windows.Documents.Run(i.Row.Name + "   ") { FontWeight = FontWeights.SemiBold });
-            text.Inlines.Add(new System.Windows.Documents.Run(i.State == BatchState.Failed ? "Not added: " + i.Why : $"{i.Row.From} → {i.Row.Version}") { Foreground = Brush(i.State == BatchState.Failed ? "Bad" : "Dim") });
-            dock.Children.Add(text);
-            _addRoot.Children.Add(dock);
-        }
-        int left = _batch.Count(i => i.State == BatchState.Stopped);
-        if (left > 0) _addRoot.Children.Add(Dim($"You stopped before {left} more. Still in the list."));
-        var ends = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
-        if (ok.Count > 0) ends.Children.Add(Button("Undo this", "undo", false, () => _ = UndoBatchAsync()));
-        var more = Button("Add more", "more", false, () => { _addStep = AddStep.List; _ = RescanAsync(); });
-        more.Margin = new Thickness(8, 0, 0, 0);
-        ends.Children.Add(more);
-        _addRoot.Children.Add(ends);
-    }
-
-    /// <summary>The mods that are on (or new) and would lose files to this one, or take them.</summary>
-    List<string> Rivals(ModGroup g, List<ModGroup> fresh)
-    {
-        var names = new List<string>();
-        foreach (var h in _catalog!.Groups.Where(h => h.PackId != g.PackId))
-        {
-            int at = _pending.TryGetValue(h.Id, out var p) ? p : _active.GetValueOrDefault(h.Id, h.Vanilla);
-            bool clash = at >= 0 && at != h.Vanilla ? g.Presets.Any(x => PackClash.Takes(x, h.Presets[at]).Count > 0)
-                : fresh.Contains(h) && Shares(new[] { g }, new[] { h });
-            if (clash) names.Add(h.Name);
-        }
-        return names;
-    }
-
-    List<ModGroup> _turnFresh = new();
-    WrapPanel? _turnWrap;
-    TextBlock? _turnSay;
-
-    void FillTurnSay()
-    {
-        var say = _turnFresh.Count == 0 ? "" : _turnFresh.Any(g => _pending.ContainsKey(g.Id)) ? "Press Apply to put them in the game."
-            : _turnFresh.Any(IsOn) ? "Some of the new mods are on." : "Nothing new is on yet.";
-        _turnSay!.Text = say;
-        _turnSay.Visibility = say.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>A switch or a pick on the Turn on page: stage it and draw again only the other cards it changes.</summary>
-    void TurnStage(ModGroup g, Card card, int preset)
-    {
-        var was = _turnFresh.Select(IsOn).ToList();
-        Stage(card, preset);
-        for (int i = 0; i < _turnFresh.Count; i++)
-        {
-            var h = _turnFresh[i];
-            if (h == g ? IsOn(g) || Rivals(g, _turnFresh).Count == 0 : IsOn(h) == was[i] && !Related(g, h)) continue;
-            _turnWrap!.Children.RemoveAt(i);
-            _turnWrap.Children.Insert(i, TurnCard(h));
-        }
-        FillTurnSay();
-    }
-
-    /// <summary>Can one of these two change what the other's card says?</summary>
-    static bool Related(ModGroup g, ModGroup h) => h.PackId != g.PackId && (Shares(new[] { g }, new[] { h })
-        || g.Presets.Any(a => h.Presets.Any(b => PackClash.Takes(a, b).Count > 0 || PackClash.Takes(b, a).Count > 0)));
-
-    FrameworkElement TurnCard(ModGroup g)
-    {
-        var card = new Border { Width = 244, MinHeight = 118, Background = Brush("Card"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 10, 10) };
-        var sp = new StackPanel();
-        card.Child = sp;
-        sp.Children.Add(Row(IconPath(TryFindResource(g.Icon) is Geometry ? g.Icon : "IcFile", "Acc", 1),
-                            new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 180, ToolTip = g.Name, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }));
-        var tabName = g.Tab switch { "companions" => "Companions", "valhalla" => "Valhalla", "tweaks" => "Game Tweaks", _ => "Boss Fights" };
-        var rivals = IsOn(g) ? new List<string>() : Rivals(g, _turnFresh);
-        bool loadout = _packs.Any(p => p.Info.Id == g.PackId && p.Info.Loadout) && g.Id == "loadout";
-        if (rivals.Count > 0 || loadout || !_cards.TryGetValue(g.Id, out var modCard))
-        {
-            var why = loadout ? "Choose your glyphs and attacks first" : rivals.Count > 0 ? $"Not together with {rivals[0]}" + (rivals.Count > 1 ? $" and {rivals.Count - 1} more" : "") : "";
-            var note = Dim(why);
-            note.TextWrapping = TextWrapping.Wrap;
-            note.Margin = new Thickness(0, 8, 0, 8);
-            note.ToolTip = string.Join(", ", rivals);
-            sp.Children.Add(note);
-            var open = Button("Open in " + tabName, "open" + g.Id, false, () => GoToCard(g));
-            open.HorizontalAlignment = HorizontalAlignment.Left;
-            sp.Children.Add(open);
-            return card;
-        }
-        var options = Enumerable.Range(0, g.Presets.Count).Where(i => i != g.Vanilla && !g.Presets[i].Disabled).ToList();
-        if (options.Count == 0) return card;
-        int chosen = _pending.TryGetValue(g.Id, out var pend) && pend != g.Vanilla ? pend
-            : _active.TryGetValue(g.Id, out var act) && options.Contains(act) ? act
-            : _turnOption.TryGetValue(g.Id, out var o) ? o : options[0];
-        var dock = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-        var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = IsOn(g), Tag = "on" + g.Id, VerticalAlignment = VerticalAlignment.Center };
-        System.Windows.Automation.AutomationProperties.SetName(sw, g.Name);
-        TextBlock? state = null;
-        string StateText() => !IsOn(g) ? "Off" : _pending.ContainsKey(g.Id) ? "Waits for Apply" : "On";
-        sw.Click += (_, _) =>
-        {
-            TurnStage(g, modCard, sw.IsChecked == true ? chosen : g.Vanilla);
-            sw.IsChecked = IsOn(g);
-            if (state != null) state.Text = StateText();
-        };
-        DockPanel.SetDock(sw, Dock.Right);
-        dock.Children.Add(sw);
-        if (options.Count > 1)
-        {
-            var box = new ComboBox { ItemsSource = options.Select(i => g.Presets[i].Label).ToList(), SelectedIndex = options.IndexOf(chosen), Tag = "option" + g.Id, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 140, MaxWidth = 160 };
-            box.SelectionChanged += (_, _) =>
-            {
-                if (box.SelectedIndex < 0) return;
-                _turnOption[g.Id] = chosen = options[box.SelectedIndex];
-                if (IsOn(g)) TurnStage(g, modCard, chosen);
-            };
-            dock.Children.Add(box);
-        }
-        else
-        {
-            state = Dim(StateText());
-            state.VerticalAlignment = VerticalAlignment.Center;
-            state.Margin = new Thickness(0);
-            dock.Children.Add(state);
-        }
-        sp.Children.Add(dock);
-        return card;
-    }
-
     /// <summary>Make preset <paramref name="i"/> the choice for this mod (the Apply list; nothing is written).</summary>
     void Stage(Card c, int i, bool restore = false)
     {
@@ -925,29 +869,11 @@ public partial class MainWindow
         StageEdit(c, i, restore);
     }
 
-    async Task RetryAsync(BatchItem failed)
-    {
-        if (_addStep != AddStep.Done || _packBusy) return;
-        _packBusy = true;
-        var item = new BatchItem { Row = failed.Row };
-        var at = _batch.IndexOf(failed);
-        _batch[at] = item;
-        var shown = new HashSet<string>();
-        try { _batchId = await PackBatch.RunAsync(new[] { item }, WindowHooks(shown), PackManifest.AppVersion, () => false, _batchId); }
-        catch (Exception ex) { _batch[at] = failed; Log("Add mods: " + ex.Message, "Bad"); ShowToast(ex.Message, "Bad"); }
-        _packBusy = false;
-        UpdateActiveChips();
-        RebuildSearch();
-        await RefreshModsAsync();
-        StagePicks(new[] { item });
-        RenderAdd();
-    }
-
     // ---------- undo ----------
 
     async Task UndoBatchAsync()
     {
-        if (_addStep != AddStep.Done || _packBusy) return;
+        if (_addStep != AddStep.List || !_addedShown || PacksAreBusy()) return;
         _packBusy = true;
         var p = OpenPackPanel("Undo this?", "The new mods are turned off and removed, updates go back to the old version. Your zips stay where they are.", new[] { "Undo" });
         p.Track.Visibility = Visibility.Collapsed;
@@ -965,7 +891,7 @@ public partial class MainWindow
         try
         {
             var hooks = WindowHooks(new());
-            hooks.BeforeDelete = RemoveLoaderIfLastAsync;
+            hooks.BeforeDelete = pack => RemoveLoaderIfLastAsync(pack);
             hooks.Undone = async (now, old) =>
             {
                 _packs.RemoveAll(x => x.Info.Id == now.Info.Id);
@@ -984,12 +910,19 @@ public partial class MainWindow
             if (bad.What != null)
             {
                 _batch.RemoveAll(i => i.State == BatchState.Done && lines.Any(x => x.What != "failed" && x.Id == i.Row.Id));
-                RenderAdd();   // no cards, no count of the packs that are gone
+                _addedShown = _batch.Any(i => i.State == BatchState.Done);
+                PaintAdded();   // it counts only what is still there
+                LeaveHiddenTab();
+                await RescanAsync();
                 PackFinish(p, false, "Not everything was undone", $"{bad.Id}: {bad.Why}", ("Close", true, ClosePackPanel));
                 return;
             }
             ClosePackPanel();
-            _addStep = AddStep.List;
+            _batch.Clear();
+            _failed.Clear();
+            _addedShown = _addNote = false;
+            PaintAdded();
+            LeaveHiddenTab();
             ShowToast("Undone. The zips are still there.", "Ok");
             await RescanAsync();
         }
@@ -1005,6 +938,13 @@ public partial class MainWindow
     {
         if (_catalog == null || _packs.FirstOrDefault(x => x.Info.Id == id) is not { } pack || _catalog.Groups.Any(g => g.PackId == id)) return;
         if (await Task.Run(() => LoadPackCatalog(pack)) is { } cat) AddGroupCards(AddPackGroups(pack, cat));
+    }
+
+    /// <summary>The mod tab that is open has no mod left and is gone: the next one that has, else the page Add mods.</summary>
+    void LeaveHiddenTab()
+    {
+        if (!TabKeys.Keys.Any(t => t.IsChecked == true && t.Visibility != Visibility.Visible)) return;
+        (new[] { TabBoss, TabCompanions, TabValhalla, TabTweaks }.FirstOrDefault(t => t.Visibility == Visibility.Visible) ?? TabAdd).IsChecked = true;
     }
 
     /// <summary>After a pack is gone: the tabs, title links and the loadout card follow the packs left (as after a Remove).</summary>
@@ -1025,6 +965,7 @@ public partial class MainWindow
             if (other == null) ShowLoadoutCards(false);
         }
         HomeEmpty();
+        NavPaint();
     }
 
     // ---------- small parts ----------

@@ -34,6 +34,11 @@
 
     <StreamGeometry x:Key="IcCrown">M3 18h18M4 8l4 4 4-7 4 7 4-4-2 10H6z</StreamGeometry>
     <StreamGeometry x:Key="IcVoice">M4 4h16v12H8l-4 4z</StreamGeometry>
+    <StreamGeometry x:Key="IcMegaphone">M4 9.500v4.500a1.500 1.500 0 0 0 1.500 1.500H11c3.500 0 6.500 1 9 3V5c-2.500 2-5.500 3-9 3H5.500A1.500 1.500 0 0 0 4 9.500zM9 8v7.500M7 15.500c0 2 .5 3.700 1.500 5h2.700c-1-1.500-1.500-3.200-1.500-5</StreamGeometry>
+    <StreamGeometry x:Key="IcPlayRound">M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M10 8.500 15.500 12 10 15.500z</StreamGeometry>
+    <StreamGeometry x:Key="IcUpRound">M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M12 16V8M8.500 11.500 12 8l3.500 3.500</StreamGeometry>
+    <StreamGeometry x:Key="IcBack">M20 12H4.500M11 5.500 4.500 12l6.500 6.500</StreamGeometry>
+    <StreamGeometry x:Key="IcForward">M4 12h15.500M13 5.500l6.500 6.500-6.500 6.500</StreamGeometry>
     <StreamGeometry x:Key="IcSnow">M12 2v20M4 6l16 12M20 6L4 18</StreamGeometry>
     <StreamGeometry x:Key="IcFlame">M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z</StreamGeometry>
     <StreamGeometry x:Key="IcWave">M2 12c3-3 5-3 7 0s4 3 7 0 4-3 6 0M2 18c3-3 5-3 7 0s4 3 7 0 4-3 6 0</StreamGeometry>

@@ -65,7 +65,7 @@ public partial class App
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar's count), changes (the count and the list's words), list (open or closed), result (the line after Apply), guide (open or -), guidestep (its steps | the step shown | the texts of the step, * = the picked card).
+/// ">N" = preset N picked, not applied), help (the texts of the page Help's left side), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar's count), changes (the count and the list's words), list (open or closed), result (the line after Apply), guide (open or -), guidestep (its steps | the step shown | the texts of the step, * = the picked card).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -84,7 +84,8 @@ public partial class MainWindow
     /// nothing that can change the game folder.</summary>
     static readonly string[] PcClickable =
     {
-        "nav.home", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll",
+        "nav.home", "nav.back", "nav.forward", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll", "mods.allOff", "help.allOff",
+        "help.social.discord", "help.social.x", "help.social.youtube", "help.social.github",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
         "top.living", "settings.motion.full", "settings.motion.lite",
         "guide.look.living", "guide.look.lite",
@@ -296,6 +297,7 @@ public partial class MainWindow
         o.Add("result\t" + (ApplyBar.Visibility == Visibility.Visible && ApplyDone.Visibility == Visibility.Visible
             ? ApplyResultText.Text + " | " + ApplyResultSub.Text : "-"));
         o.Add("look\t" + string.Join(" | ", Motion.Level, _settings.Motion, LivingButton.ToolTip, _motionText?.Text, _motionInfo?.ToolTip, Art.State));
+        o.Add("help\t" + string.Join(" | ", FindAll<TextBlock>(SocialsBox).Select(t => t.Text)) + " | nexus " + (CommunityRow.Visibility == Visibility.Visible ? NexusButton.Tag : "-"));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
         o.Add("guidestep\t" + (GuideOverlay.Visibility == Visibility.Visible && _guideBody?.Child is { } at
             ? string.Join(", ", _guideSteps) + " | " + _guideSteps[_guideStep] + " | " + string.Join(" | ", FindAll<TextBlock>(at).Select(x => x.Text)) + " | " + GuideLookState() : "-"));

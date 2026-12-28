@@ -169,8 +169,18 @@ public partial class MainWindow
                 ActiveChips.Children.Add(more);
             }
         }
+        PaintModsOn(on);
         HomeEmpty();
         HomeLayout();
+    }
+
+    /// <summary>"3 mods on" and "Turn all mods off" under the tabs of the Mods page, only while a mod is on. It counts cards, as the
+    /// tabs do: a second switch under a card is no mod of its own.</summary>
+    void PaintModsOn(List<HomeMod> on)
+    {
+        var ids = on.Select(m => ParentOf(m.Group) ?? m.Group.Id).Distinct().Count();
+        ModsOnLine.Visibility = Show(ids > 0);
+        ModsOnText.Text = ids == 1 ? "1 mod on" : $"{ids} mods on";
     }
 
     Button MakeHomeChip(HomeMod m)

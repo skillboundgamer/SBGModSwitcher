@@ -186,7 +186,10 @@ public sealed class SearchIndex
         list.Add(new SearchEntry(SearchGroup.Settings, "Living background", "Settings", "settings", "card:Look", "IcWave", "living photo moves moving motion memory ram"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Lite background", "Settings", "settings", "card:Look", "IcWaveOff", "lite light still photo stop motion less memory ram"));
         list.Add(new SearchEntry(SearchGroup.Help, "Check and repair files", "Help", "help", "card:Check and repair files", "IcShield", "refresh check repair clean verify files"));
-        list.Add(new SearchEntry(SearchGroup.Help, "Turn all mods off", "Help", "", "action:alloff", "IcUndo", "restore all vanilla remove off everything reset"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Turn all mods off", "Mods", "", "action:alloff", "IcUndo", "restore all vanilla off"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Turn everything off", "Help", "", "action:everythingoff", "IcUndo", "restore all vanilla remove reset loader"));
+        foreach (var s in Socials.All)   // the search only goes to the section: a page of the web opens on a click there
+            list.Add(new SearchEntry(SearchGroup.Help, s.Name, "Help, Socials", "help", "card:Socials", s.Icon, "socials " + s.What + s.Id switch { "x" => " twitter", "github" => " update new version download", _ => "" }));
         if (guideSteps != null)
         {
             int i = 0;

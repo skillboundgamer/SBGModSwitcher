@@ -347,7 +347,8 @@ public partial class MainWindow
         if (a == "settingsdir") OpenSettingsDir_Click(this, ev);
         else if (a == "bugreport") CopyBugReport_Click(this, ev);
         else if (a == "disclaimer") ShowDisclaimer();
-        else if (a == "alloff") RestoreAll_Click(this, ev);
+        else if (a == "alloff") ModsOff_Click(this, ev);
+        else if (a == "everythingoff") RestoreAll_Click(this, ev);
         else if (a == "activity") { TabHelp.IsChecked = true; if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
         else if (a.StartsWith("guide")) ShowGuide(a.Length > 6 && int.TryParse(a[6..], out int n) ? n : 0);
     }

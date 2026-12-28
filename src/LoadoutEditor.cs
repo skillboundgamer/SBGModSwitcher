@@ -263,6 +263,7 @@ public partial class MainWindow
         ViewValhalla.Visibility = Visibility.Collapsed;
         PageHead.Visibility = Visibility.Collapsed;
         _loEditor.Visibility = Visibility.Visible;
+        NavNote();
         PageScroll.ScrollToTop();
         LoSizePage();
         if (IsLoaded) Motion.Fade(_loEditor, 0, 1, 120);
@@ -275,6 +276,7 @@ public partial class MainWindow
         _loEditor.Visibility = Visibility.Collapsed;
         PageHead.Visibility = Visibility.Visible;
         ViewValhalla.Visibility = Show(TabValhalla.IsChecked == true);
+        if (TabValhalla.IsChecked == true) NavNote();   // back to the cards of this tab; another tab notes itself
     }
 
     /// <summary>The editor is as high as the window, less the page's margins and the Apply bar: only its lists scroll.</summary>
