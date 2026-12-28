@@ -32,7 +32,7 @@ public sealed class AppSettings
     public string? LastSeenVersion { get; set; }
     /// <summary>"sky", "night" or "fire" (Palette.cs).</summary>
     public string Theme { get; set; } = "sky";
-    /// <summary>"Full" (Living), "Calm" or "Lite" (Motion.cs); empty = not picked yet, the app decides (SettingsLook.cs).</summary>
+    /// <summary>"Full" (Living) or "Lite" (Motion.cs); empty = not picked yet, the app decides (SettingsLook.cs).</summary>
     public string Motion { get; set; } = "";
 
     /// <summary>Test only: SBG_APPDATA=D moves the settings, backups and records of a normal window to a sandbox folder.</summary>

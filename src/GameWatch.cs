@@ -8,12 +8,12 @@ namespace ModSwitcher2;
 /// Does the game run, and is the old Mod Switcher open? Asked as rarely as possible, because this is all the app does while
 /// nobody uses it:
 ///  - the game runs: no question at all. One wait on its process wakes the app when it ends;
-///  - it does not run: every 2 s in front, every 10 s behind, never minimised, and at once when the window comes back.
+///  - it does not run: every 2 s in front, every 30 s behind, never minimised, and at once when the window comes back.
 /// One question = one list of processes from Windows, compared in place (no Process objects), off the UI thread.
 /// </summary>
 public partial class MainWindow
 {
-    static readonly TimeSpan WatchFront = TimeSpan.FromSeconds(2), WatchBehind = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan WatchFront = TimeSpan.FromSeconds(2), WatchBehind = TimeSpan.FromSeconds(30);
     bool _watchOn;                       // false until the start has ended, and in the hidden modes
     RegisteredWaitHandle? _gameWait;
 
@@ -62,6 +62,8 @@ public partial class MainWindow
         RestartWatch(running);
         UpdateChips();
         UpdateBanner();
+        _startFile.Clear();
+        UpdatePendingUi();   // the Apply bar: "close the game first" lines, the result line's words and its Play
     }
 
     void WaitForGameEnd(uint pid)

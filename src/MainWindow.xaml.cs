@@ -35,8 +35,9 @@ public partial class MainWindow : Window
         HomeLine.Text = Brand.Line;
         TabOverview.IsChecked = true;
         Motion.Attach(this);
-        Root.SizeChanged += (_, _) => HomeLayout();
+        Root.SizeChanged += (_, _) => { HomeLayout(); ModHeadLayout(); };
         ViewOverview.SizeChanged += (_, _) => HomeLayout();
+        InitModPage();
         StateChanged += (_, _) => FitMaximised();
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/logo/app.ico")); } catch { }   // window + taskbar icon
         SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); SuggestMotion(); };
@@ -57,7 +58,7 @@ public partial class MainWindow : Window
         InputBindings.Add(new KeyBinding(new Relay(() => { if (SearchBox.IsVisible) SearchText.Focus(); }), Key.F, ModifierKeys.Control));
         InputBindings.Add(new KeyBinding(new Relay(FocusTopSearch), Key.K, ModifierKeys.Control));
         SearchRowsBuild();
-        InputBindings.Add(new KeyBinding(new Relay(() => { if (Rail.IsEnabled && PendingCount > 0) OpenReview(); }), Key.S, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new Relay(() => { if (Rail.IsEnabled && !DialogOpen) _ = ApplyNowAsync(); }), Key.S, ModifierKeys.Control));
         // Coming back from the old Switcher or the game: check the files again (cheap, results are cached).
         Activated += (_, _) => { if (DateTime.UtcNow - _lastModCheck > TimeSpan.FromSeconds(3)) _ = RefreshModsAsync(); };
     }
@@ -162,8 +163,10 @@ public partial class MainWindow : Window
         StartUpdateCheck();   // UpdateView.cs: once, off the UI thread (GitHub build; the Nexus build does nothing)
         GuideRefresh();   // the search may have found the game after the guide was drawn
         await CheckGameAsync();
+        bool updated = _settings.GuideDone && _settings.LastSeenVersion != AppVersionText();   // read before the check below notes this version
         _ = CleanFirstRunAsync();   // OverviewView.cs: the clean-state check, once per new app version
         StartWatch();   // GameWatch.cs
+        if (updated) _ = LoaderCardOnceAsync();   // LoaderScreens.cs
         await FirstOpenSpeedAsync();   // SpeedFirstOpen.cs: a custom walk speed in the MIO ini goes back to default, once
     }
 
@@ -175,6 +178,8 @@ public partial class MainWindow : Window
         bool ok = GameLocator.IsGameDir(path);
         PathBox.Text = ok ? path : "Not set";
         _loaderState = null;   // read again off the UI thread (OverviewView.cs); until then nothing is said about it
+        _loaderFail = null;
+        _loaderReading = ok;   // and Play waits for it
         UpdateChips();
         if (_searchBuilt) RebuildSearch();   // a new game folder: its Back blades presets
         UpdateBanner();
@@ -189,6 +194,7 @@ public partial class MainWindow : Window
     internal sealed record Problem(string Text, string Tone, string? Action = null, Action? OnAction = null, bool Loader = false);
 
     LoaderState? _loaderState;   // LoaderInstall.State of the game folder, read off the UI thread; null = not read yet
+    bool _loaderReading;         // that read is running; cleared when it ends, also when it failed
 
     /// <summary>The most important problem first; null = none. The banner shows it on every page but Home, where the status says it.</summary>
     Problem? TopProblem()
@@ -197,11 +203,13 @@ public partial class MainWindow : Window
         if (_saveError != null) return new("Could not save settings: " + _saveError, "Bad");
         if (!GameLocator.IsGameDir(_settings.GamePath))
             return new("Game folder not found", "Bad", "Set folder", () => { TabSettings.IsChecked = true; Browse_Click(this, new RoutedEventArgs()); });
-        // every word about the loader comes from LoaderInstall.State: one answer in the whole app
-        if (_loaderState is { Ok: false } ld)
-            return ld is { Button: { } name, Enabled: true }
-                ? new(ld.Status, "Warn", name, () => _ = GuideInstallLoaderAsync(_settings.GamePath!), true)
-                : new(ld.Status, "Warn", "Show me how", () => ShowGuide(1), true);
+        // every word about the loader comes from LoaderNow (LoaderScreens.cs): one answer in the whole app. Its button here
+        // opens the card, it never writes at once. A soft state waits behind everything else
+        var loader = LoaderNow();
+        Problem? said = loader == null ? null
+            : loader.Main == null ? new(loader.Line, "Warn", "Show me how", () => ShowGuide(1), true)
+            : new(loader.Line, loader.Bad ? "Bad" : "Warn", loader.Enabled ? loader.Main : null, () => ShowLoaderCard(first: false), true);
+        if (loader is { Soft: false } || loader is { Main: null }) return said;
         if (_restartPending.Count > 0)
             return new($"Restart the game to apply {_restartPending.Count} change{(_restartPending.Count == 1 ? "" : "s")}: "
                        + string.Join(", ", _restartPending), "Warn");
@@ -209,7 +217,7 @@ public partial class MainWindow : Window
         if (_gameRunning == true) return new("Game is running: some changes need it closed", "Warn");
         if (_clean is { IsClean: false } && TabHelp.IsChecked != true)
             return new("Some game files need a repair", "Warn", "Check and repair", OpenRepair);
-        return null;
+        return said;
     }
 
     void OpenRepair() { TabHelp.IsChecked = true; FlashCard(RepairCard); }
@@ -217,10 +225,12 @@ public partial class MainWindow : Window
     /// <summary>One banner, most important problem first; hidden on the Overview, where the hero says it.</summary>
     void UpdateBanner()
     {
+        PaintStates();   // "Restart the game" on a card comes and goes with the same news
         var p = TopProblem();
         if (p != null && !OnHome) ShowBanner(p.Text, p.Tone, p.Action, p.OnAction);
         else Banner.Visibility = Visibility.Collapsed;
         UpdateHero(p);
+        PaintLoaderRow();   // Settings, card Mod loader (LoaderScreens.cs)
     }
 
     void ShowBanner(string text, string tone, string? action, Action? onAction)
@@ -255,6 +265,9 @@ public partial class MainWindow : Window
         ModTabs.Visibility = SearchBox.Visibility = Show(mods);
         NavMods.IsChecked = mods;
         if (mods) _lastModTab = tab;
+        CloseSheet();       // "More" belongs to the page that is left
+        ModHeadLayout();
+        ShowModEmpty();
         Art.Playing = home;
         Art.Dim = !home;
         if (SearchPanel.IsVisible) SearchClose();
@@ -264,6 +277,50 @@ public partial class MainWindow : Window
     }
 
     static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---------- the Mods page: picture tabs, filter, room for the cards ----------
+
+    void InitModPage()
+    {
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) { grid.Host = PageScroll; grid.Win = Root; }
+        PageScroll.SizeChanged += (_, _) => { foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.InvalidateMeasure(); };
+        foreach (var (tab, key) in TabKeys) _ = TabPictureAsync(tab, key);
+        ApplyBar.SizeChanged += (_, _) => ModRoom();          // ModCard.cs
+        ApplyBar.IsVisibleChanged += (_, _) => ModRoom();
+    }
+
+    static async Task TabPictureAsync(RadioButton tab, string key)
+    {
+        var art = await Pics.GetAsync($"tabs/{key}.jpg", 560);
+        if (art != null) tab.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill };
+    }
+
+    /// <summary>The page's margins and the tabs' height follow the window; the other pages keep theirs.</summary>
+    void ModHeadLayout()
+    {
+        bool mods = ModTabs.Visibility == Visibility.Visible;
+        double width = Root.ActualWidth, height = Root.ActualHeight;
+        bool narrow = width is > 0 and <= 1100, low = height is > 0 and <= 700;
+        double side = narrow ? 24 : 34;
+        PageHead.Margin = mods ? new Thickness(side, low ? 10 : 14, side, 4) : new Thickness(28, 14, 28, 8);
+        PageBody.Margin = mods ? new Thickness(side, 12, side - 12, 22) : new Thickness(28, 6, 12, 28);
+        ModTabs.Height = low ? 56 : 76;
+        foreach (var tab in new[] { TabBoss, TabCompanions, TabValhalla, TabTweaks })
+            if (tab.Content is Grid g && g.Children[0] is StackPanel words)
+            {
+                words.Margin = new Thickness(narrow ? 12 : 16, 0, 4, 0);
+                ((TextBlock)words.Children[0]).FontSize = narrow ? 15 : 18;
+            }
+        foreach (var grid in new[] { ViewBoss, ViewCompanions, ViewValhalla, ViewTweaks }) grid.RoomX = 2 * side + 12;
+    }
+
+    void SearchBox_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!SearchText.IsKeyboardFocusWithin) { SearchText.Focus(); e.Handled = true; }
+    }
+
+    void SearchText_FocusChanged(object sender, KeyboardFocusChangedEventArgs e) =>
+        SearchBox.Width = SearchText.IsKeyboardFocused || SearchText.Text.Length > 0 ? 190 : 40;
 
     /// <summary>The tooltip of a page button: its name and the key ("Boss Fights, Ctrl+2"); screen readers get the key too.</summary>
     void NavTip(FrameworkElement tab, string keys)
@@ -277,6 +334,7 @@ public partial class MainWindow : Window
     /// <summary>The two chips of the title bar: only when there is something to say, and not on Home (its status says it).</summary>
     void UpdateChips()
     {
+        LoaderGameLook();   // the game started or closed: read the loader again (LoaderScreens.cs)
         bool folder = GameLocator.IsGameDir(_settings.GamePath), bad = !folder || _loaderState is { Ok: false };
         SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
         SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mods do not load" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
@@ -314,8 +372,7 @@ public partial class MainWindow : Window
 
         if (!GameLocator.IsGameDir(dlg.FolderName))
         {
-            MessageBox.Show(this, $"{GameLocator.ExeName} is not in that folder.", "Wrong folder",
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+            Tell("Wrong folder", $"{GameLocator.ExeName} is not in that folder.", "Warn", "IcWarn");
             return;
         }
         _settings.GamePath = dlg.FolderName;
@@ -331,8 +388,7 @@ public partial class MainWindow : Window
         btn.IsEnabled = true;
         if (found == null)
         {
-            MessageBox.Show(this, "Could not find the game in your Steam libraries. Use Browse.", "Not found",
-                            MessageBoxButton.OK, MessageBoxImage.Information);
+            Tell("Not found", "Could not find the game in your Steam libraries. Use Browse.", "Warn", "IcSearch");
             return;
         }
         _settings.GamePath = found;

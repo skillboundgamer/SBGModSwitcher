@@ -172,6 +172,7 @@ public sealed class SearchIndex
             list.Add(new SearchEntry(SearchGroup.Mods, "Kratos loadout", "Valhalla", "valhalla", "card:Kratos loadout", "IcShield", "glyphs runic relic burdens loadout"));
         }
 
+        if (!full) list.Add(new SearchEntry(SearchGroup.Mods, "Add mods", "From zips or a whole folder", "add", "page:add", "IcAdd", "install zip folder download new pack"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (SBG loader or GoWR MIO)", "Settings", "settings", "card:Mod loader", "IcPlug", "loader sbg version.dll mio winmm"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Settings", "settings", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Settings", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));

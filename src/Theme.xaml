@@ -40,7 +40,7 @@
   <SolidColorBrush x:Key="WarnLine" Color="{Binding [WarnLine], Source={x:Static local:Palette.Now}}"/>
   <SolidColorBrush x:Key="Bad" Color="{Binding [Bad], Source={x:Static local:Palette.Now}}"/>
   <SolidColorBrush x:Key="BadBg" Color="{Binding [BadBg], Source={x:Static local:Palette.Now}}"/>
-  <SolidColorBrush x:Key="Chip" Color="{Binding [Chip], Source={x:Static local:Palette.Now}}"/>
+  <SolidColorBrush x:Key="ChipFill" Color="{Binding [Chip], Source={x:Static local:Palette.Now}}"/>
   <SolidColorBrush x:Key="SideNow" Color="{Binding [SideNow], Source={x:Static local:Palette.Now}}"/>
   <SolidColorBrush x:Key="ChipGlass" Color="{Binding [ChipGlass], Source={x:Static local:Palette.Now}}"/>
 
@@ -259,7 +259,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Grid>
-            <Border CornerRadius="7" Background="{StaticResource Chip}"/>
+            <Border CornerRadius="7" Background="{StaticResource ChipFill}"/>
             <ContentPresenter/>
             <Border x:Name="Edge" CornerRadius="7" BorderThickness="1" BorderBrush="{StaticResource Line}" IsHitTestVisible="False"/>
           </Grid>

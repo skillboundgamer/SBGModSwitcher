@@ -91,7 +91,7 @@ public partial class MainWindow
     {
         var game = _settings.GamePath;
         int gen = ++_ldrGen;
-        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; UpdateScriptLoaderCard(); return; }
+        if (!GameLocator.IsGameDir(game)) { _ldr = null; _loaderState = null; _loaderProof = null; _loaderSaved = false; _loaderReading = false; UpdateScriptLoaderCard(); return; }
         LoaderSnap snap;
         try
         {
@@ -109,10 +109,18 @@ public partial class MainWindow
             });
         }
         catch (Exception ex) { Log("Script loader check failed: " + ex.Message, "Warn"); return; }
+        finally
+        {
+            // only the newest read may say "done"; a failed one must not leave Play grey for ever
+            if (gen == _ldrGen) { _loaderReading = false; UpdatePlay(GameLocator.IsGameDir(_settings.GamePath)); }
+        }
         if (gen != _ldrGen) return;   // a newer check started meanwhile
         _ldr = snap;
         _loaderState = snap.Dll;
+        if (snap.Dll is { Ok: true, Card: LoaderCards.Ok }) _loaderFail = null;   // put right some other way (the guide)
         UpdateScriptLoaderCard();
+        UpdatePlay(true);
+        _ = ReadLoaderProofAsync(game!);   // LoaderScreens.cs: after the state is on screen, it may take longer
     }
 
     /// <summary>The script loader card + the game version card + the "needs the loader" banner (texts only).</summary>
@@ -157,8 +165,10 @@ public partial class MainWindow
         OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
         ScriptLoaderLink.Content = link; _loaderLinkRemoves = linkRemoves;
         ScriptLoaderLink.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
+        // taking the loader out waits while the game runs
+        ScriptLoaderDll.IsEnabled = !(dllRemoves && _gameRunning == true);
+        ScriptLoaderLink.IsEnabled = !(linkRemoves && _gameRunning == true);
 
-        LoaderStateText.Text = s?.Dll?.Status ?? "Set the game folder first";
         UpdateNeedBanner();
         UpdateChips();
         UpdateBanner();
@@ -234,6 +244,7 @@ public partial class MainWindow
 
     internal CleanReport? _clean;   // the last report (the other-loader note reads it; no second scan)
     bool _cleanBusy;
+    bool _repairing;   // Repair is writing: Play is off
 
     /// <summary>Once per new app version: check, then remember the version. No check at any other start (speed).</summary>
     async Task CleanFirstRunAsync()
@@ -308,14 +319,16 @@ public partial class MainWindow
         if (ask.Count > 0)
         {
             var list = string.Join("\n", ask.Take(8).Select(i => "  " + i.Path)) + (ask.Count > 8 ? $"\n  and {ask.Count - 8} more" : "");
-            yes = MessageBox.Show(this, "These files were changed by another mod or tool. Put the originals back?\n\n" + list,
-                "Repair", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            yes = Ask("Repair", "These files were changed by another mod or tool. Put the originals back?\n\n" + list,
+                      "Put them back", "Keep them", "Warn", "IcTools");
         }
         _cleanBusy = true;
         CleanCheck.IsEnabled = CleanRepair.IsEnabled = false;
         string? data = _dataRoot;
         var askedPaths = ask.Select(i => i.Path).ToHashSet();   // the Yes covers only the files the player saw
         List<string> lines;
+        _repairing = true;
+        UpdatePlay(true);
         try
         {
             await _io.WaitAsync();   // Repair writes: never while a preset is being written
@@ -323,6 +336,7 @@ public partial class MainWindow
             finally { _io.Release(); }
         }
         catch (Exception ex) { Log("Repair failed: " + ex.Message, "Bad"); _cleanBusy = false; CleanCheck.IsEnabled = CleanRepair.IsEnabled = true; return; }
+        finally { _repairing = false; UpdatePlay(GameLocator.IsGameDir(_settings.GamePath)); }
         _cleanBusy = false;
         CleanCheck.IsEnabled = CleanRepair.IsEnabled = true;
         foreach (var l in lines) Log("  " + l.Replace('\t', ' '));
