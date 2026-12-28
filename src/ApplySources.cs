@@ -55,7 +55,11 @@ public sealed partial class ModApplier
             if (made.Contains(Path.GetRelativePath(_game, path))) return;
             throw new FileNotFoundException(MissingBase(rec, rel) + (rec.Source == "dump" ? "" : ". " + Verify) + " (nothing was changed)");
         }
-        if (_m.UnpackedSha(new FileInfo(path)) != rec.Orig) throw NotOriginal(path);
+        if (_m.UnpackedSha(new FileInfo(path)) == rec.Orig) return;
+        // a dump is the loader's copy: Steam does not know it, and a missing one is made again
+        throw rec.Source != "dump" ? NotOriginal(path) : new InvalidOperationException(
+            $"The mod loader's copy of {Path.GetFileName(path)} is not the game's original: another mod or tool changed it, or the game was updated. " +
+            $"Turn the other mod off, or Steam -> Verify integrity of game files. Then delete {Path.GetRelativePath(_game, path)} and try again (nothing was changed).");
     }
 
     /// <summary>Only the copied blocks count: a donor changed somewhere else still builds the mod. The whole file is
