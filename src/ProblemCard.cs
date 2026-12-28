@@ -56,10 +56,14 @@ public partial class MainWindow
         ShowHelpLead();
     }
 
-    /// <summary>Above the Apply bar while that shows.</summary>
+    /// <summary>Above the Apply bar while that shows. While the bar's list is open the card moves to the top, so the player
+    /// can read the list.</summary>
     void PlaceProblemCard()
     {
-        if (_problemCard != null) _problemCard.Margin = new Thickness(16, 0, 16, ApplyBar.Visibility == Visibility.Visible ? 84 : 16);
+        if (_problemCard == null) return;
+        bool bar = ApplyBar.Visibility == Visibility.Visible, list = bar && ApplyListBox.Visibility == Visibility.Visible;
+        _problemCard.VerticalAlignment = list ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        _problemCard.Margin = new Thickness(16, list ? 16 : 0, 16, list ? 0 : bar ? 84 : 16);
     }
 
     void ShowProblemDetails(bool open)
@@ -137,6 +141,7 @@ public partial class MainWindow
         Panel.SetZIndex(card, 5);
         MainArea.Children.Add(card);
         ApplyBar.IsVisibleChanged += (_, _) => PlaceProblemCard();
+        ApplyListBox.IsVisibleChanged += (_, _) => PlaceProblemCard();
         return card;
     }
 }

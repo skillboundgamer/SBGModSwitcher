@@ -62,6 +62,7 @@ public partial class MainWindow
             $"{verdict}; {string.Join(", ", texts.Select(x => $"{x.From} {x.Text.Length}"))}\n{(paths.Count == 0 ? "no path and no user name" : "PATH OR NAME in: " + string.Join(", ", paths))}\n");
 
         var edges = await ReportEdgesAsync();
+        edges.Add(await TryAgainClashCheckAsync(failedId, asked));
         edges.Add(await TryAgainCheckAsync(failedId, asked));
         await ShotAsync("after-try-again");
         File.WriteAllLines(Path.Combine(_shotDir, "report-edges.txt"), edges);
@@ -110,16 +111,53 @@ public partial class MainWindow
         return lines;
     }
 
-    /// <summary>The card's Try again after the player dropped the failed line: it waits again and goes in, the card goes.</summary>
+    /// <summary>The line was dropped and a mod of another pack that uses the same files went in meanwhile: Try again would
+    /// turn that one off, so it writes nothing and the list shows both lines.</summary>
+    async Task<string> TryAgainClashCheckAsync(string id, int asked)
+    {
+        var mine = _cards[id].Group;
+        var found = _catalog!.Groups.Where(h => h.PackId.Length > 0 && h.PackId != mine.PackId && _cards.ContainsKey(h.Id))
+            .SelectMany(h => h.Presets.Select((p, i) => (h, p, i)))
+            .FirstOrDefault(x => x.i != x.h.Vanilla && !x.p.Disabled && PackClash.Takes(mine.Presets[asked], x.p).Count > 0);
+        if (found.h == null) return "SKIP  no mod of another pack uses the files of the failed pick";
+        var other = _cards[found.h.Id];
+        _pending.Remove(id);
+        UpdatePendingUi();
+        StageEdit(other, found.i);
+        await ApplyNowAsync();   // the other mod is in the game now
+        int was = _active.GetValueOrDefault(id, -2);
+        HelpPress(_problemCard!, "problem.retry");
+        await ShotSettle(1500);
+        bool ok = _active.GetValueOrDefault(found.h.Id, -2) == found.i && _active.GetValueOrDefault(id, -2) == was && was != asked
+                  && _pending.TryGetValue(id, out var waits) && waits == asked && _pending.ContainsKey(found.h.Id)
+                  && _listOpen && _problemCard!.Visibility == Visibility.Visible;
+        Rect Where(FrameworkElement e) => e.TransformToAncestor(Root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        UpdateLayout();
+        ok &= !Where(_problemCard!).IntersectsWith(Where(ApplyBar));   // the card does not lie over the list
+        await ShotAsync("try-again-clash");
+        _pending.Clear();   // back to the start of the next case: an empty list, the other mod off again
+        _turnedOff.Clear();
+        UpdatePendingUi();
+        StageEdit(other, found.h.Vanilla);
+        await ApplyNowAsync();
+        return $"{(ok ? "PASS" : "FAIL")}  Try again with {found.h.Name} in the game (same files): nothing written, both lines in the open list";
+    }
+
+    /// <summary>The card's Try again after the player picked another option (or dropped the line, for a mod with one
+    /// option): the failed change waits again and goes in, the card goes.</summary>
     async Task<string> TryAgainCheckAsync(string id, int asked)
     {
+        var card = _cards[id];
+        var pick = Enumerable.Range(0, card.Group.Presets.Count)
+            .Where(i => i != asked && i != card.Group.Vanilla && !card.Group.Presets[i].Disabled).Select(i => (int?)i).FirstOrDefault();
         _pending.Remove(id);
+        if (pick is { } another) StageEdit(card, another);
         UpdatePendingUi();
         Time("card: try again", () => HelpPress(_problemCard!, "problem.retry"));
         for (int i = 0; i < 200 && (_applying || _problemCard!.Visibility == Visibility.Visible); i++) await Task.Delay(100);
         await ShotSettle(300);
         bool ok = _problemCard!.Visibility != Visibility.Visible && _active.TryGetValue(id, out var now) && now == asked && !_pending.ContainsKey(id);
-        return $"{(ok ? "PASS" : "FAIL")}  Try again after the line was dropped: the change is in and the card is gone";
+        return $"{(ok ? "PASS" : "FAIL")}  Try again after {(pick == null ? "the line was dropped" : "another option was picked")}: the failed change is in and the card is gone";
     }
 
     /// <summary>One Apply that really fails: every file of the sandbox game is held open, so the first one it reads or

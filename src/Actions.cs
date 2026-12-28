@@ -93,16 +93,28 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>The problem card's "Try again": the failed change waits for Apply again (put back when the player dropped
-    /// it, with the rules of a click on the card), then the list is written as the Apply button does.</summary>
+    /// <summary>The problem card's "Try again": the failed change waits for Apply again, then the list is written as the
+    /// Apply button does. When the line was dropped, or another pick of the mod waits, it is put back with the rules of a
+    /// click on the card. When that also changes another line (a mod that uses the same files goes Off), nothing is
+    /// written: the list opens, and the player reads it before Apply.</summary>
     async Task TryAgainAsync(string id, int asked)
     {
         if (_applying || !_cards.TryGetValue(id, out var card)) return;
-        if (!_pending.ContainsKey(id))
+        if (!_pending.TryGetValue(id, out var waits) || waits != asked)
         {
             if (_active.TryGetValue(id, out var now) && now == asked) { ClearProblem(card.Group.Name); return; }   // it is in the game already
+            string OtherLines() => string.Join("|", _pending.Where(x => x.Key != id).OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}")) + "+" + _extra.Count;
+            var before = OtherLines();
             StageEdit(card, asked);
-            if (!_pending.ContainsKey(id)) return;   // not possible now (the card of the mod says why): write nothing else
+            if (!_pending.TryGetValue(id, out waits) || waits != asked) return;   // not possible now (the card of the mod says why)
+            if (OtherLines() != before)
+            {
+                ShowProblemDetails(false);   // a short card: the list below it is what to read now
+                _listOpen = true;
+                ShowApplyBar(CurrentWarnings());
+                ShowToast("This also changes another mod. Look at the list, then press Apply.", "Warn");
+                return;
+            }
         }
         await ApplyNowAsync();
     }

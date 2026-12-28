@@ -861,6 +861,11 @@ sealed class UiWalker
     async Task CloseAll()
     {
         Call("CloseReport");  // the report panel (nothing happens when it is closed)
+        if (Flag("_historyAll"))   // Help's History as at the start, else a replayed "Show all" closes it again
+        {
+            SetF("_historyAll", false);
+            Call("ShowHistory");
+        }
         Call("CloseSheet");   // the "More" panel of a mod card (nothing happens when it is closed)
         if (F("_modMenu") is Popup menu) menu.IsOpen = false;
         if (F("_openFolds") is HashSet<string> { Count: > 0 } folds)   // the Add mods page: its folds are closed as at the start,
@@ -1230,7 +1235,7 @@ sealed class UiWalker
             if (at < 0) { row.Ok = false; row.Note = "not in the results for its own title"; continue; }
             if (target is "action:settingsdir" or "action:bugreport")
             {
-                row.Note = "listed; not opened (" + (target.EndsWith("settingsdir") ? "opens Explorer" : "writes the clipboard") + ")";
+                row.Note = "listed; not opened (" + (target.EndsWith("settingsdir") ? "opens Explorer" : "opens the report panel: the Help window check opens it") + ")";
                 continue;
             }
             Call("SelectHit", at);
