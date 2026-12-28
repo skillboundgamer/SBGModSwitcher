@@ -6,7 +6,7 @@
   The SBG loader finds the game's script functions with the byte patterns of his loader. His notice and license are
   in `loader/THIRD_PARTY_NOTICES.txt`. His loader is also the starting point of GoWR MIO.
 - **GoWR MIO** (Nexus Mods, mod 202): https://www.nexusmods.com/godofwarragnarok/mods/202
-  The script loader these mods used before. It is not needed any more and not included. Already use it? That works too.
+  The script loader these mods used before. Not included. The mods now need the SBG loader; the app can put GoWR MIO back.
 - **Cinzel**, the title font, by Natanael Gama and the Cinzel Project Authors (SIL Open Font License 1.1):
   https://github.com/NDISCOVER/Cinzel. Unchanged. The licence is in `licenses/Cinzel-OFL.txt`.
 - **Lucide** (ISC licence, parts from Feather by Cole Bemis, MIT): https://lucide.dev. The icons are drawn in its style.

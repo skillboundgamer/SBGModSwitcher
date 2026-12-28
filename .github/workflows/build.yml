@@ -31,6 +31,8 @@ jobs:
           path: |
             out/SBGModSwitcher.exe
             out/loader/**
+            out/pictures/**
+            out/licenses/**
           if-no-files-found: error
 
       # The Nexus build: same source, SbgNexus=true leaves out all network code (no update check). Fresh obj/bin first,
@@ -50,4 +52,6 @@ jobs:
           path: |
             out-nexus/SBGModSwitcher.exe
             out-nexus/loader/**
+            out-nexus/pictures/**
+            out-nexus/licenses/**
           if-no-files-found: error
