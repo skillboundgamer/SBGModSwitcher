@@ -86,7 +86,7 @@ public partial class MainWindow
     {
         if (!GameLocator.IsGameDir(_settings.GamePath)) return false;
         string game = _settings.GamePath!;
-        if (!LoaderInstall.State(game).Managed) return false;
+        if (!LoaderInstall.State(game, askGame: false).Managed) return false;
         if (_loSaved.On || _loOnNow)
         {
             if (!quiet) ShowToast("Loadout Off + Apply first, then visit the Valhalla shore once: your own items come back", "Warn");

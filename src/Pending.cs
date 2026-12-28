@@ -133,11 +133,20 @@ public partial class MainWindow
 
     async void RestoreAll_Click(object sender, RoutedEventArgs e)
     {
-        if (_catalog == null || _restoring) return;
+        if (_catalog == null || _restoring || PacksAreBusy()) return;
         _restoring = true;
         try { await RestoreAllAsync(); } finally { _restoring = false; }
     }
     bool _restoring;   // a double click while the ini check runs counts once
+
+    /// <summary>Mods are being added or removed, or Apply writes: nothing else may change the list or the game then
+    /// (Ctrl+S, the search and the problem card stay reachable while the add page works).</summary>
+    bool PacksAreBusy()
+    {
+        if (!_packBusy && !_applying) return false;
+        if (_packBusy) ShowToast("Wait until the mods are added or removed, then try again", "Warn");
+        return true;
+    }
 
     async Task RestoreAllAsync()
     {
@@ -322,7 +331,7 @@ public partial class MainWindow
 
     async Task ApplyNowAsync()
     {
-        if (_applying || PendingCount == 0) return;
+        if (PendingCount == 0 || PacksAreBusy()) return;
         // Apply exactly what the list shows, with the window locked until it is done: an edit made while
         // writing could otherwise be written without ever being seen.
         var reviewed = new Dictionary<string, int>(_pending);

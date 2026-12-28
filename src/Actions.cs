@@ -99,7 +99,7 @@ public partial class MainWindow
     /// written: the list opens, and the player reads it before Apply.</summary>
     async Task TryAgainAsync(string id, int asked)
     {
-        if (_applying || !_cards.TryGetValue(id, out var card)) return;
+        if (PacksAreBusy() || !_cards.TryGetValue(id, out var card)) return;
         if (!_pending.TryGetValue(id, out var waits) || waits != asked)
         {
             if (_active.TryGetValue(id, out var now) && now == asked) { ClearProblem(card.Group.Name); return; }   // it is in the game already

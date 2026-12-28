@@ -141,6 +141,12 @@ public partial class MainWindow
                     case "add": await AddTickedAsync(); break;
                     case "switch": BatchSwitch(arg); break;
                     case "discard": DiscardAll_Click(this, new RoutedEventArgs()); break;
+                    case "apply-while-busy":      // Ctrl+S and "Turn everything off" while mods are added or removed
+                        _packBusy = true;
+                        await ApplyNowAsync();
+                        RestoreAll_Click(this, new RoutedEventArgs());
+                        _packBusy = false;
+                        break;
                     case "press": BatchPress(arg); await Task.Delay(400); await BatchWait(() => !_packBusy && !_modChecking); break;
                     case "undo":
                         BatchPress("add.undo");

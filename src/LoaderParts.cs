@@ -90,11 +90,16 @@ public static class LoaderParts
 
     static string BookPath(string game) => Path.Combine(AppSettings.Dir, "loader", $"parts-{LoaderSwitch.Key(game)}.json");
 
-    static Book Load(string game)
+    /// <param name="forWrite">the caller saves the book again: a book that cannot be read must stop it, not count as
+    /// empty (the other mods' script files and the player's own settings would be forgotten)</param>
+    static Book Load(string game, bool forWrite = false)
     {
         Book b = new();
         try { if (File.Exists(BookPath(game))) b = JsonSerializer.Deserialize<Book>(File.ReadAllText(BookPath(game))) ?? new(); }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            if (forWrite) throw new IOException("Can't read which mods use the mod loader right now, so this mod was not turned on. Close other programs and try again.", ex);
+        }
         b.Wants.RemoveAll(w => !File.Exists(Path.Combine(Packs.Dir, w.Pack, PackManifest.FileName)));   // its pack is gone
         return b;
     }
@@ -160,7 +165,7 @@ public static class LoaderParts
     public static List<string> On(string game, ModGroup g, Edition info)
     {
         var log = new List<string>();
-        var b = Load(game);
+        var b = Load(game, forWrite: info.NeedsLoader != null || info.Plugins.Count > 0);
         b.Wants.RemoveAll(w => (w.Pack, w.Group) == (g.PackId, g.Id));
         if (info.NeedsLoader == null && info.Plugins.Count == 0) { return log; }
         if (info.NeedsLoader is { } n)
