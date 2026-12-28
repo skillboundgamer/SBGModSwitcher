@@ -173,8 +173,7 @@ public sealed class SearchIndex
         }
 
         if (!full) list.Add(new SearchEntry(SearchGroup.Mods, "Add mods", "From zips or a whole folder", "add", "page:add", "IcAdd", "install zip folder download new pack"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader (SBG loader or GoWR MIO)", "Settings", "settings", "card:Mod loader", "IcPlug", "loader sbg version.dll mio winmm"));
-        list.Add(new SearchEntry(SearchGroup.Settings, "Script loader", "Settings", "settings", "card:Script loader", "IcPlug", "loader script lua plug-in plugin remove install turn on off kratos"));
+        list.Add(new SearchEntry(SearchGroup.Settings, "Mod loader", "Settings", "settings", "card:Mod loader", "IcPlug", "loader sbg version.dll gowr mio winmm script lua plug-in plugin remove install turn on off kratos"));
         list.Add(new SearchEntry(SearchGroup.Help, "Copy diagnostic info", "Settings", "", "action:bugreport", "IcInfo", "diagnostic info copy versions"));
         list.Add(new SearchEntry(SearchGroup.Settings, "Game folder", "Settings", "settings", "card:Game folder", "IcFolder", "path folder browse detect steam"));
         list.Add(new SearchEntry(SearchGroup.Settings, "What is on", "Home", "overview", "page:overview", "IcCheck", "active mods on off restore turn all off"));
@@ -187,7 +186,7 @@ public sealed class SearchIndex
         list.Add(new SearchEntry(SearchGroup.Settings, "Lite background", "Settings", "settings", "card:Look", "IcWaveOff", "lite light still photo stop motion less memory ram"));
         list.Add(new SearchEntry(SearchGroup.Help, "Check and repair files", "Help", "help", "card:Check and repair files", "IcShield", "refresh check repair clean verify files"));
         list.Add(new SearchEntry(SearchGroup.Help, "Turn all mods off", "Mods", "", "action:alloff", "IcUndo", "restore all vanilla off"));
-        list.Add(new SearchEntry(SearchGroup.Help, "Turn everything off", "Help", "", "action:everythingoff", "IcUndo", "restore all vanilla remove reset loader"));
+        list.Add(new SearchEntry(SearchGroup.Help, "Turn everything off", "Help", "", "action:everythingoff", "IcUndo", "restore all vanilla remove reset loader original as before"));
         foreach (var s in Socials.All)   // the search only goes to the section: a page of the web opens on a click there
             list.Add(new SearchEntry(SearchGroup.Help, s.Name, "Help, Socials", "help", "card:Socials", s.Icon, "socials " + s.What + s.Id switch { "x" => " twitter", "github" => " update new version download", _ => "" }));
         if (guideSteps != null)

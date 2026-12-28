@@ -123,7 +123,7 @@ public static class Loadout
     /// <summary>Writes the choice (and the code / loader when missing). Returns log lines. No restart needed.</summary>
     public static List<string> Write(string gameRoot, string dataRoot, bool on,
                                      IList<string> glyphs, IList<string> stats, IDictionary<string, string> slots,
-                                     IList<string>? burdens = null, bool breaching = false)
+                                     IList<string>? burdens = null, bool breaching = false, bool useOurs = false)
     {
         var log = new List<string>();
         glyphs = glyphs.Where(n => n.Length > 0).ToList();
@@ -150,7 +150,7 @@ public static class Loadout
             throw new InvalidDataException(NoAnchor);
         foreach (var need in new[] { CodeSrc, StubSrc })                                                      // before any write
             if (!File.Exists(Path.Combine(dataRoot, need))) throw new FileNotFoundException("missing " + need);
-        if (on) log.AddRange(Loader.Install(gameRoot, dataRoot));
+        if (on) log.AddRange(Loader.Install(gameRoot, dataRoot, useOurs));
         if ((on || File.Exists(Path.Combine(gameRoot, LiveGame))) && EnsureStub(gameRoot, dataRoot))
             log.Add(@"mod\live.lua: loadout loader added (the installed live.lua did not have it)");
 

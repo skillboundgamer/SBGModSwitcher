@@ -110,7 +110,10 @@ public static class DumpFill
                     res.Add(R(FillStatus.Differs, sha, $"{bytes.Length} bytes, sha256 {sha[..16]}"));
                     continue;
                 }
-                res.Add(Write(dst, bytes, t.Sha) ? R(FillStatus.Filled, sha) : R(FillStatus.Present, sha));
+                if (outRoot == null) Wrote.MakeDir(gameRoot, Path.GetDirectoryName(dst)!);
+                bool wrote = Write(dst, bytes, t.Sha);
+                if (wrote && outRoot == null) Wrote.Note(gameRoot, t.DumpRel);   // ours: the full reset takes it out again
+                res.Add(wrote ? R(FillStatus.Filled, sha) : R(FillStatus.Present, sha));
             }
             catch (Exception ex)   // one bad wad never stops an apply: the recipe step then says the dump is missing
             {

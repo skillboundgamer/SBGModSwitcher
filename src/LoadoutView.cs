@@ -224,13 +224,14 @@ public partial class MainWindow
     {
         if (_loFilling) return;
         _loOnNow = _loSwitch.IsChecked == true;
-        if (_loOnNow) { _extra.Remove("loader"); _extra.Remove("loaderdll"); }   // On needs the loader: a waiting "Remove loader" row is dropped
+        if (_loOnNow) { _extra.Remove("reset"); _extra.Remove("loaderdll"); }   // On needs the loader: a row that takes it out is dropped
         LoUpdateState();
     }
 
     void LoUpdateState()
     {
         LoShowCounts();   // LoadoutEditor.cs
+        ShowModsOn();
         UpdatePendingUi();
     }
 
@@ -326,7 +327,13 @@ public partial class MainWindow
         await _io.WaitAsync();
         try
         {
-            var log = await Task.Run(() => Loadout.Write(game, data, on, glyphs, stats, slots, burdens, breaching));
+            List<string> log;
+            try { log = await Task.Run(() => Loadout.Write(game, data, on, glyphs, stats, slots, burdens, breaching)); }
+            catch (ScriptsAskException)   // another mod's Kratos script: nothing was written
+            {
+                if (!AskScripts()) throw new InvalidOperationException("The other mod's script stays, so the loadout was not turned on.");
+                log = await Task.Run(() => Loadout.Write(game, data, on, glyphs, stats, slots, burdens, breaching, useOurs: true));
+            }
             foreach (var l in log) Log("  " + l);
             Log("Kratos loadout: written, the game picks it up in ~2 s (no restart)", "Ok");
             LoadLoadoutFromDisk(); // only on success: a failed write keeps the picks so the player can retry

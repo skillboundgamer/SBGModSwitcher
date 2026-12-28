@@ -253,7 +253,8 @@ public static partial class Loader
     }
 
     /// <summary>Puts the missing loader files in (see the class rules). Returns log lines; throws with the plain reason when it cannot.</summary>
-    public static List<string> Install(string gameRoot, string dataRoot)
+    /// <param name="useOurs">the player said yes to ours in the place of another mod's script; else that case stops here, before any write</param>
+    public static List<string> Install(string gameRoot, string dataRoot, bool useOurs = false)
     {
         var log = new List<string>();
         // a running game blocks only a real change: with the whole chain already in, the loadout can still be written live (review 2026-11-19)
@@ -263,6 +264,7 @@ public static partial class Loader
             throw new InvalidOperationException("The game is running: close it, then Apply again (nothing was changed).");
         }
         if (Problem(gameRoot) is { } why) throw new InvalidOperationException(why);
+        if (!useOurs) LoaderBoth.AskFirst(gameRoot);
         bool stub = StubWanted(gameRoot);
         // a first install beside another loader's version we did not test asks once (the first Apply says so and stops, the next goes on)
         if (!stub && OtherLoaderActive(gameRoot) && OtherLoaderReceipt.Read(gameRoot) is { Tested: false } unk && !File.Exists(Path.Combine(gameRoot, Hook.Game))
@@ -334,7 +336,7 @@ public static partial class Loader
             recs.RemoveAll(r => r.Root == root && r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase));
             recs.Add(rec);
             SaveRecords(recs);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            Wrote.MakeDir(gameRoot, Path.GetDirectoryName(dest)!);
             var tmp = dest + ".sbgtmp";
             try
             {

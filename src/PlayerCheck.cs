@@ -86,7 +86,7 @@ public partial class MainWindow
     {
         "nav.home", "nav.back", "nav.forward", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll", "mods.allOff", "help.allOff",
         "help.social.discord", "help.social.x", "help.social.youtube", "help.social.github",
-        "home.loader.link", "home.loader.dll", "home.need.turnOn",
+        "settings.loader.main", "settings.loader.remove", "settings.loader.keep", "home.hero.action",
         "top.living", "settings.motion.full", "settings.motion.lite",
         "guide.look.living", "guide.look.lite",
     };
@@ -175,11 +175,11 @@ public partial class MainWindow
                 if (!DevInSandbox) throw new InvalidOperationException("stopped: the game folder is no longer a sandbox");
                 switch (step)
                 {
-                    case "loader-on": StageLoaderOn(); break;
+                    case "loader-on": await LoaderWorkAsync("scriptsout"); break;
                     case "apply": await ApplyPendingAsync(new Dictionary<string, int>(_pending), _extra.Values.ToList(), LoadoutEdited); break;
                     case "wait": break;
                     case "refresh": Refresh_Click(this, new RoutedEventArgs()); break;
-                    case "loader-remove": StageLoaderRemove(); break;
+                    case "loader-remove": StageDllRemove(); break;
                     case "guide": ShowGuide(); break;                  // the start of the app opens it like this
                     case "guide-last": GuideGo(99, 1); break;
                     case "guide-next": PcClick(_guideFoot!.Children.OfType<Button>().Last(), "guide next"); break;   // Next or Finish
@@ -273,8 +273,8 @@ public partial class MainWindow
         PlayerCheckToasts!.Clear();
         o.Add("staged\t" + string.Join(" || ", _extra.Select(kv => $"{kv.Key}: {kv.Value.Name}: {kv.Value.Change}")));
         o.Add("overview\t" + string.Join(" | ", FindAll<TextBlock>(ViewOverview).Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t))));
-        o.Add("loader\t" + ScriptLoaderValue.Text + " | " + (ScriptLoaderLink.Visibility == Visibility.Visible ? ScriptLoaderLink.Content as string : "-"));
-        o.Add("need\t" + (NeedBanner.Visibility == Visibility.Visible ? NeedText.Text : "-"));
+        o.Add("loader\t" + LoaderHead.Text + " | " + (LoaderRowMain.Visibility == Visibility.Visible ? LoaderRowMain.Content as string : "-"));
+        o.Add("need\t" + (LoaderNow() is { Id: "scriptsout" } waits ? waits.Title : "-"));
         var act = _activity.ToString();
         o.Add("log\t" + string.Join(" || ", act[Math.Min(_pcLogAt, act.Length)..].Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim())));
         _pcLogAt = act.Length;
@@ -284,7 +284,7 @@ public partial class MainWindow
             .Select(f => Path.GetRelativePath(game, f).Replace('\\', '/')).OrderBy(x => x)));
         o.Add("clicked\t" + (_pcClicked ?? "-"));
         _pcClicked = null;
-        o.Add("dll\t" + (ScriptLoaderDll.Visibility == Visibility.Visible ? ScriptLoaderDll.Content as string : "-"));
+        o.Add("dll\t" + (LoaderRowRemove.Visibility == Visibility.Visible ? LoaderRowRemove.Content as string : "-"));
         o.Add("cards\t" + string.Join(" | ", _cards.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k =>
             $"{k}={(_active.TryGetValue(k, out var on) ? on : -1)}" + (_pending.TryGetValue(k, out var pick) ? $">{pick}" : ""))));
         o.Add("half\t" + string.Join(" | ", _cards.Values.Where(c => c.CustomPill.Visibility == Visibility.Visible)

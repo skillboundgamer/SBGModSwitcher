@@ -1277,7 +1277,7 @@ sealed class UiWalker
         if (target == "action:disclaimer") return (Shown("Disclaimer"), Shown("Disclaimer") ? "opened the disclaimer" : "no disclaimer shown");
         if (target == "action:activity") return (Shown("ActivityList"), Shown("ActivityList") ? "opened the activity log" : "no activity log shown");
         if (target.StartsWith("page:")) return (page == wanted, page == wanted ? $"opened {wanted}" : $"page '{page}' (wanted '{wanted}')");
-        if (target is "action:alloff" or "action:everythingoff") return (Shown("ApplyListBox") || El<TextBlock>("ToastText")?.Text.StartsWith(target == "action:alloff" ? "No mod is on" : "Nothing to restore") == true, Shown("ApplyListBox") ? "filled the Apply list and opened it" : "said there is nothing to turn off");
+        if (target is "action:alloff" or "action:everythingoff") return (Shown("ApplyListBox") || El<TextBlock>("ToastText")?.Text.StartsWith(target == "action:alloff" ? "No mod is on" : "Nothing to put back") == true, Shown("ApplyListBox") ? "filled the Apply list and opened it" : "said there is nothing to turn off");
         if (target.StartsWith("action:guide"))
         {
             int want = target.Split(':') is [_, _, var n] ? int.Parse(n) : 0;

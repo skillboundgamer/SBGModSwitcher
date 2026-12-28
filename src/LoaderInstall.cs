@@ -157,6 +157,7 @@ public static class LoaderInstall
     internal static List<string> PutOurs(string game)
     {
         string dll = Path.Combine(game, SbgLoader.Dll), ini = Path.Combine(game, SbgLoader.Ini);
+        GameReset.Used(game);   // from here on the game is not "as it was" any more
         bool update = File.Exists(dll);
         bool need = !update || IsOlder(game, PlayerVersion);
         var bytes = need ? SourceDll() : Array.Empty<byte>();
@@ -207,10 +208,11 @@ public static class LoaderInstall
     public static void RemoveAll(string game, List<string> log)
     {
         if ((LoaderUse.RemoveBlock(game) ?? PartsBlock(game)) is { } block) throw new InvalidOperationException(block);
-        if (File.Exists(Path.Combine(game, SbgLoader.Dll)) && !State(game).Managed)
+        bool theirs = File.Exists(Path.Combine(game, SbgLoader.Dll)) && !State(game).Managed;
+        if (theirs && Loader.Mine(game).Count == 0)
             throw new InvalidOperationException("The version.dll in the game folder is not the loader this app installs: left as it is.");
         log.AddRange(Loader.Remove(game));
-        log.AddRange(Remove(game));
+        if (!theirs) log.AddRange(Remove(game));   // another version.dll stays, only our script files go
     }
 
     /// <summary>A mod that is on needs our loader: it goes off first.</summary>

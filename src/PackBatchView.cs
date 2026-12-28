@@ -893,7 +893,7 @@ public partial class MainWindow
         try
         {
             var hooks = WindowHooks(new());
-            hooks.BeforeDelete = pack => RemoveLoaderIfLastAsync(pack);
+            hooks.BeforeDelete = async pack => { if (!await LoadoutOffIfLastAsync(pack)) throw new PackError("the Kratos loadout could not be turned off, so this mod stays"); };
             hooks.Undone = async (now, old) =>
             {
                 _packs.RemoveAll(x => x.Info.Id == now.Info.Id);

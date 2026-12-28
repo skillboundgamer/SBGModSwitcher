@@ -34,7 +34,9 @@ public partial class MainWindow
     int _proofGen;
     bool _loaderSaved;                  // a GoWR MIO lies in the safe place and can be put back
     string? _loaderFail;                // the card of a button that could not finish, until the next try or check
+    string _loaderFailWhy = "";         // the reason of the card "scripts"
     string _loaderWords = "";           // "Switching the mod loader", while a button of ours writes
+    bool _loaderWaited;                 // a mod waited for the scripts at the last look
     bool _loaderAsking;                 // a dialog is being prepared: a second click does nothing
     bool? _loaderGameWas;
     Action? _homeSecondRun, _rowMainRun, _rowSecondRun;
@@ -42,11 +44,12 @@ public partial class MainWindow
     // ---------- what there is to say ----------
 
     static bool AfterStartFault(string card) => card is "poff" or "ppart" or "pnolog" or "pscript";
-    static bool SoftCard(string card) => card is "oldloader" or "pnewgame" or "pmod" or "pcrash";
+    static bool SoftCard(string card) => card is "oldloader" or "pnewgame" or "pmod" or "pcrash" or "asbefore" or "scripts" or "scriptsout";
     static bool WritesCard(string card) => LoaderCards.Writes(card) || card is "noaccess" or "pmio" or "poff" or "ppart" or "pnolog" or "pscript";
 
     /// <summary>One answer for every screen; null = the loader is fine, or not read yet.</summary>
-    LoaderShow? LoaderNow()
+    /// <param name="wantsMod">a mod is being turned on: after a full reset it says what is missing, not "as it was"</param>
+    LoaderShow? LoaderNow(bool wantsMod = false)
     {
         var game = _settings.GamePath;
         if (_loaderState is not { } st || !GameLocator.IsGameDir(game)) return null;
@@ -54,7 +57,12 @@ public partial class MainWindow
         if (_loaderFail is { } failed)
         {
             var c = LoaderCards.All[failed];
-            return MakeShow(failed, c.Line ?? c.Title, c.Title, c.Text, null, c.Button, true);
+            return MakeShow(failed, c.Line ?? c.Title, c.Title, failed == "scripts" ? _loaderFailWhy : c.Text, null, c.Button, true);
+        }
+        if (_wasReset && !wantsMod && st.Card is ("noloader" or "mio" or "mioextras"))
+        {
+            var c = LoaderCards.All["asbefore"];
+            return MakeShow("asbefore", c.Title + ".", c.Title + ".", c.Text, null, c.Button, true);
         }
         if (st.Ok && proof != null && AfterStartFault(proof.Card)) return FromProof(proof);
         if (!st.Ok || st.Card == "oldloader")
@@ -66,6 +74,12 @@ public partial class MainWindow
             var text = st.Status == line ? st.Text : st.Status;
             if (st.Card is "mio" or "mioextras" && proof?.Card == "pmio") line = proof.Line;
             return MakeShow(st.Card, line, c.Title, text, st.Extra, st.Button, st.Enabled);
+        }
+        if (_loaderWait.Count > 0 && _ldr is { Present: false } ldr)
+        {
+            var c = LoaderCards.All["scriptsout"];
+            var head = $"{_loaderWait.Count} mod{(_loaderWait.Count == 1 ? " does" : "s do")} not run yet";
+            return MakeShow("scriptsout", head, head, ldr.Problem ?? string.Join(", ", WaitingNames()) + ".", null, ldr.Problem == null ? c.Button : null, true);
         }
         // "GoWR MIO is back" and "winmm.dll is in the way" of an old start say nothing once that file is gone
         return proof?.Card is "pnewgame" or "pmod" or "pcrash" ? FromProof(proof) : null;
@@ -114,19 +128,24 @@ public partial class MainWindow
         try
         {
             LoaderProof.Result? proof;
-            bool saved;
+            bool saved, reset;
+            GameReset.Seen look;
             var data = _dataRoot;
             await _io.WaitAsync();   // it reads mod files: never while one is written
             try
             {
-                (proof, saved) = await Task.Run(() =>
-                    (st.Ok || st.Card is "mio" or "mioextras" or "winmm" ? LoaderProof.Read(game, data) : null, LoaderSwitch.CanGoBack(game)));
+                (proof, saved, reset, look) = await Task.Run(() =>
+                    (st.Ok || st.Card is "mio" or "mioextras" or "winmm" ? LoaderProof.Read(game, data) : null, LoaderSwitch.CanGoBack(game),
+                     GameReset.WasReset(game), GameReset.Look(game, changed: false)));
             }
             finally { _io.Release(); }
             if (gen != _proofGen || game != _settings.GamePath) return;
             _loaderProof = proof;
             _loaderProofGame = game;
             _loaderSaved = saved;
+            _wasReset = reset;
+            _resetSeen = look;
+            PaintReset();   // ResetView.cs
             UpdateBanner();
         }
         catch (Exception ex) { Log("Could not read the loader's log: " + ex.Message, "Warn"); }
@@ -180,17 +199,19 @@ public partial class MainWindow
         var game = _settings.GamePath;
         if (_loaderBusy || _repairing || !GameLocator.IsGameDir(game)) return;
         // "Try again" and "Add it again" after a failed switch are the switch again
-        var kind = id is "noaccess" or "gone" ? _loaderState?.Card ?? id : id;
+        var kind = id is "noaccess" or "gone" or "asbefore" ? _loaderState?.Card ?? id : id;
         var (words, said) = kind switch
         {
             "mio" or "mioextras" or "pmio" => ("Switching the mod loader", "The mod loader is on"),
             "half" => ("Finishing the switch", "The mod loader is on"),
             "oldloader" => ("Updating the mod loader", "The mod loader is up to date"),
             "inimissing" or "inioff" or "poff" or "ppart" or "pscript" => ("Repairing the mod loader", LoaderCards.All[kind].Did ?? "The mod loader is on"),
+            "scripts" or "scriptsout" => ("Turning it on", "The mod loader is on"),
             _ => ("Adding the mod loader", "The mod loader is on"),
         };
         var data = _dataRoot ?? _packs.FirstOrDefault()?.Root;
         _loaderFail = null;
+        _extra.Remove("loaderdll");
         _loaderBusy = true;
         _loaderWords = words;
         UpdateBanner();
@@ -198,26 +219,31 @@ public partial class MainWindow
         await _io.WaitAsync();
         try
         {
-            var (lines, wrote) = await Task.Run(() =>
+            LoaderBoth.Done done;
+            bool ours = false;
+            while (true)
             {
-                var done = new List<string>();
-                if (id == "pscript" && data != null) done.AddRange(Loader.Install(game!, data));   // our script files
-                bool script = done.Any(l => l.StartsWith(@"mod\live.lua <- ", StringComparison.Ordinal));
-                var loader = LoaderInstall.Install(game!);
-                done.AddRange(loader);
-                bool wrote = id == "pscript" ? script : !loader.All(l => l.EndsWith("nothing to do", StringComparison.Ordinal));
-                // the last start proves nothing now; a script that was not put back stays a fault
-                if (AfterStartFault(id) && (id != "pscript" || script)) LoaderProof.Changed(game!);
-                return (done, wrote);
-            });
-            foreach (var l in lines) Log("  " + l);
-            if (id == "pscript" && !wrote) ShowToast("Your own script is kept, nothing was changed", "Warn");
-            else
-            {
-                // the summary line of the history only when something was written
-                if (wrote) Log(kind switch { "oldloader" => "Mod loader updated", "inimissing" or "inioff" or "poff" or "ppart" or "pscript" => said, _ => "Mod loader added" }, "Ok");
-                ShowToast(said, "Ok");
+                bool use = ours;
+                done = await Task.Run(() => LoaderBoth.Put(game!, data, use));
+                foreach (var l in done.Lines) Log("  " + l);
+                if (!done.Asks || ours) break;
+                // never in silence: another mod's script goes only with the player's yes
+                if (!AskScripts()) { Log("  the other mod's script stays: mods with scripts wait", "Warn"); break; }
+                ours = true;
             }
+            // the last start proves nothing now; a script that was not put back stays a fault
+            bool script = done.Lines.Any(l => l.StartsWith(@"mod\live.lua <- ", StringComparison.Ordinal));
+            if (AfterStartFault(id) && (id != "pscript" || script)) await Task.Run(() => LoaderProof.Changed(game!));
+            if (done.Wrote || ours) Log(kind switch { "oldloader" => "Mod loader updated", "inimissing" or "inioff" or "poff" or "ppart" or "pscript" => said, _ => "Mod loader added" }, "Ok");
+            if (done.Failed is { } why)
+            {
+                _loaderFail = "scripts";
+                _loaderFailWhy = why;
+                Log("Mod loader: the scripts could not go in: " + why, "Bad");
+                ShowToast("The mod loader is on, but one part is missing: " + why, "Bad");
+            }
+            else if (id == "pscript" && !script) ShowToast("Your own script is kept, nothing was changed", "Warn");
+            else ShowToast(said, "Ok");
         }
         catch (Exception ex)
         {
@@ -327,7 +353,7 @@ public partial class MainWindow
     async Task LoaderCardOnceAsync()
     {
         for (int i = 0; i < 100 && _loaderState == null; i++) await Task.Delay(100);
-        if (_loaderState is not { Card: "mio" or "mioextras" }) return;
+        if (_loaderState is not { Card: "mio" or "mioextras" } || GameReset.WasReset(_settings.GamePath!)) return;   // after a full reset MIO is there on purpose
         if (GuideOverlay.Visibility == Visibility.Visible || Disclaimer.Visibility == Visibility.Visible) return;
         ShowLoaderCard(first: false);
     }
@@ -344,6 +370,8 @@ public partial class MainWindow
         row.Revert();
         UpdatePendingUi();
     }
+
+    void LoaderRowRemove_Click(object sender, RoutedEventArgs e) => StageDllRemove();
 
     void LoaderRowMore_Click(object sender, RoutedEventArgs e)
     {
@@ -382,7 +410,7 @@ public partial class MainWindow
         var s = LoaderNow();
         string icon = "IcPlug", tone = "Dim", head, sub = "";
         string? extra = null;
-        bool more = false, keep = false;
+        bool more = false, keep = false, remove = false;
         LoaderShow? buttons = null;
         if (_loaderBusy) { tone = "Acc"; head = _loaderWords.Length > 0 ? _loaderWords : "One moment"; sub = "Do not start the game now."; }
         else if (!GameLocator.IsGameDir(_settings.GamePath)) { head = "Set the game folder first"; sub = "Then the mod loader can go in."; }
@@ -392,6 +420,8 @@ public partial class MainWindow
         {
             (icon, tone) = s.Soft && s.Main != null ? ("IcPlug", "Acc") : ("IcWarn", s.Bad ? "Bad" : "Warn");
             bool absent = s.Id == "noloader" && s.Main != null;
+            remove = s.Id is not "asbefore" && (_loaderState.Managed || _ldr is { Mine: true });
+            if (s.Id == "asbefore") (icon, tone) = ("IcCheck", "Ok");
             head = absent ? "It is not in the game yet" : s.Title;
             sub = absent ? "No mod works without it." : SubOf(s);
             extra = s.Extra;
@@ -404,6 +434,7 @@ public partial class MainWindow
             head = "The mod loader is on";
             sub = running ? "Close the game first to change it." : LoaderRanLine();
             more = _loaderSaved;
+            remove = _loaderState.Managed || _ldr is { Mine: true };
         }
 
         LoaderRowIcon.Data = (Geometry)FindResource(icon);
@@ -425,7 +456,9 @@ public partial class MainWindow
         LoaderRowSecond.Visibility = Show(buttons?.Second != null);
         LoaderRowKeep.Visibility = Show(keep);
         LoaderRowMore.Visibility = Show(more);
-        LoaderRowButtons.Visibility = Show(buttons?.Main != null || buttons?.Second != null || keep || more);
+        LoaderRowRemove.Visibility = Show(remove);
+        LoaderRowRemove.IsEnabled = _gameRunning != true;
+        LoaderRowButtons.Visibility = Show(buttons?.Main != null || buttons?.Second != null || keep || more || remove);
     }
 
     // ---------- the dialogs ----------
@@ -536,7 +569,7 @@ public partial class MainWindow
     /// <summary>The card as a dialog: from the line on the other pages, from a mod's switch and once after an update.</summary>
     void ShowLoaderCard(bool first)
     {
-        if (DialogOpen || _loaderBusy || LoaderNow() is not { } s) return;
+        if (DialogOpen || _loaderBusy || LoaderNow(wantsMod: first) is not { } s) return;
         var title = first ? LoaderCards.All[s.Id].First ?? s.Title : s.Title;
         var buttons = new List<PanelButton> { new("later", "Later", "Btn", Left: true) };
         if (s.Second != null) buttons.Add(new("second", s.Second, "Btn", Enabled: s.SecondEnabled));

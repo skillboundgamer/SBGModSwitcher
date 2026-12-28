@@ -314,18 +314,14 @@
                       <Button x:Name="LoaderRowMain" AutomationProperties.AutomationId="settings.loader.main" Style="{StaticResource BtnPri}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowMain_Click"/>
                       <Button x:Name="LoaderRowSecond" AutomationProperties.AutomationId="settings.loader.second" Style="{StaticResource Btn}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowSecond_Click"/>
                       <Button x:Name="LoaderRowKeep" AutomationProperties.AutomationId="settings.loader.keep" Style="{StaticResource Btn}" Padding="14,7" Content="Keep it" Click="LoaderRowKeep_Click"/>
+                      <Button x:Name="LoaderRowRemove" AutomationProperties.AutomationId="settings.loader.remove" Style="{StaticResource Btn}" Padding="14,7" Margin="0,0,8,0" Content="Remove loader" Visibility="Collapsed" Click="LoaderRowRemove_Click"
+                              ToolTip="Goes into the Apply list. Its settings stay; Help, Turn everything off takes them out, too"/>
                       <Button x:Name="LoaderRowMore" AutomationProperties.AutomationId="settings.loader.more" Style="{StaticResource ThIconBtn}" ToolTip="More" AutomationProperties.Name="More about the mod loader" Click="LoaderRowMore_Click">
                         <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcMore}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                       </Button>
                     </WrapPanel>
                   </StackPanel>
                 </DockPanel>
-                <Border x:Name="NeedBanner" AutomationProperties.AutomationId="home.need" Style="{StaticResource ThBanner}" Background="{StaticResource WarnBg}" BorderBrush="{StaticResource WarnLine}" Visibility="Collapsed">
-                  <DockPanel>
-                    <Button x:Name="NeedAction" AutomationProperties.AutomationId="home.need.turnOn" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn loader on" Margin="10,0,0,0" Click="TurnLoaderOn_Click"/>
-                    <TextBlock x:Name="NeedText" AutomationProperties.AutomationId="home.need.text" VerticalAlignment="Center" FontSize="13.5" TextWrapping="Wrap"/>
-                  </DockPanel>
-                </Border>
                 <Border x:Name="OtherLoaderBanner" AutomationProperties.AutomationId="home.other" Style="{StaticResource ThBanner}" Visibility="Collapsed">
                   <StackPanel>
                     <TextBlock x:Name="OtherLoaderText" AutomationProperties.AutomationId="home.other.text" FontSize="13.5" TextWrapping="Wrap"/>
@@ -336,18 +332,6 @@
                               ToolTip="Makes a report you can read first, then copy: no folders, no names"/>
                     </WrapPanel>
                   </StackPanel>
-                </Border>
-                <Border x:Name="ScriptLoaderCard" AutomationProperties.AutomationId="home.loader" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Background="Transparent">
-                  <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                      <Button x:Name="ScriptLoaderLink" AutomationProperties.AutomationId="home.loader.link" Style="{StaticResource ThLink}" HorizontalAlignment="Right" Visibility="Collapsed" Click="ScriptLoaderLink_Click"/>
-                      <Button x:Name="ScriptLoaderDll" AutomationProperties.AutomationId="home.loader.dll" Style="{StaticResource ThLink}" HorizontalAlignment="Right" Visibility="Collapsed" Click="ScriptLoaderDll_Click"/>
-                    </StackPanel>
-                    <StackPanel>
-                      <TextBlock Text="Script loader" Style="{StaticResource ThStatTitle}"/>
-                      <TextBlock x:Name="ScriptLoaderValue" AutomationProperties.AutomationId="home.loader.state" Text="…" Style="{StaticResource ThStatLine}"/>
-                    </StackPanel>
-                  </DockPanel>
                 </Border>
               </StackPanel>
             </Border>
@@ -410,7 +394,8 @@
                   </StackPanel>
                   <Button x:Name="HelpBefore" AutomationProperties.AutomationId="help.rules" Style="{StaticResource HelpQuiet}" Content="Before you start" Click="ShowDisclaimer_Click"/>
                   <Button x:Name="HelpAllOff" AutomationProperties.AutomationId="help.allOff" Style="{StaticResource HelpQuiet}" Content="Turn everything off" Click="RestoreAll_Click"
-                          ToolTip="Puts everything into the Apply list as Off, also our mod loader"/>
+                          ToolTip="Mods off, the mod loader out: your game is as it was before this app. You read the list first" ToolTipService.ShowOnDisabled="True"/>
+                  <TextBlock x:Name="HelpAllOffNote" AutomationProperties.AutomationId="help.allOff.note" Foreground="{StaticResource Dim}" FontSize="12" TextWrapping="Wrap" Margin="0,0,8,6" Visibility="Collapsed"/>
                   <!-- fixed addresses, signs of our own (SocialsView.cs); the border is there for the flash after a search -->
                   <Border x:Name="SocialsBox" AutomationProperties.AutomationId="help.socials" BorderThickness="1" CornerRadius="7" Padding="7,6,7,0" Margin="-8,6,8,6">
                     <StackPanel>

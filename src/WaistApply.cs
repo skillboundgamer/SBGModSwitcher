@@ -163,7 +163,10 @@ public sealed partial class ModApplier
             Changed(r, "original back: " + WaistPatch.Wad);
         }
         else if (File.Exists(wadP) && Recipe.Sha(File.ReadAllBytes(wadP)) != h.OrigWadSha)
+        {
             r.Log.Add($"{WaistPatch.Wad} was changed after Waist Guard was turned on (another mod, or a game update): left as it is");
+            r.Notes.Add(PackClash.LeftAlone(OtherLoader.Norm(WaistPatch.Wad)));
+        }
         // made by On from the player's own files (On makes them again), 352 MB: deleted, not kept in the recycle folder;
         // a build cut off by a killed app leaves its .sbgtmp files: those go too
         foreach (var rel in new[] { WaistPatch.OutPack, WaistPatch.OutToc, WaistPatch.OutPack + ".sbgtmp", WaistPatch.OutToc + ".sbgtmp" })

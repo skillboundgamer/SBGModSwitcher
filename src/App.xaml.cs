@@ -113,10 +113,11 @@ public partial class App : Application
                 bool goesOff = preset == grp.Presets[grp.Vanilla];
                 if (clash != null && preset == grp.Presets[grp.Vanilla])
                 {
-                    (preset, var left) = clash.ForOff(grp, packGoes: false);
+                    (preset, var left, var stays) = clash.ForOff(grp, packGoes: false);
                     foreach (var line in left) o.WriteLine(line);
+                    foreach (var line in stays) o.WriteLine("note: " + line);
                 }
-                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader"), Group = grp, TurningOff = goesOff }.Apply(preset);
+                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader"), Group = grp, TurningOff = goesOff, Clash = clash, UseOurScripts = a.Contains("--use-ours") }.Apply(preset);
                 foreach (var line in r.Log) o.WriteLine(line);
                 foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
@@ -209,6 +210,20 @@ public partial class App : Application
                 try
                 {
                     if (a.Length > 1 && a[1] == "install") lines = LoaderInstall.Install(g);
+                    else if (a.Length > 1 && a[1] == "both")   // what the one button does (LoaderBoth.cs)
+                    {
+                        var both = LoaderBoth.Put(g, Opt("--data"), a.Contains("--use-ours"));
+                        lines = both.Lines;
+                        if (both.Asks) lines.Add("asks\tscripts");
+                        if (both.Failed != null) lines.Add("failed\t" + both.Failed);
+                    }
+                    else if (a.Length > 1 && a[1] == "reset")   // the full reset without the mods (GameReset.cs)
+                    {
+                        var did = GameReset.Run(g, a.Contains("--anyway"));
+                        lines = did.Lines;
+                        lines.AddRange(did.Left.Select(x => "left\t" + x));
+                    }
+                    else if (a.Length > 1 && a[1] == "reset-look") lines = GameReset.Look(g) is var seen ? seen.Names.Select(x => "goes\t" + x).Concat(seen.Changed.Select(x => "changed\t" + x)).ToList() : lines;
                     else if (a.Length > 1 && a[1] == "remove") LoaderInstall.RemoveAll(g, lines);
                     else throw new ArgumentException("--loader-dll install|remove");
                 }
@@ -303,7 +318,7 @@ public partial class App : Application
                     }
                     case "install":
                         var d = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("data root not found");
-                        foreach (var line in Loader.Install(g, d)) o.WriteLine(line);
+                        foreach (var line in Loader.Install(g, d, a.Contains("--use-ours"))) o.WriteLine(line);
                         return 0;
                     case "fix":
                         o.WriteLine(Loader.IniFix(g));

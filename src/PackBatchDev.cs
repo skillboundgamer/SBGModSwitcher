@@ -123,6 +123,11 @@ public partial class MainWindow
         o.Add("result\t" + (ApplyBar.IsVisible && ApplyDone.IsVisible ? ApplyResultText.Text + " " + ApplyResultSub.Text + (ApplyPlay.IsVisible ? " [Play]" : "") : "-"));
         o.Add("panel\t" + (PackOverlay.IsVisible ? string.Join(" / ", BatchFind<TextBlock>(PackOverlay).Where(t => t.IsVisible && t.Text.Length > 0).Select(t => t.Text)) : "-"));
         o.Add("buttons\t" + string.Join(",", BatchFind<Button>(this).Where(b => b.IsVisible && b.IsEnabled).Select(System.Windows.Automation.AutomationProperties.GetAutomationId).Where(i => i.Length > 0)));
+        var ldr = LoaderNow();
+        o.Add($"loader\t{_loaderState?.Card}|{ldr?.Id ?? "-"}|{LoaderHead.Text}|{LoaderStateText.Text.Replace('\n', ' ')}|{(LoaderRowRemove.IsVisible ? "remove" : "-")}");
+        o.Add($"hero\t{HeroTitle.Text}|{HeroSub.Text.Replace('\n', ' ')}|{HeroAction.Content as string ?? "-"}|{PlayText.Text}");
+        o.Add($"reset\t{(HelpAllOff.IsEnabled ? 1 : 0)}|{HelpAllOffNote.Text}");
+        o.Add("staged\t" + string.Join(" || ", _extra.Select(kv => $"{kv.Key}: {kv.Value.Name}: {kv.Value.Change}")));
         o.Add("folder\t" + (_settings.ModsFolder ?? ""));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? _guideStep.ToString() : "closed"));
         o.Add("installed\t" + string.Join(",", _packs.Select(p => $"{p.Info.Id}@{p.Info.Version}").OrderBy(x => x, StringComparer.Ordinal)));
@@ -196,7 +201,9 @@ public partial class MainWindow
                     case "game": SetGameRunning(arg == "on"); break;
                     case "hold": File.WriteAllText(arg, "held"); goto case "lock";
                     case "lock": _batchHold = new FileStream(arg, FileMode.Open, FileAccess.Read, FileShare.Read); break;   // others can read it, not change it
-                    case "script-on": StageLoaderOn(); break;
+                    case "script-on": await LoaderWorkAsync("scriptsout"); break;   // the one button of the loader
+                    case "answer": { bool yes = arg.StartsWith("yes"); DialogAnswer = (title, text) => { PlayerCheckToasts?.Add($"[{title}] {text}"); return yes; }; break; }   // the next questions
+                    case "loader": await LoaderWorkAsync(LoaderNow()?.Id ?? "noloader"); break;
                     case "retry": BatchPress("add.retry" + BatchRow(arg).Key); await Task.Delay(100); await BatchWait(() => _addStep != AddStep.Adding && !_packBusy && !_modChecking); break;
                     case "remove":                // the bin of one installed mod, or of each (*): its question, Remove, Done
                         foreach (var id in arg == "*" ? _packs.Select(p => p.Info.Id).ToList() : new List<string> { arg })

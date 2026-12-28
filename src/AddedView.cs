@@ -160,7 +160,7 @@ public partial class MainWindow
                     Log($"remove {pack.Info.Title}: a mod could not be turned off", "Bad");
                     continue;
                 }
-                if (!await RemoveLoaderIfLastAsync(pack, keepLoader: true))   // the loader stays, so the loadout would run on without its card
+                if (!await LoadoutOffIfLastAsync(pack))
                 {
                     stay.Add(pack.Info.Title);
                     Log($"remove {pack.Info.Title}: the Kratos loadout could not be turned off", "Bad");

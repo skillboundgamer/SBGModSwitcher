@@ -418,7 +418,8 @@ public partial class MainWindow
                 : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod"));
         }
         ShowHomeChips(on);   // HomeView.cs
-        UpdateNeedBanner();   // OverviewView.cs
+        if (_loaderWait.Count > 0 || _loaderWaited) UpdateBanner();   // "1 mod does not run yet" comes and goes (LoaderNow)
+        _loaderWaited = _loaderWait.Count > 0;
         UpdateBanner();
         UpdateModTabs();     // ModCard.cs
     }

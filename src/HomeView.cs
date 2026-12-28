@@ -38,7 +38,7 @@ public partial class MainWindow
             title = p.Text;
             sub = SubOf(loader);
             extra = loader.Extra;
-            tone = p.Tone;
+            tone = loader.Id == "asbefore" ? "Ok" : p.Tone;   // nothing is wrong then
             // a soft state keeps Play: its button is a small link. A hard one is the big button (UpdatePlay)
             if (loader.Main == null) { link = "Show me how"; _heroAction = () => ShowGuide(1); }
             else if (loader.Soft && loader.Enabled) { link = loader.Main; _heroAction = LoaderAction(loader.Id, false); }
@@ -52,12 +52,6 @@ public partial class MainWindow
             if (folder) { link = q.Action; _heroAction = q.OnAction; }
         }
         else if (folder && _loaderState == null) { title = "Checking your game…"; tone = "Dim"; }
-        else if (_loaderWait.Count > 0 && _ldr is { Present: false } && !_extra.ContainsKey("loaderon"))
-        {
-            title = "Almost ready"; tone = "Warn";
-            sub = $"{_loaderWait.Count} mod{(_loaderWait.Count == 1 ? " waits" : "s wait")} for the script loader.";
-            if (_ldr.Problem == null) { link = "Turn loader on"; _heroAction = () => StageLoaderOn(); } else sub = _ldr.Problem;
-        }
         else title = "Ready to play";
         if (!folder && _startError == null && _saveError == null) sub = "It is the folder with GoWR.exe in it.";
         bool working = _loaderBusy && _loaderWords.Length > 0;
@@ -179,14 +173,18 @@ public partial class MainWindow
     void PaintModsOn(List<HomeMod> on)
     {
         _modsOn = on.Select(m => ParentOf(m.Group) ?? m.Group.Id).Distinct().Count();
-        ModsOnText.Text = _modsOn == 1 ? "1 mod on" : $"{_modsOn} mods on";
         ShowModsOn();
     }
 
     int _modsOn;
 
     /// <summary>Also when the page changes: the line belongs to the Mods page, not to Add mods, Help or Settings.</summary>
-    void ShowModsOn() => ModsOnLine.Visibility = Show(_modsOn > 0 && ModTabs.Visibility == Visibility.Visible);
+    void ShowModsOn()
+    {
+        int n = _modsOn + (_loList != null && _loSaved.On ? 1 : 0);   // "Turn all mods off" turns the Kratos loadout off, too
+        ModsOnText.Text = n == 1 ? "1 mod on" : $"{n} mods on";
+        ModsOnLine.Visibility = Show(n > 0 && ModTabs.Visibility == Visibility.Visible);
+    }
 
     Button MakeHomeChip(HomeMod m)
     {

@@ -262,7 +262,7 @@ public static class LoaderParts
         var path = Path.Combine(game, PluginsFile);
         var files = b.Wants.SelectMany(w => w.Plugins).Where(f => PluginRx.IsMatch(f)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.Ordinal).ToList();
         if (files.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Wrote.MakeDir(game, Path.GetDirectoryName(path)!);
         var text = $"-- SBG list of script files, written by {Brand.Name}: live.lua starts them\nreturn {{\n" + string.Concat(files.Select(f => $"  \"{f}\",\n")) + "}\n";
         LoaderInstall.Put(path, Encoding.ASCII.GetBytes(text), true);
     }

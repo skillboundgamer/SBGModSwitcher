@@ -52,6 +52,13 @@ public sealed partial class ModApplier
     public ModGroup? Group { get; set; }
     /// <summary>The mod goes off: it never needs the loader.</summary>
     public bool TurningOff { get; set; }
+    /// <summary>Whose is a game file (rule: what we did not put in is never touched). Null = the installed packs are read when it is needed.</summary>
+    public PackClash? Clash { get; set; }
+    /// <summary>The player said "Use ours" to another mod's Kratos script (LoaderBoth.cs).</summary>
+    public bool UseOurScripts { get; set; }
+
+    ModGroup Self() => Group ?? new ModGroup { Root = _data };
+    bool Theirs(string rel) => DataRoot.IsRelease(_data) && (Clash ??= PackClash.Installed(_game)).Changed(Self(), OtherLoader.Norm(rel));
 
     /// <summary>A preset that only works with our loader: its script files, or any file it puts below mod\ (few packs carry the flag).</summary>
     static bool NeedsLoader(ModPreset p) => p.UsesLoader || p.Steps.Any(s =>
@@ -71,9 +78,10 @@ public sealed partial class ModApplier
             var clash = PackClash.Installed(_game);
             var root = Path.Combine(Packs.Dir, pack);
             if (PackClash.GroupsOf(root, pack).FirstOrDefault(g => g.Id == id) is not { } other) continue;
-            var (off, left) = clash.ForOff(other, packGoes: false);
+            var (off, left, stays) = clash.ForOff(other, packGoes: false);
             r.Log.AddRange(left);
-            r.Log.AddRange(new ModApplier(_game, root, _recycle, new ModMatcher(_game, root), _gameRunning) { Group = other, TurningOff = true }.Apply(off).Log);
+            r.Notes.AddRange(stays);
+            r.Log.AddRange(new ModApplier(_game, root, _recycle, new ModMatcher(_game, root), _gameRunning) { Group = other, TurningOff = true, Clash = clash }.Apply(off).Log);
             Changed(r, $"{name}: Off, it needs another setting of the mod loader than {Group.Name}");
             r.Notes.Add($"{name} is Off now: it needs another setting of the mod loader than {Group.Name}.");
         }
@@ -132,6 +140,7 @@ public sealed partial class ModApplier
         if (!TurningOff && info != null) LoaderParts.CheckOn(_game, info, _gameRunning);
         // "loader": true (2.0.3): the loader chain must be able to run, else a plain reason and the preset stays off
         if (!TurningOff && p.UsesLoader && Loader.Problem(_game) is { } why) throw new InvalidOperationException(why + " (nothing was changed)");
+        if (!TurningOff && p.UsesLoader && !UseOurScripts) LoaderBoth.AskFirst(_game);
 
         var r = new ApplyResult();
         // a missing MIO dump is taken from the player's own wad first (sha-checked; off the UI thread: Actions.ApplyAsync)
@@ -141,7 +150,7 @@ public sealed partial class ModApplier
         // app's data) before it writes one, so a missing one leaves the game as it was
         if (p.UsesLoader)
         {
-            foreach (var line in Loader.Install(_game, _data))
+            foreach (var line in Loader.Install(_game, _data, UseOurScripts))
                 if (line.Contains(" <- ")) Changed(r, line); else r.Log.Add(line);
         }
         bool had = Group != null && LoaderParts.Has(_game, Group);
@@ -151,6 +160,9 @@ public sealed partial class ModApplier
             if (!TurningOff && Group != null && !had) LoaderParts.Drop(_game, Group, _gameRunning());   // it did not go on: it wants nothing from the loader
             throw;
         }
+        if (TurningOff && Group != null)
+            foreach (var rel in Group.Presets.SelectMany(x => x.Steps).Select(OtherLoader.StepDest).OfType<string>().Where(f => !IsExec(f)).Distinct())
+                if (Wrote.RoomBack(_game, rel)) { _m.Invalidate(Game(rel)); Changed(r, $"{rel}: the file of before is back"); }
         if (TurningOff && Group != null) foreach (var l in LoaderParts.Off(_game, Group, _gameRunning())) { Changed(r, l); r.FullRestart = true; }
         return r;
     }
@@ -172,7 +184,7 @@ public sealed partial class ModApplier
                     }
                     break;
                 case "rm":
-                    if (File.Exists(Game(s[1]))) { Remove(s[1]); Changed(r, "removed " + s[1]); }
+                    if (File.Exists(Game(s[1]))) { MakeRoom(s[1], r); Remove(s[1]); Changed(r, "removed " + s[1]); }
                     break;
                 case "recipe":
                 case "reciperestart":
@@ -193,7 +205,7 @@ public sealed partial class ModApplier
                     {
                         if (s[0] == "restorerestart" && _gameRunning())
                             throw new InvalidOperationException($"Close the game first: {Path.GetFileName(s[1])} is read at game start");
-                        PutFile(Orig(s[1]), s[1], r); Changed(r, "original back: " + s[1]);
+                        PutFile(Orig(s[1]), s[1], r); Wrote.Drop(_game, s[1]); Changed(r, "original back: " + s[1]);
                         if (s[0] == "restorerestart") r.FullRestart = true;
                     }
                     break;
@@ -260,7 +272,7 @@ public sealed partial class ModApplier
         bool wadDiffers = haveOrig && !_m.SameFile(Orig(wadRel), Game(wadRel));
         if ((wadDiffers || _m.SlotNow(wadName) != want) && _gameRunning())
             throw new InvalidOperationException("Close the game first: the memory slot is read at game start (nothing was changed)");
-        if (wadDiffers) { PutFile(Orig(wadRel), wadRel, r); Changed(r, "original wad back: " + wadRel); r.FullRestart = true; }
+        if (wadDiffers) { PutFile(Orig(wadRel), wadRel, r); Wrote.Drop(_game, wadRel); Changed(r, "original wad back: " + wadRel); r.FullRestart = true; }
         // without a saved original, the wad on disk may not be the game's own: never save it as "the original"
         if (SlotSet(wadName, wadRel, want, backupWad: haveOrig)) { Changed(r, $"memory slot {wadName} = original"); r.FullRestart = true; }
         return r;
@@ -288,6 +300,7 @@ public sealed partial class ModApplier
         File.WriteAllBytes(dst, script);
         _m.Invalidate(dst);
         if (!SameFresh(dst, repoCopy)) throw new IOException("write verify failed");
+        Wrote.Note(_game, Lab.KingsVS);
         Changed(r, $"King's Grave figures: {f.Describe()} (kept as {repoCopy})");
         return r;
     }
@@ -339,11 +352,13 @@ public sealed partial class ModApplier
         // a new file ("base" recipe) has no original to keep: off removes it
         if (IsExec(rel) && _m.RecipeOf(recipeRel).Base.Length == 0) EnsureBackup(rel);
         var dst = Game(rel);
+        MakeRoom(rel, r);
         SaveReplaced(rel, r);
-        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+        Wrote.MakeDir(_game, Path.GetDirectoryName(dst)!);
         File.WriteAllBytes(dst, bytes);
         _m.Invalidate(dst);
         if (!_m.RecipeMatches(recipeRel, rel)) throw new IOException("write verify failed for " + rel);
+        Wrote.Note(_game, rel);
     }
 
     /// <summary>The bytes a recipe makes from the player's own original (packed again for LZ4 targets).</summary>
@@ -365,11 +380,20 @@ public sealed partial class ModApplier
         if (!File.Exists(src)) throw new FileNotFoundException("missing source file " + src);
         if (rel.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase)) EnsureBackup(rel);
         var dst = Game(rel);
+        MakeRoom(rel, r);
         SaveReplaced(rel, r);
-        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+        Wrote.MakeDir(_game, Path.GetDirectoryName(dst)!);
         File.Copy(src, dst, overwrite: true);
         _m.Invalidate(dst);
         if (!SameFresh(src, dst)) throw new IOException("copy verify failed for " + rel);
+        Wrote.Note(_game, rel);
+    }
+
+    /// <summary>Another mod's file under mod\ is in our place: it is saved and comes back when this mod goes off.</summary>
+    void MakeRoom(string rel, ApplyResult r)
+    {
+        if (IsExec(rel) || !File.Exists(Game(rel)) || !Theirs(rel) || !Wrote.SaveRoom(_game, rel)) return;
+        r.Notes.Add($"{Path.GetFileName(rel)} of another mod was in the place of this one. It is saved and comes back when you turn this mod off.");
     }
 
     /// <summary>
@@ -398,6 +422,7 @@ public sealed partial class ModApplier
         Directory.CreateDirectory(_recycle);
         File.Move(dst, Path.Combine(_recycle, $"{Path.GetFileName(dst)}.{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}"));   // two same-name files in one millisecond
         _m.Invalidate(dst);
+        Wrote.Drop(_game, rel);
     }
 
     void EnsureBackup(string rel)
@@ -416,7 +441,15 @@ public sealed partial class ModApplier
     /// </summary>
     void RequireOriginal(string rel)
     {
-        if (!DataRoot.IsRelease(_data) || File.Exists(Orig(rel)) || !File.Exists(Game(rel))) return;
+        if (!DataRoot.IsRelease(_data) || !File.Exists(Game(rel))) return;
+        if (File.Exists(Orig(rel)))
+        {
+            // ours or the original: go on. Somebody else's since then: the same answer as for one changed before us
+            if (!TurningOff && Theirs(rel))
+                throw new InvalidOperationException($"{Path.GetFileName(rel)} was changed by another mod or tool after us, so this app does not touch it. " +
+                    "Take that mod out first, or: Steam -> Verify integrity of game files, then try again (nothing was changed).");
+            return;
+        }
         var ok = _m.IsGameOriginal(rel);
         if (ok == true) return;
         throw new InvalidOperationException(ok == null
@@ -446,6 +479,8 @@ public sealed partial class ModApplier
                     RequireOriginal(SizeTable); RequireOriginal(s[2]); break;
                 case "kingvo":
                     RequireOriginal(s[1]); break;
+                case "restore" or "restorerestart" when !TurningOff && !_m.RestoreMatches(s[1]) && File.Exists(Orig(s[1])):
+                    RequireOriginal(s[1]); break;   // another choice of this mod wants the original: never over somebody else's file
                 case "restore" or "restorerestart" when !_m.RestoreMatches(s[1]) && !File.Exists(Orig(s[1])):
                     throw new InvalidOperationException($"{Path.GetFileName(s[1])} is not the game's original and this app has no backup of it. " +
                                                         "Steam -> Verify integrity of game files (nothing was changed).");
@@ -470,17 +505,21 @@ public sealed partial class ModApplier
 
         EnsureBackup(SizeTable);
         if (backupWad) EnsureBackup(wadRel);
+        // a file somebody else changed stays theirs, also with our few bytes in it
+        bool ours = !Theirs(wadRel), oursTable = !Theirs(SizeTable);
         if (hdr != newSize)
         {
             GowrTools.SetWadHeap(w, hdr, newSize);
             GowrTools.Lz4Write(Game(wadRel), w);
             _m.Invalidate(Game(wadRel));
+            if (ours) Wrote.Note(_game, wadRel);
         }
         if (old != newSize)
         {
             GowrTools.SetWadSize(st, wadName, newSize);
             GowrTools.Lz4Write(stPath, st);
             _m.Invalidate(stPath);
+            if (oursTable) Wrote.Note(_game, SizeTable);
         }
         if (GowrTools.GetWadSize(GowrTools.Lz4Read(stPath), wadName) != newSize) throw new IOException("size table read-back mismatch");
         if (GowrTools.GetU32(GowrTools.Lz4Read(Game(wadRel)), 12) != newSize) throw new IOException("wad header read-back mismatch");
@@ -497,8 +536,10 @@ public sealed partial class ModApplier
         {
             if (_gameRunning()) throw new InvalidOperationException("Close the game first: " + Path.GetFileName(wadRel) + " is read at game start");
             EnsureBackup(wadRel);
+            bool ours = !Theirs(wadRel);
             GowrTools.Lz4Write(path, w);
             _m.Invalidate(path);
+            if (ours) Wrote.Note(_game, wadRel);
         }
         var c = GowrTools.KingVoiceCount(GowrTools.Lz4Read(path));
         if (on ? c[1] == 0 : c[1] != 0) throw new IOException($"King voice read-back mismatch (King {c[0]}, Source {c[1]})");

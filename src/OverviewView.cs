@@ -62,10 +62,10 @@ public static class LoaderUse
 }
 
 /// <summary>
-/// The mod loader card (Settings) and the check of the game files (Help). The script loader (Loader.cs) is turned on and off
-/// here; the Valhalla loadout card only shows a short line about it. Home itself is HomeView.cs.
+/// What the loader's state is (read off the UI thread) and the check of the game files (Help). The loader's one line in Settings is
+/// painted in LoaderScreens.cs, Home is HomeView.cs.
 /// Speed: the loader files and the GoWR.exe version are read off the UI thread (RefreshScriptLoaderAsync, at start,
-/// Refresh and after an Apply); a click only stages one Apply row and sets a few texts.
+/// Refresh and after an Apply).
 /// </summary>
 public partial class MainWindow
 {
@@ -76,17 +76,6 @@ public partial class MainWindow
     int _ldrGen;
     /// <summary>Group id -> the "loader" preset whose files are in while the loader is out (ModsView RefreshModsAsync).</summary>
     readonly Dictionary<string, int> _loaderWait = new();
-    /// <summary>What a click on the loader card's two links does. Set in UpdateScriptLoaderCard, where their text is set:
-    /// a click never reads the text back, so the words (or an icon instead of them) can change without changing the action.</summary>
-    bool _loaderLinkRemoves, _loaderDllRemoves;
-
-    /// <summary>An icon tile + its stroke in one tone (Theme.xaml Ok / Warn / Bad / Acc).</summary>
-    void OvTone(Border box, System.Windows.Shapes.Path icon, string tone)
-    {
-        icon.Stroke = Brush(tone);
-        box.Background = Brush(tone switch { "Ok" => "OkBg", "Warn" => "WarnBg", "Bad" => "BadBg", _ => "AccBg" });
-    }
-
     async Task RefreshScriptLoaderAsync()
     {
         var game = _settings.GamePath;
@@ -117,83 +106,21 @@ public partial class MainWindow
         if (gen != _ldrGen) return;   // a newer check started meanwhile
         _ldr = snap;
         _loaderState = snap.Dll;
-        if (snap.Dll is { Ok: true, Card: LoaderCards.Ok }) _loaderFail = null;   // put right some other way (the guide)
+        if (snap.Dll is { Ok: true, Card: LoaderCards.Ok } && (_loaderFail != "scripts" || snap.Present)) _loaderFail = null;   // put right some other way (the guide)
         UpdateScriptLoaderCard();
         UpdatePlay(true);
         _ = ReadLoaderProofAsync(game!);   // LoaderScreens.cs: after the state is on screen, it may take longer
     }
 
-    /// <summary>The script loader card + the game version card + the "needs the loader" banner (texts only).</summary>
+    /// <summary>Everything on screen that depends on the loader (texts only).</summary>
     void UpdateScriptLoaderCard()
     {
-        var s = _ldr;
-        string value, tone, tip;
-        string? link = null, dll = null;   // dll = the second link: our version.dll (LoaderInstall.cs)
-        bool linkRemoves = false, dllRemoves = false;   // false: the link turns the loader on, the second one opens the guide
-        if (s == null) { value = "—"; tone = "Acc"; tip = "Set the game folder first"; }
-        else if (_extra.ContainsKey("loader")) { value = "Remove waits for Apply"; tone = "Warn"; tip = "Apply takes the loader files out"; }
-        else if (_extra.ContainsKey("loaderdll")) { value = "Remove waits for Apply"; tone = "Warn"; tip = "Apply takes the SBG loader out"; }
-        else if (s.Dll is { Ok: false } bad)
-        {
-            value = bad.Kind == LoaderKind.None ? "Not installed" : "Blocked"; tone = "Warn"; tip = bad.Status;
-            if (bad.Managed) { dll = "Remove loader"; dllRemoves = true; }
-            else { if (bad.Enabled) dll = "Set up"; if (s.Mine) { link = "Remove"; linkRemoves = true; } }   // our files without a loader: they can still go out
-        }
-        else if (_extra.ContainsKey("loaderon")) { value = "Turn on waits for Apply"; tone = "Warn"; tip = "Apply puts the loader files in"; }
-        else if (s.Present)
-        {
-            value = s.Mine ? "Ours" : "In place"; tone = "Ok";
-            link = s.Mine ? "Remove" : null; linkRemoves = s.Mine;
-            tip = "Kratos' script loads our Lua plug-ins (" + string.Join(", ", Loader.Files.Select(f => System.IO.Path.GetFileName(f.Game))) + ")"
-                  + (s.Mine ? "" : "\nNot put in by this app, so it is not removed here.")
-                  + (s.Sbg ? "\nThe SBG loader (version.dll) runs them." : "");
-        }
-        else if (s.Problem != null) { value = "Off · " + LoaderWhy.Short(s.Problem); tone = "Warn"; tip = s.Problem; }
-        else { value = "Off"; tone = "Acc"; link = "Turn on"; tip = "Off: mods that need it do not run. Turn on = three small files of ours; anything there is backed up first."; }
-        if (s?.Dll is { Ok: true, Managed: true } mine && !_extra.ContainsKey("loaderdll") && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderon"))
-        {
-            dll = mine.Button ?? "Remove loader"; dllRemoves = mine.Button == null;   // a button of its own = update: the guide
-            if (linkRemoves) { link = null; linkRemoves = false; }   // Remove loader takes the loader files out too
-        }
-        ScriptLoaderDll.Content = dll; _loaderDllRemoves = dllRemoves;
-        ScriptLoaderDll.Visibility = dll == null ? Visibility.Collapsed : Visibility.Visible;
-        ScriptLoaderDll.ToolTip = dll == null ? null
-            : dllRemoves ? "Takes our version.dll and the loader files out at Apply; mod\\sbg_loader.ini stays"
-            : "Opens the guide's loader step";
-        ScriptLoaderValue.Text = value;
-        ScriptLoaderCard.ToolTip = tip;
-        OvTone(ScriptLoaderIco, ScriptLoaderIcon, tone);
-        ScriptLoaderLink.Content = link; _loaderLinkRemoves = linkRemoves;
-        ScriptLoaderLink.Visibility = link == null ? Visibility.Collapsed : Visibility.Visible;
-        // taking the loader out waits while the game runs
-        ScriptLoaderDll.IsEnabled = !(dllRemoves && _gameRunning == true);
-        ScriptLoaderLink.IsEnabled = !(linkRemoves && _gameRunning == true);
-
-        UpdateNeedBanner();
         UpdateChips();
         UpdateBanner();
     }
 
-    /// <summary>"N mods need the script loader, and it is off" + Turn loader on (hidden while none waits).</summary>
-    void UpdateNeedBanner()
-    {
-        int n = _loaderWait.Count;
-        bool show = n > 0 && _ldr is { Present: false } && !_extra.ContainsKey("loaderon");
-        NeedBanner.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show) return;
-        NeedText.Text = $"{n} mod{(n == 1 ? " needs" : "s need")} the script loader, and it is off.";
-        NeedText.ToolTip = string.Join(", ", WaitingNames());
-        NeedAction.IsEnabled = _ldr?.Problem == null;
-        NeedAction.ToolTip = _ldr?.Problem;
-    }
-
     IEnumerable<string> WaitingNames() =>
         _catalog?.Groups.Where(g => _loaderWait.ContainsKey(g.Id)).Select(g => g.Name) ?? Enumerable.Empty<string>();
-
-    /// <summary>The active mods whose preset runs through the loader: they stop when it goes out.</summary>
-    List<string> LoaderUsers() =>
-        _catalog?.Groups.Where(g => _active.TryGetValue(g.Id, out var i) && i >= 0 && g.Presets[i].UsesLoader).Select(g => g.Name).ToList()
-        ?? new List<string>();
 
     void OpenGameFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -204,41 +131,6 @@ public partial class MainWindow
     }
 
     void ChangeFolder_Click(object sender, RoutedEventArgs e) => Browse_Click(sender, e);
-
-    void ScriptLoaderLink_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loaderLinkRemoves) StageLoaderRemove();
-        else StageLoaderOn();
-    }
-
-    void ScriptLoaderDll_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loaderDllRemoves) StageDllRemove();
-        else ShowGuide(1);
-    }
-
-    void TurnLoaderOn_Click(object sender, RoutedEventArgs e) => StageLoaderOn();
-
-    /// <summary>"Turn loader on": one row of the Apply list (nothing is written before Apply).</summary>
-    bool StageLoaderOn()
-    {
-        if (!GameLocator.IsGameDir(_settings.GamePath)) { ShowToast("Set the game folder first", "Warn"); return false; }
-        // the player app has no data root when no pack has a loadout (2.0.5 test, 2026-11-21: the click did nothing):
-        // then a pack that waits for the loader gives the root; the loader files come from the exe when the pack has none
-        var data = _dataRoot ?? _catalog?.Groups.FirstOrDefault(g => _loaderWait.ContainsKey(g.Id) && g.Root.Length > 0)?.Root
-                             ?? _packs.FirstOrDefault()?.Root;
-        if (data == null) { ShowToast("No mod needs the script loader yet.", "Warn"); return false; }
-        if (_ldr?.Problem is { } why) { ShowToast(why, "Warn"); return false; }
-        string game = _settings.GamePath!;
-        _extra.Remove("loader"); _extra.Remove("loaderdll");
-        var names = WaitingNames().ToList();
-        _extra["loaderon"] = new ExtraEdit("settings", "IcPlug", "Script loader",
-            "Off → in the game" + (names.Count == 0 ? "" : " (runs again: " + string.Join(", ", names) + ")"),
-            "checkpoint", () => InstallLoaderAsync(game, data), () => { _extra.Remove("loaderon"); UpdateScriptLoaderCard(); });
-        UpdatePendingUi();
-        UpdateScriptLoaderCard();
-        return true;
-    }
 
     // ---------- clean-state row (2.0.6): old / foreign files; checks and repairs run off the UI thread ----------
 
@@ -348,39 +240,5 @@ public partial class MainWindow
         _ = RefreshScriptLoaderAsync(); _ = RefreshModsAsync();
         await RunCleanCheckAsync(false, summary.Length == 0 ? null : summary);
         if (_clean is { IsClean: true }) ShowToast(refused ? "Close the game first." : "Repair done. All files are right.", refused ? "Warn" : "Ok");
-    }
-
-    string? _otherLoaderAsk;   // the question about another loader's files of the last Apply (null = none)
-
-    async Task<bool> InstallLoaderAsync(string game, string data)
-    {
-        await _io.WaitAsync();
-        try
-        {
-            var log = await Task.Run(() => Loader.Install(game, data));
-            foreach (var l in log) Log("  " + l);
-            Log("Script loader is in: load a checkpoint (or restart the game)", "Ok");
-            _extra.Remove("loaderon");
-            return true;
-        }
-        catch (OtherLoaderAskException ask)
-        {
-            Log("Script loader: " + ask.Message, "Warn");   // a question, not a failure (2.0.5 test, 2026-11-21)
-            _otherLoaderAsk = ask.Message;                          // Apply's toast says it too, not "1 failed"
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Log("Script loader: turn on FAILED: " + ex.Message, "Bad");
-            return false;
-        }
-        finally
-        {
-            _io.Release();
-            if (_loList != null) LoCheckLoader();
-            _ = RefreshScriptLoaderAsync();
-            _ = RefreshModsAsync();   // the waiting mods count as on again
-            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();   // the note is never stale after the loader changed
-        }
     }
 }

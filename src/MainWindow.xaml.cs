@@ -205,7 +205,7 @@ public partial class MainWindow : Window
         // every word about the loader comes from LoaderNow (LoaderScreens.cs): one answer in the whole app. Its button here
         // opens the card, it never writes at once. A soft state waits behind everything else
         var loader = LoaderNow();
-        Problem? said = loader == null ? null
+        Problem? said = loader == null || loader.Id == "asbefore" && !OnHome ? null   // calm: only Home says it
             : loader.Main == null ? new(loader.Line, "Warn", "Show me how", () => ShowGuide(1), true)
             : new(loader.Line, loader.Bad ? "Bad" : "Warn", loader.Enabled ? loader.Main : null, () => ShowLoaderCard(first: false), true);
         if (loader is { Soft: false } || loader is { Main: null }) return said;
@@ -230,6 +230,7 @@ public partial class MainWindow : Window
         else Banner.Visibility = Visibility.Collapsed;
         UpdateHero(p);
         PaintResult();      // ResultView.cs: the card after an Apply says the same about the loader
+        PaintReset();       // Help, "Turn everything off" (ResetView.cs)
         PaintLoaderRow();   // Settings, card Mod loader (LoaderScreens.cs)
     }
 

@@ -68,9 +68,10 @@ public partial class MainWindow
     {
         if (_applied is not { } a || _applying) return;
         var loader = LoaderNow();
-        bool ok = _loaderState is { Ok: true } && loader is not { Soft: false };
-        ApplyResultText.Text = a.Count == 1 ? "1 change is in the game." : $"{a.Count} changes are in the game.";
-        ApplyResultSub.Text = _gameRunning == true ? a.Reload switch
+        bool ok = _loaderState is { Ok: true } && loader is not ({ Soft: false } or { Id: "scripts" or "scriptsout" });
+        bool before = loader?.Id == "asbefore";   // after a full reset: nothing is missing, and it is not "ready to play" with mods
+        ApplyResultText.Text = before ? LoaderCards.All["asbefore"].Title + "." : a.Count == 1 ? "1 change is in the game." : $"{a.Count} changes are in the game.";
+        ApplyResultSub.Text = before ? "" : _gameRunning == true ? a.Reload switch
             {
                 "full" => "Close the game and start it again.",
                 "menu" => "In the game: go to the main menu, then Continue.",
@@ -79,6 +80,7 @@ public partial class MainWindow
             }
             : ok ? "Ready to play."
             : _loaderState == null ? (_loaderReading ? "Checking the mod loader…" : "")
+            : loader?.Id is "scripts" or "scriptsout" ? "Home says what is missing."
             : loader?.Id == "noloader" ? "Mods need the mod loader. Add it first."
             : "Mods do not load yet. Home says what to do.";
         ApplyResultSub.Visibility = Show(ApplyResultSub.Text.Length > 0);

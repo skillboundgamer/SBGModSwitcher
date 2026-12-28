@@ -94,6 +94,7 @@ public sealed partial class ModMatcher
     readonly ConcurrentDictionary<string, (long Len, long Ticks, object Value)> _cache = new();
 
     public ModMatcher(string gameRoot, string dataRoot) { _game = gameRoot; _data = dataRoot; }
+    internal string GameRoot => _game;
 
     /// <summary>Index of the first preset that holds, or -1 (custom: the files match none of them).</summary>
     public int Check(ModGroup g) => Check(g, false);

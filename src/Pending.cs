@@ -169,6 +169,13 @@ public partial class MainWindow
         foreach (var s in Lab.Slots)
             if (_slotSize.TryGetValue(s.Wad, out var sz) && sz.Now != sz.Orig) { _slotTarget[s.Wad] = sz.Orig; SlotEdited(s); n++; }
         if (_extra.TryGetValue("figures", out var figEdit)) figEdit.Revert(); // King's Grave goes to Vanilla instead
+        // the Kratos loadout is a mod like the others here; the player's own items come back at the Valhalla shore
+        if (_loList != null && (_loSaved.On || _loOnNow))
+        {
+            if (_loSaved.On) n++;
+            _loSwitch.IsChecked = false;
+            LoChanged();
+        }
         _turnedOff.Clear();   // every Off in the list is now the player's own
         return n;
     }
@@ -178,17 +185,6 @@ public partial class MainWindow
         foreach (var c in _cards.Values) RenderCard(c);
         _listOpen = true;
         UpdatePendingUi();
-    }
-
-    /// <summary>"Turn everything off" (Help): the mods and the loader files.</summary>
-    async Task RestoreAllAsync()
-    {
-        int n = StageModsOff();
-        // our loader (its row takes the loader files out too), else only the loader files this app put in; both only while the loadout is Off
-        if (StageDllRemove(quiet: true) || (_loList != null && StageLoaderRemove(quiet: true))) n++;
-        if (await StageIniRestoreAsync()) n++;                                         // the player's first GOWR_MIO.ini (Setup card Fix it)
-        ShowRestoreList();
-        if (n == 0 && PendingCount == 0) ShowToast("Nothing to restore: the game is vanilla", "Acc");
     }
 
     // ---------- the Apply bar ----------
@@ -226,7 +222,8 @@ public partial class MainWindow
                 + $"stat {_loSaved.Stats.Count} → {_loStats.Count} · slots {_loSaved.Slots.Count} → {_loSlots.Count}"
                 + (_loSaved.Burdens.Count > 0 || _loBurdens.Count > 0 ? $" · burden {_loSaved.Burdens.Count} → {_loBurdens.Count}" : "")
                 + (LoBreachingOn != _loSaved.Breaching ? $" · breaching {(_loSaved.Breaching ? "on" : "off")} → {(LoBreachingOn ? "on" : "off")}" : "")
-                + (LoCodeStale ? $" · plug-in v{_loCode!.Game} → v{_loCode.App}" : ""), "hot", Array.Empty<string>(), LoDropEdits));
+                + (LoCodeStale ? $" · plug-in v{_loCode!.Game} → v{_loCode.App}" : ""), "hot",
+                _loSaved.On && !_loOnNow ? new[] { "Your own items come back at the Valhalla shore: visit it once" } : Array.Empty<string>(), LoDropEdits));
         return lines;
     }
 
@@ -375,7 +372,6 @@ public partial class MainWindow
         string reload = "hot";
         static int Rank(string r) => r switch { "hot" => 0, "checkpoint" => 1, "full" => 3, _ => 2 };
         void Went(string r) { ok++; if (Rank(r) > Rank(reload)) reload = r; }
-        _otherLoaderAsk = null;
         _turnedOff.Clear();
         // all Off first, then On: an Off after an On could take a file away the new mod just wrote (PackClash.cs)
         foreach (var g in _catalog.Groups.Where(g => reviewed.ContainsKey(g.Id)).OrderBy(g => reviewed[g.Id] == g.Vanilla ? 0 : 1).ToList())
@@ -386,21 +382,21 @@ public partial class MainWindow
             if (r == null) failed++; // the edit stays in the list, so the player can retry
             else { Went(r.Value ? "full" : g.Reload == "full" ? "hot" : g.Reload); _pending.Remove(g.Id); RenderCard(_cards[g.Id]); }
         }
-        foreach (var x in extras)
-        {
-            Writing(x.Name, ++at, of);
-            if (await x.Write()) Went(x.Reload); else failed++; // a failed one stays edited
-        }
+        // the loadout before the rest: a row that takes the loader out needs it Off
         if (loadout && LoadoutEdited)
         {
             Writing("Kratos loadout", ++at, of);
             if (await WriteLoadoutAsync()) Went("hot"); else failed++;
         }
+        foreach (var x in extras)
+        {
+            Writing(x.Name, ++at, of);
+            if (await x.Write()) Went(x.Reload); else failed++; // a failed one stays edited
+        }
         if (failed == 0 && ok > 0) ShowResult(ok, reload);
         UpdatePendingUi();
         if (extras.Count > 0) _ = RefreshModsAsync(); // the figures / slots change what the preset cards match
         if (ProcessLook.OldSwitcherOpen()) Log("note: the old Mod Switcher is open; its window now shows an old state", "Warn");
-        if (failed == 1 && _otherLoaderAsk is { } ask) { ShowToast((ok > 0 ? $"Applied {ok}. " : "") + ask, "Warn"); return; }   // a question, not a failure
         if (failed > 0) ShowToast($"Applied {ok}, {failed} failed (still listed; see Activity)", "Bad");
         if (_applying && _applyNotes.Count > 0) ApplyBar.Visibility = Visibility.Collapsed;   // the note waits: nothing is being written any more
         ShowApplyNotes();
