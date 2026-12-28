@@ -122,6 +122,7 @@ public sealed partial class ModApplier
         if (NeedsClosedGame(p) && _gameRunning())
             throw new InvalidOperationException("Close the game first: this preset changes a file the game reads at start (nothing was changed)");
         CheckOriginals(p);
+        CheckSources(p, dumps: false);
         // B2: a game file the other loader's mod also changed: stop with the names (the app asks "Apply anyway?", the CLI needs --force-other-loader)
         if (!AllowOtherLoaderClash && OtherLoader.ClashFor(_game, p, WouldWrite) is { Count: > 0 } clash) throw new OtherLoaderClashException(clash);
         // no loader of ours in charge: nothing below mod\ would run, so the mod stays off and says what to do first
@@ -135,6 +136,7 @@ public sealed partial class ModApplier
         var r = new ApplyResult();
         // a missing MIO dump is taken from the player's own wad first (sha-checked; off the UI thread: Actions.ApplyAsync)
         foreach (var f in DumpFill.FillMissing(_game)) if (f.LogLine is { } fl) r.Log.Add(fl);
+        CheckSources(p, dumps: true);
         // then the loader chain before step 1: Install checks every chain file of this data root (the pack folder or the
         // app's data) before it writes one, so a missing one leaves the game as it was
         if (p.UsesLoader)
@@ -350,13 +352,8 @@ public sealed partial class ModApplier
         var rec = _m.RecipeOf(recipeRel);
         if (!string.Equals(rec.Target, rel, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"recipe {recipeRel} is for {rec.Target}, not {rel}");
-        string OwnOriginal(string target) => File.Exists(Orig(target)) ? Orig(target) : Game(target);
-        var from = rec.Base.Length > 0 ? rec.Base : rel;
-        string basePath = rec.Source == "dump" ? Game(Recipe.DumpPath(from)) : OwnOriginal(from);
-        if (!File.Exists(basePath))
-            throw new FileNotFoundException(rec.Source == "dump"
-                ? $"the mod loader's dump of {Path.GetFileName(from)} is missing ({Recipe.DumpPath(from)}): {SbgLoader.DumpHow(_game)}"
-                : "missing game file " + from);
+        string basePath = BasePath(rec, rel);
+        if (!File.Exists(basePath)) throw new FileNotFoundException(MissingBase(rec, rel));
         return rec.Build(File.ReadAllBytes(basePath), d => File.ReadAllBytes(d == Recipe.Donor2018 ? File2018(rec) : OwnOriginal(d)));
         static string File2018(Recipe x) => Gow2018.Find(x.File2018) is { } dir
             ? Path.Combine(dir, x.File2018)
