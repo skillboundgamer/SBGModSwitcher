@@ -36,7 +36,7 @@ public static class ReportText
             var f = folder?.Trim().TrimEnd('\\', '/') ?? "";
             if (f.Length > 3) pairs.Add((f, tag, after));   // never a drive root: it would swallow every path on that drive
         }
-        // a known folder is replaced only where it ends: "C:\Users\Brun" must not turn "C:\Users\Brunhild Quist\a" into
+        // a known folder is replaced only where it ends: the folder of "Brun" must not turn a path of "Brunhild Quist" into
         // "<USER>hild Quist\a", and "E:\Mods" not "E:\Mods of Jane\a.zip" into "<MODS> of Jane\a.zip". What is left is
         // taken out whole by the rules below. The game folder may also be followed by words ("... closed"), as long as
         // no further backslash says that they are part of a longer folder name.
