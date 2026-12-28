@@ -128,15 +128,15 @@ public partial class MainWindow
         try
         {
             LoaderProof.Result? proof;
-            bool saved, reset;
+            bool saved, reset, shore;
             GameReset.Seen look;
             var data = _dataRoot;
             await _io.WaitAsync();   // it reads mod files: never while one is written
             try
             {
-                (proof, saved, reset, look) = await Task.Run(() =>
+                (proof, saved, reset, look, shore) = await Task.Run(() =>
                     (st.Ok || st.Card is "mio" or "mioextras" or "winmm" ? LoaderProof.Read(game, data) : null, LoaderSwitch.CanGoBack(game),
-                     GameReset.WasReset(game), GameReset.Look(game, changed: false)));
+                     GameReset.WasReset(game), GameReset.Look(game, changed: false), File.Exists(ShoreMark(game))));
             }
             finally { _io.Release(); }
             if (gen != _proofGen || game != _settings.GamePath) return;
@@ -145,6 +145,7 @@ public partial class MainWindow
             _loaderSaved = saved;
             _wasReset = reset;
             _resetSeen = look;
+            _shoreLeft = shore;
             PaintReset();   // ResetView.cs
             UpdateBanner();
         }

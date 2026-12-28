@@ -75,6 +75,7 @@ public partial class MainWindow
             Log($"{g.Name} -> {p.Label}: " + (r.NoChange ? "no change" : full ? "done, full game restart needed" : "done, " + ReloadBadge(g.Reload).Tip), "Ok");
             if (full) AddRestartPending(g.Name);
             ClearProblem(g.Name);
+            if (asked != g.Vanilla) _wasReset = false; else _offNow.Add(g.Id);
             return full;
         }
         catch (Exception ex)
@@ -92,12 +93,17 @@ public partial class MainWindow
             // read the card's state back while still holding the lock, so a queued apply cannot write under it
             // and the cards of the mods that share a file with it: one of them may have lost it, or got its place back
             var written = p;
-            var states = await Task.Run(() =>
+            List<(ModGroup x, PackClash.State)> states = new();
+            try
             {
-                clash.Forget(written);
-                return clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList();
-            });
-            _io.Release();
+                states = await Task.Run(() =>
+                {
+                    clash.Forget(written);
+                    return clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList();
+                });
+            }
+            catch (Exception ex) { Log("  could not read what is on now: " + ex.Message, "Warn"); }
+            finally { _io.Release(); }   // whatever happens: a lock that stays shut would stop every later Apply
             foreach (var (x, st) in states) ShowState(x, st);
             UpdateActiveChips();
             _ = RefreshSetupAsync();

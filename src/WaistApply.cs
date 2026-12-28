@@ -93,6 +93,7 @@ public sealed partial class ModApplier
                 GowrTools.SafeWrite(wadP, wadBytes); wadIn = true; _m.Invalidate(wadP);
                 if (UnpackedSha(File.ReadAllBytes(wadP)) != h.NewWadSha) throw new IOException("write verify failed for " + WaistPatch.Wad);
                 Changed(r, "built " + WaistPatch.Wad);
+                Wrote.Note(_game, WaistPatch.Wad);
             }
             if (bootNew != bootText)
             {
@@ -160,6 +161,7 @@ public sealed partial class ModApplier
         {
             GowrTools.SafeWrite(wadP, orig); _m.Invalidate(wadP);
             if (Recipe.Sha(File.ReadAllBytes(wadP)) != h.OrigWadSha) throw new IOException("write verify failed for " + WaistPatch.Wad);
+            Wrote.Drop(_game, WaistPatch.Wad);
             Changed(r, "original back: " + WaistPatch.Wad);
         }
         else if (File.Exists(wadP) && Recipe.Sha(File.ReadAllBytes(wadP)) != h.OrigWadSha)
@@ -188,6 +190,9 @@ public sealed partial class ModApplier
 public sealed partial class ModMatcher
 {
     sealed record WaistNames(List<string> Names);
+
+    /// <summary>The hero wad in the game is the one this patch makes.</summary>
+    internal bool WaistMakes(string patchRel) => new FileInfo(Path.Combine(_game, WaistPatch.Wad)) is { Exists: true } wad && UnpackedSha(wad) == WaistHeader(patchRel).NewWadSha;
 
     WaistPatch WaistHeader(string patchRel)
     {

@@ -30,6 +30,7 @@ public static class LoaderBoth
         if (!SbgLoader.Runs(game)) return new(lines, wrote, false, null);   // a developer's build that is switched off
         try
         {
+            lines.AddRange(Loadout.OffWithoutCard(game, data));
             var did = Loader.InstallWhole(game, data ?? AppContext.BaseDirectory, useOurs);
             lines.AddRange(did);
             wrote |= did.Any(l => l.Contains(" <- "));

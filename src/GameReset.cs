@@ -17,7 +17,8 @@ public static class GameReset
 
     /// <param name="Names">what goes out or comes back, in the player's words; empty = the game is as it was</param>
     /// <param name="Changed">game files that somebody changed after us (only when asked for): they stay</param>
-    public sealed record Seen(List<string> Names, List<string> Changed);
+    /// <param name="Loadout">the Kratos loadout is on in the game and runs</param>
+    public sealed record Seen(List<string> Names, List<string> Changed, bool Loadout);
 
     /// <param name="Left">one sentence per thing that stays or could not be done</param>
     /// <param name="Whole">false = a part failed and is still there</param>
@@ -91,15 +92,30 @@ public static class GameReset
         var packs = PackClash.Installed(game);
         bool dev = DevDll(game);
         bool has(string rel) => File.Exists(Path.Combine(game, rel));
-        if (OurDll(game) || Loader.Mine(game).Count > 0) names.Add("the mod loader");
+        if (OurDll(game) || Loader.Mine(game).Count > 0 || !dev && OurScripts(game).Count > 0) names.Add("the mod loader");
         if (LoaderSwitch.CanGoBack(game)) names.Add("GoWR MIO comes back");
-        else if (Loader.IniBackupExists(game) && has(Loader.Ini)) names.Add("your first GoWR MIO settings");
+        else if ((Loader.IniBackupExists(game) || has(SpeedCopy)) && has(Loader.Ini)) names.Add("your first GoWR MIO settings");
         if (!dev && (OurIni(game) || has(Log))) names.Add("its settings and log");
         if (LoadoutFiles.Any(has)) names.Add("the Kratos loadout");
         if (OurDumps(game).Count > 0) names.Add("saved scripts");
+        if (LeftOver(game, packs).Count > 0 || has(LoaderParts.PluginsFile)) names.Add("files of mods that were removed");
         if (names.Count == 0 && PackedAgain(game).Count > 0) names.Add("game files packed again");
         if (names.Count == 0 && Wrote.AnyEmptyDir(game, OurPaths(packs))) names.Add("empty folders");
-        return new(names, changed ? packs.ChangedOriginals() : new());
+        return new(names, changed ? packs.ChangedOriginals() : new(), LoaderUse.RemoveBlock(game) != null);
+    }
+
+    /// <summary>The walk speed repair of an older start kept the player's first ini beside it.</summary>
+    const string SpeedCopy = Loader.Ini + ".sbg_original";
+
+    /// <summary>Our script files that lie there without being in our list (a lost list, or copied by hand): any version we shipped.</summary>
+    static List<string> OurScripts(string game) =>
+        Loader.Files.Where(f => File.Exists(Path.Combine(game, f.Game)) && Loader.Shipped(f, File.ReadAllBytes(Path.Combine(game, f.Game)))).Select(f => f.Game).ToList();
+
+    /// <summary>Files we wrote that no installed mod names any more ("Remove anyway", while the game ran).</summary>
+    static List<string> LeftOver(string game, PackClash packs)
+    {
+        var theirs = packs.AllFiles();
+        return Wrote.Known(game).Where(f => !theirs.Contains(f) && !f.StartsWith(DumpDir + "\\", StringComparison.Ordinal) && Wrote.Is(game, f)).ToList();
     }
 
     static bool Headed(string path) => File.ReadLines(path).FirstOrDefault("").TrimStart('\ufeff', ' ').StartsWith(IniHead, StringComparison.Ordinal);
@@ -145,8 +161,50 @@ public static class GameReset
             foreach (var f in LoadoutFiles) Out(f);
         });
         bool dev = DevDll(game);
+        Part("Files of mods", () =>
+        {
+            // every mod is off now: what still has our bytes was left by one that could not go off, or is gone from the list
+            foreach (var rel in Wrote.Known(game).Where(f => !f.StartsWith(DumpDir + "\\", StringComparison.Ordinal) && Wrote.Is(game, f)))
+            {
+                if (!rel.StartsWith(@"exec\", StringComparison.Ordinal)) { Out(rel); continue; }
+                var saved = Path.Combine(Originals, rel);
+                if (!File.Exists(saved) || Matcher(game).IsGameOriginal(rel, saved) == false) { left.Add($"{Path.GetFileName(rel)} stays: our copy of the original is missing or damaged. Steam can repair it: check the game files."); continue; }
+                LoaderInstall.Put(Path.Combine(game, rel), File.ReadAllBytes(saved), true);
+                Matcher(game).Forget(rel);
+                Wrote.Drop(game, rel);
+                log.Add($"original back: {rel}");
+            }
+            var boot = Path.Combine(game, WaistPatch.Boot);
+            if (File.Exists(boot) && WaistBoot.Read(boot) is var (text, bom) && WaistBoot.Names(text).Contains(WaistPatch.PackName))
+            {
+                GowrTools.SafeWrite(boot, WaistBoot.Bytes(WaistBoot.Remove(text), bom));   // the name first, then the files
+                log.Add($"{WaistPatch.Boot}: our name is out");
+            }
+            foreach (var rel in new[] { WaistPatch.OutPack, WaistPatch.OutToc, LoaderParts.PluginsFile }) Out(rel);
+            if (!dev) foreach (var rel in OurScripts(game)) Out(rel);
+            foreach (var rel in Wrote.Rooms(game)) if (Wrote.RoomBack(game, rel)) log.Add($"{rel}: the file of before is back");
+            foreach (var rel in Wrote.Known(game).Concat(OurPaths(PackClash.Installed(game))).Append(SbgLoader.Dll).Distinct()) if (File.Exists(Path.Combine(game, rel + ".sbgtmp"))) Out(rel + ".sbgtmp");   // a break in the middle of a write
+        });
+        if (LoaderSwitch.SafePlace(game) != null && !LoaderSwitch.CanGoBack(game)) left.Add("GoWR MIO cannot come back: its copy in the safe place is gone or damaged. Put it in again from its own download if you want it.");
         if (LoaderSwitch.CanGoBack(game)) Part("GoWR MIO", () => log.AddRange(LoaderSwitch.Back(game)));
-        Part("GoWR MIO's settings", () => { if (File.Exists(Path.Combine(game, Loader.Ini)) && Loader.IniRestore(game) is { } l) { log.Add(l); if (l.Contains("left as it is")) left.Add(l + "."); } });
+        Part("GoWR MIO's settings", () =>
+        {
+            var ini = Path.Combine(game, Loader.Ini);
+            if (!File.Exists(ini)) return;
+            if (Loader.IniRestore(game) is { } l) { log.Add(l); if (l.Contains("left as it is")) left.Add(l + ". Your first one is kept in the app's settings folder."); }
+            // the walk speed repair changed one value: his file comes back when nothing else changed since
+            var first = Path.Combine(game, SpeedCopy);
+            if (File.Exists(first))
+            {
+                Dictionary<string, string> was = LoaderConfig.Values(File.ReadAllText(first)), now = LoaderConfig.Values(File.ReadAllText(ini));
+                if (was.Keys.Union(now.Keys).All(k => k.EndsWith(".hero_speed", StringComparison.OrdinalIgnoreCase) || was.GetValueOrDefault(k) == now.GetValueOrDefault(k)))
+                {
+                    LoaderInstall.Put(ini, File.ReadAllBytes(first), true);
+                    log.Add($"{Loader.Ini}: your first file is back");
+                }
+            }
+            Loader.IniForget(game);
+        });
         if (!dev)
         {
             Part("The mod loader", () =>

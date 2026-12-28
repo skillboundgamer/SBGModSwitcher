@@ -31,8 +31,17 @@ public static class Wrote
 
     static Book Load(string game)
     {
-        try { return File.Exists(BookPath(game)) ? JsonSerializer.Deserialize<Book>(File.ReadAllText(BookPath(game))) ?? new() : new(); }
-        catch (JsonException) { return new(); }   // broken: nothing is known to be ours from here, the mods are asked instead
+        // a broken book: the one of the write before counts. Without any, nothing is known to be ours from here, the mods are asked instead
+        foreach (var p in new[] { BookPath(game), BookPath(game) + ".bak" })
+            try { if (File.Exists(p) && JsonSerializer.Deserialize<Book>(File.ReadAllText(p)) is { } b) return b; }
+            catch (JsonException) { }
+        return new();
+    }
+
+    static bool Reads(string path)
+    {
+        try { return File.Exists(path) && JsonSerializer.Deserialize<Book>(File.ReadAllText(path)) != null; }
+        catch (JsonException) { return false; }
     }
 
     static void Save(string game, Book b)
@@ -40,6 +49,7 @@ public static class Wrote
         Directory.CreateDirectory(Path.GetDirectoryName(BookPath(game))!);
         var tmp = BookPath(game) + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(b, new JsonSerializerOptions { WriteIndented = true }));
+        if (Reads(BookPath(game))) File.Copy(BookPath(game), BookPath(game) + ".bak", overwrite: true);
         File.Move(tmp, BookPath(game), overwrite: true);
     }
 
@@ -58,6 +68,14 @@ public static class Wrote
     /// <summary>The game file is now as we want it: remember it.</summary>
     public static void Note(string game, string rel) { var sha = Sha(Path.Combine(game, rel)); Change(game, b => b.Files[Norm(rel)] = sha); }
 
+    /// <summary>These bytes go in next: written down BEFORE the file changes, beside the ones that are there now, so a break in between never
+    /// makes our file somebody else's.</summary>
+    public static void Expect(string game, string rel, string sha) =>
+        Change(game, b => b.Files[Norm(rel)] = b.Files.TryGetValue(Norm(rel), out var was) ? sha + "|" + was.Split('|')[0] : sha);
+
+    /// <summary>Every game file the book has (lower case).</summary>
+    public static List<string> Known(string game) => Read(game, b => b.Files.Keys.ToList());
+
     /// <summary>The original is back, or our file is out.</summary>
     public static void Drop(string game, string rel) { if (Read(game, b => b.Files.ContainsKey(Norm(rel)))) Change(game, b => b.Files.Remove(Norm(rel))); }
 
@@ -65,16 +83,21 @@ public static class Wrote
     public static bool Is(string game, string rel)
     {
         var path = Path.Combine(game, rel);
-        return File.Exists(path) && Read(game, b => b.Files.TryGetValue(Norm(rel), out var s) ? s : null) is { } sha && Sha(path) == sha;
+        return File.Exists(path) && Read(game, b => b.Files.TryGetValue(Norm(rel), out var s) ? s : null) is { } sha && sha.Split('|').Contains(Sha(path));
     }
 
     // ---------- another mod's file in our way (mod\ only) ----------
 
-    /// <summary>Saves the file that is there, before ours goes in. The first one counts.</summary>
-    /// <returns>false = one is saved already (another of our mods made room)</returns>
+    /// <summary>The places we made room in.</summary>
+    public static List<string> Rooms(string game) => Read(game, b => b.Room.Keys.ToList());
+
+    /// <summary>Saves the file that is there, before ours goes in. The caller knows that it is somebody else's, so the newest one counts (he may
+    /// have updated his mod since the last time); an older copy stays in the folder.</summary>
+    /// <returns>false = this very file is saved already</returns>
     public static bool SaveRoom(string game, string rel)
     {
-        if (Read(game, b => b.Room.TryGetValue(Norm(rel), out var at) && File.Exists(Path.Combine(RoomDir(game), at)))) return false;
+        if (Read(game, b => b.Room.TryGetValue(Norm(rel), out var at) ? Path.Combine(RoomDir(game), at) : null) is { } had && File.Exists(had)
+            && Sha(had) == Sha(Path.Combine(game, rel))) return false;
         var name = $"{Path.GetFileName(rel)}.{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}";
         var to = Path.Combine(RoomDir(game), name);
         Directory.CreateDirectory(RoomDir(game));

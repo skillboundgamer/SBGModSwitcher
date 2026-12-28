@@ -48,7 +48,13 @@ public partial class MainWindow
         if (isOnDisk || (_pending.TryGetValue(g.Id, out var p) && p == index)) _pending.Remove(g.Id); // back to what the disk has
         else _pending[g.Id] = index;
         RenderCard(c);
-        if (_pending.ContainsKey(g.Id) && index != g.Vanilla) TurnOffClashing(g, g.Presets[index]);
+        if (_pending.ContainsKey(g.Id) && index != g.Vanilla)
+        {
+            TurnOffClashing(g, g.Presets[index]);
+            // a mod goes on: nothing that takes the loader out may stand beside it in the list
+            _extra.Remove("reset");
+            if (LoaderUse.NotRunning(true, g, index)) _extra.Remove("loaderdll");
+        }
         UpdatePendingUi();
     }
 
@@ -373,6 +379,7 @@ public partial class MainWindow
         static int Rank(string r) => r switch { "hot" => 0, "checkpoint" => 1, "full" => 3, _ => 2 };
         void Went(string r) { ok++; if (Rank(r) > Rank(reload)) reload = r; }
         _turnedOff.Clear();
+        _offNow.Clear();
         // all Off first, then On: an Off after an On could take a file away the new mod just wrote (PackClash.cs)
         foreach (var g in _catalog.Groups.Where(g => reviewed.ContainsKey(g.Id)).OrderBy(g => reviewed[g.Id] == g.Vanilla ? 0 : 1).ToList())
         {

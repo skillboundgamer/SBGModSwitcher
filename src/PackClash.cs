@@ -124,8 +124,23 @@ public sealed class PackClash
         var off = g.Presets[g.Vanilla];
         var kept = Kept(g, off, m);
         // files of somebody else are in the places of this mod: they are not ours, so the mod itself is off
-        var theirs = off.Steps.Where(s => PutsBack(s) && !IsKept(s, kept) && !Holds(m, s) && Changed(g, OtherLoader.StepDest(s)!)).Select(s => OtherLoader.StepDest(s)!).ToHashSet();
+        var theirs = off.Steps.Where(s => PutsBack(s) && !IsKept(s, kept) && !Holds(m, s) && Sure(() => Changed(g, OtherLoader.StepDest(s)!))).Select(s => OtherLoader.StepDest(s)!).ToHashSet();
         return kept.Count + theirs.Count == 0 ? new(-1, new()) : new(Matches(m, Without(off, kept, theirs)) ? g.Vanilla : -1, Names(kept));
+    }
+
+    /// <summary>A look at the state never fails: a file that another program holds is not known, so nothing is said about it.</summary>
+    static bool Sure(Func<bool> look)
+    {
+        try { return look(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>A file that is damaged (cut off, not packed as the game packs) is simply not the one asked for. One that is held by another
+    /// program is an error: nobody knows whose it is.</summary>
+    static bool Whole(Func<bool> look)
+    {
+        try { return look(); }
+        catch (Exception ex) when (ex is EndOfStreamException || ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException)) { return false; }
     }
 
     static bool PutsBack(string[] s) => s[0] is "restore" or "restorerestart" or "rm";
@@ -171,7 +186,7 @@ public sealed class PackClash
     bool HasOriginal(ModGroup g, string file)
     {
         var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
-        return File.Exists(saved) && (!DataRoot.IsRelease(g.Root) || _matcher(g.Root).IsGameOriginal(file, saved) != false);
+        return File.Exists(saved) && (!DataRoot.IsRelease(g.Root) || Whole(() => _matcher(g.Root).IsGameOriginal(file, saved) != false));
     }
 
     /// <summary>True when this game file belongs to somebody else: it is there, it is not the game's original, no mod of ours makes these
@@ -185,7 +200,7 @@ public sealed class PackClash
         if (file.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase))
         {
             var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
-            if (File.Exists(saved) && m.SameFile(saved, path) || m.IsGameOriginal(file) == true) return false;
+            if (File.Exists(saved) && m.SameFile(saved, path) || Whole(() => m.IsGameOriginal(file) == true)) return false;
         }
         if (Wrote.Is(game, file)) return false;
         var all = _groups.Contains(g) ? _groups : _groups.Append(g).ToList();
@@ -194,12 +209,15 @@ public sealed class PackClash
 
     static bool MadeBy(ModGroup g, string file, ModMatcher m)
     {
+        if (file == OtherLoader.Norm(WaistPatch.Wad))
+            foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => s[0] == "waistpatch"))
+                if (Whole(() => m.WaistMakes(s[1]))) return true;
         foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => OtherLoader.StepDest(s) == file))
             try
             {
                 if (s[0] is "recipe" or "reciperestart" or "recipe2018" ? m.RecipeMatches(s[1], s[2]) : s[0] is "put" or "putrestart" && m.Holds(s)) return true;
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { }   // a source that is gone makes nothing
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }   // a source that is gone, or a damaged file: nobody made it
         return false;
     }
 
@@ -208,6 +226,9 @@ public sealed class PackClash
     static bool InPlace(List<ModGroup> all, ModGroup g, string file, string path)
     {
         var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
+        bool slots = all.SelectMany(h => h.Presets).SelectMany(p => p.Steps).Any(s => s[0] == "slot");
+        if (file == SizeTable && File.Exists(saved) && slots)   // each slot is one number in it: the same length is all an older version left to see
+            return Whole(() => GowrTools.Lz4Read(path).Length == GowrTools.Lz4Read(saved).Length);
         if (!File.Exists(saved) || !all.SelectMany(h => h.Presets).SelectMany(p => p.Steps).Any(s => s[0] is "slot" or "kingvo" && OtherLoader.StepDest(s) == file)) return false;
         try
         {
@@ -220,6 +241,9 @@ public sealed class PackClash
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }   // not a wad we can read: not ours
     }
+
+    /// <summary>Every game file these mods can change (lower case).</summary>
+    public HashSet<string> AllFiles() => _groups.SelectMany(g => g.Presets).SelectMany(p => SetsOf(p).Touched).ToHashSet();
 
     /// <summary>Every path below mod\ that a step of these mods names.</summary>
     public IEnumerable<string> ModFiles() => _groups.SelectMany(g => g.Presets).SelectMany(p => SetsOf(p).Touched).Where(f => f.StartsWith(@"mod\", StringComparison.Ordinal)).Distinct();
@@ -236,7 +260,7 @@ public sealed class PackClash
             {
                 var rel = OtherLoader.Norm(Path.GetRelativePath(dir, f));
                 _matcher(g.Root).Forget(rel);
-                if (Changed(g, rel) && HasOriginal(g, rel)) res.Add(rel);
+                if (Sure(() => Changed(g, rel) && HasOriginal(g, rel))) res.Add(rel);
             }
         }
         return res.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();

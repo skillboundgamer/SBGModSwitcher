@@ -11,6 +11,7 @@ namespace ModSwitcher2;
 public partial class MainWindow
 {
     bool _wasReset;                 // the game was reset, and nothing of ours went in since
+    readonly HashSet<string> _offNow = new();   // the mods that this Apply turned off
     GameReset.Seen? _resetSeen;     // what is there of ours besides the mods; null = not read yet
 
     string ShoreMark(string game) => Path.Combine(AppSettings.Dir, "loader", $"shore-{LoaderSwitch.Key(game)}");
@@ -43,8 +44,12 @@ public partial class MainWindow
         catch (Exception ex) { Log("Reset: could not read the game folder: " + ex.Message, "Bad"); ShowToast("Could not read the game folder: " + ex.Message, "Bad"); return; }
         finally { _io.Release(); }
 
+        _extra.Remove("reset");        // the rows of an earlier press: the answers below count
+        _extra.Remove("originals");
+
         // the player's own items come back only in the game, and for that the loader has to stay a little longer
-        bool loadout = _loSaved.On, rest = true;
+        // (a loadout that is on in the game without its card can only be taken out)
+        bool loadout = _loSaved.On, rest = true, anyway = loadout || seen.Loadout && _loList == null;
         if (loadout)
             rest = Ask("One step is left in the game", "Your Kratos loadout is on. Your own items come back only in the game: press Apply, visit the Valhalla shore once, "
                        + "then press \"Turn everything off\" again.\n\n\"Go on anyway\" takes everything out now. The items of the loadout then stay in your save.", "Go on anyway", "First the shore");
@@ -69,7 +74,7 @@ public partial class MainWindow
             var goes = seen.Names.Except(back).ToList();
             _extra["reset"] = new ExtraEdit("overview", "IcUndo", $"Everything else of {Brand.Name}",
                 (goes.Count > 0 ? "Goes out: " + string.Join(", ", goes) + "." : "What the mods leave goes out.") + string.Concat(back.Select(b => " " + b + ".")),
-                "full", () => ResetAsync(game, anyway: loadout), () => _extra.Remove("reset"));
+                "full", () => ResetAsync(game, anyway), () => _extra.Remove("reset"));
         }
         if (originals)
             _extra["originals"] = new ExtraEdit("overview", "IcFile", "The game's original files", string.Join(", ", seen.Changed.Select(Path.GetFileName)) + " → original",
@@ -84,6 +89,13 @@ public partial class MainWindow
         if (_catalog?.Groups.Where(g => _pending.ContainsKey(g.Id)).Select(g => g.Name).ToList() is { Count: > 0 } still)
         {
             Log($"Reset: waits, {string.Join(", ", still)} could not be turned off", "Warn");
+            return false;
+        }
+        // its line was taken out of the list: it is still on, so the loader and the rest stay for it
+        if (_catalog?.Groups.Where(g => _active.TryGetValue(g.Id, out var i) && i != g.Vanilla && !_offNow.Contains(g.Id)).Select(g => g.Name).ToList() is { Count: > 0 } on)
+        {
+            Log($"Reset: waits, {string.Join(", ", on)} is still on", "Warn");
+            _applyNotes.Add($"Everything else stays for now: {string.Join(", ", on)} is still on. Turn it off, too, then press \"Turn everything off\" again.");
             return false;
         }
         await _io.WaitAsync();

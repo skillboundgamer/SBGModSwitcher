@@ -56,9 +56,9 @@ public static class LoaderUse
     }
 
     /// <summary>Why Remove must wait (the loadout is On on disk: its plug-in needs the loader to give the player's own items
-    /// back); null = it may go.</summary>
+    /// back); null = it may go. Without our script files the plug-in does not run at all: then nothing waits for it.</summary>
     public static string? RemoveBlock(string game) =>
-        Loadout.Read(game).On ? "refused: Kratos loadout is On (switch it Off and Apply first)" : null;
+        Loadout.Read(game).On && Loader.Present(game) ? "refused: Kratos loadout is On (switch it Off and Apply first)" : null;
 }
 
 /// <summary>

@@ -142,6 +142,7 @@ public sealed partial class ModApplier
         if (!TurningOff && p.UsesLoader && Loader.Problem(_game) is { } why) throw new InvalidOperationException(why + " (nothing was changed)");
         if (!TurningOff && p.UsesLoader && !UseOurScripts) LoaderBoth.AskFirst(_game);
 
+        if (!TurningOff) GameReset.Used(_game);   // from here on the game is not "as it was" any more
         var r = new ApplyResult();
         // a missing MIO dump is taken from the player's own wad first (sha-checked; off the UI thread: Actions.ApplyAsync)
         foreach (var f in DumpFill.FillMissing(_game)) if (f.LogLine is { } fl) r.Log.Add(fl);
@@ -355,7 +356,8 @@ public sealed partial class ModApplier
         MakeRoom(rel, r);
         SaveReplaced(rel, r);
         Wrote.MakeDir(_game, Path.GetDirectoryName(dst)!);
-        File.WriteAllBytes(dst, bytes);
+        Wrote.Expect(_game, rel, Loader.Sha(bytes));
+        GowrTools.SafeWrite(dst, bytes);   // whole or not at all
         _m.Invalidate(dst);
         if (!_m.RecipeMatches(recipeRel, rel)) throw new IOException("write verify failed for " + rel);
         Wrote.Note(_game, rel);
@@ -383,7 +385,15 @@ public sealed partial class ModApplier
         MakeRoom(rel, r);
         SaveReplaced(rel, r);
         Wrote.MakeDir(_game, Path.GetDirectoryName(dst)!);
-        File.Copy(src, dst, overwrite: true);
+        Wrote.Expect(_game, rel, Wrote.Sha(src));
+        var tmp = dst + ".sbgtmp";   // whole or not at all: a half file would be nobody's
+        try
+        {
+            File.Copy(src, tmp, overwrite: true);
+            File.SetAttributes(tmp, FileAttributes.Normal);
+            File.Move(tmp, dst, overwrite: true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
         _m.Invalidate(dst);
         if (!SameFresh(src, dst)) throw new IOException("copy verify failed for " + rel);
         Wrote.Note(_game, rel);

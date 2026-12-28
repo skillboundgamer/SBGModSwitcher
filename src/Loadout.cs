@@ -162,6 +162,21 @@ public static class Loadout
             log.Add($"{CodeGame} <- {CodeSrc}");
         }
 
+        return WriteCfg(gameRoot, on, glyphs, stats, slots, burdens, breaching, log);
+    }
+
+    /// <summary>A choice that is on in the game while no mod with a loadout is installed (2.0.13 left it when its last mod was removed): off, before
+    /// our scripts go in, else it would run without a card. The plug-in gives the player's own items back.</summary>
+    public static List<string> OffWithoutCard(string gameRoot, string? dataRoot)
+    {
+        var s = Read(gameRoot);
+        if (!s.On || File.Exists(Path.Combine(dataRoot ?? AppContext.BaseDirectory, CodeSrc)) || FileOwners.PacksReadOnly().Any(p => p.Info.Loadout)) return new();
+        return WriteCfg(gameRoot, false, s.Glyphs, s.Stats, s.Slots, s.Burdens, s.Breaching, new());
+    }
+
+    static List<string> WriteCfg(string gameRoot, bool on, IList<string> glyphs, IList<string> stats, IDictionary<string, string> slots,
+                                 IList<string> burdens, bool breaching, List<string> log)
+    {
         var old = Read(gameRoot);
         int rev = old.Rev + 1;
         // drop = every name this tab placed before that is not wanted now; the game side takes exactly those out again
