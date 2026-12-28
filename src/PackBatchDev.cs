@@ -231,6 +231,7 @@ public partial class MainWindow
                     case "mouse-on-card": ResultMouse(new Point(_resultMouse.X + 5, _resultMouse.Y)); break;
                     case "mouse-off-card": ResultTime(true); break;
                     case "wait": await Task.Delay(int.Parse(arg)); break;
+                    case "shot": BatchShot(System.IO.Path.GetDirectoryName(outPath)!, arg); break;   // a picture beside the report
                     case "search-open": TabOverview.IsChecked = true; TopSearch.Text = arg; await Idle(); OpenHit(); await Task.Delay(300); break;
                     case "loader-out": await RemoveDllAsync(_settings.GamePath!); break;
                     case "undo":
