@@ -267,6 +267,7 @@ public partial class MainWindow : Window
         if (mods) _lastModTab = tab;
         NavNote();          // NavView.cs: a new stop, at the top of the page
         PaintAdded();       // AddedView.cs: that line belongs to the Mods page
+        ShowModsOn();       // HomeView.cs: that one, too
         CloseSheet();       // "More" belongs to the page that is left
         ModHeadLayout();
         ShowModEmpty();

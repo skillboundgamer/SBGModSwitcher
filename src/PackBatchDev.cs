@@ -115,7 +115,7 @@ public partial class MainWindow
         o.Add("states\t" + string.Join(",", _cards.Values.Where(c => c.State != null).Select(c => $"{c.Group.Id}={(c.State!.Visibility == Visibility.Visible ? c.State.Text : c.EditedTag.Visibility == Visibility.Visible ? "Waits" : "Custom")}").OrderBy(x => x, StringComparer.Ordinal)));
         o.Add("tabs\t" + string.Join("|", new[] { CountBoss, CountCompanions, CountValhalla, CountTweaks }.Select(t => t.Text)));
         o.Add("line\t" + (AddedLine.IsVisible ? $"{AddedText.Text} {AddedHint.Text}".TrimEnd() : "-"));
-        o.Add("note\t" + (_addNote && ViewAdd.IsVisible ? string.Join(" ", BatchFind<TextBlock>(_addRoot!).Where(t => System.Windows.Automation.AutomationProperties.GetAutomationId(t) == "add.note").Select(t => t.Text)) : "-"));
+        o.Add("note\t" + (_addNote && ViewAdd.IsVisible ? string.Join(" ", BatchFind<TextBlock>(_addRoot!).Where(t => System.Windows.Automation.AutomationProperties.GetAutomationId(t) == "add.note").Select(t => new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text)) : "-"));   // made of two parts: Text is empty then
         o.Add("fails\t" + string.Join(",", _addRows.Where(r => r.Fail != null).Select(r => $"{r}={r.Fail!.Why}")));
         o.Add("banner\t" + (Banner.IsVisible ? BannerText.Text : "-"));
         o.Add("problem\t" + (_problemCard is { IsVisible: true } ? _problemTitle!.Text : "-"));
@@ -339,8 +339,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>No folder, the list, adding (stood still in the middle), the Mods page after it, the installed list, "Remove all", a
-    /// mod on, the card after an Apply, one that failed, Help; 3 themes, 2 sizes. The folder to read is SBG_BATCH_BIG, else ModsFolder of the settings.</summary>
+    /// <summary>No folder, the list, adding (stood still in the middle), the Mods page after it, the installed list, "Remove all", one
+    /// that failed, a mod on with the card after its Apply, Help; 3 themes, 2 sizes. The folder to read is SBG_BATCH_BIG, else ModsFolder of the settings.</summary>
     internal async Task<int> RunBatchShotsAsync(string outDir)
     {
         try
@@ -392,20 +392,20 @@ public partial class MainWindow
             BatchPress("add.removeAll-no");
             await ask;
             await Task.Delay(400);
-            BatchSwitch(_cards.Keys.First());
-            TabBoss.IsChecked = true;
-            await ApplyNowAsync();
-            await BatchWait(() => !_modChecking);
-            await Themes("mods-on");
-            if (_batch.Count > 1)
+            // two made-up packs: one goes in, the other one's zip changes after the scan (SBG_BATCH_SWAP) and fails
+            if (Environment.GetEnvironmentVariable("SBG_BATCH_TWO") is { Length: > 0 } two)
             {
-                _batch[1].State = global::ModSwitcher2.BatchState.Failed;
-                _batch[1].Why = "The file changed. Read the folder again.";
-                _failed["test"] = _batch[1];
-                _addNote = true;
-                TabAdd.IsChecked = true;
-                await BatchOpen();
+                BatchDropped(two.Split(';'));
+                await Task.Delay(800);
+                await AddTickedAsync();
+                await BatchWait(() => !_modChecking && !_packBusy);
                 await Themes("failed");
+                _resultFor = 120;   // the green card stays for its pictures
+                TabBoss.IsChecked = true;
+                BatchSwitch(_batch.First(i => i.State == global::ModSwitcher2.BatchState.Done).Row.Id);
+                await ApplyNowAsync();
+                await BatchWait(() => !_modChecking);
+                await Themes("mods-on");
             }
             TabHelp.IsChecked = true;
             await Task.Delay(500);

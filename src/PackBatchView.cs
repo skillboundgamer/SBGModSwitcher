@@ -281,6 +281,7 @@ public partial class MainWindow
             }
             var again = Link("Read again", "refresh", () => { _failed.Clear(); _addNote = false; _ = RescanAsync(); });
             again.ToolTip = "Read the folder again";
+            again.Margin = new Thickness(8, 0, 0, 0);
             from.Children.Add(_drop != null
                 ? Row(IconPath("IcFile", "Dim", 0.9), Dim($"{_drop.Count} dropped"), string.IsNullOrEmpty(_settings.ModsFolder) ? again : Link("Show the mods folder", "back", BackToFolder))
                 : Row(IconPath("IcFolder", "Dim", 0.9), new TextBlock { Text = _settings.ModsFolder, ToolTip = _settings.ModsFolder, MaxWidth = 420, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, again));

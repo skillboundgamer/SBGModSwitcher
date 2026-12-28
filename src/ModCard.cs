@@ -496,7 +496,8 @@ public partial class MainWindow
             if (tab == "valhalla" && _loList != null && _loOnNow && _loadoutRoot is { Visibility: Visibility.Visible }) n++;
             int news = _newMods.Count == 0 ? 0 : _cards.Values.Count(c => c.Group.Tab == tab && c.Under == null && IsNew(c));
             count.Text = news > 0 ? $"{news} new" : n > 0 ? $"{n} on" : "";
-            if (news > 0) count.Foreground = Brush("Acc"); else count.ClearValue(TextBlock.ForegroundProperty);
+            if (news > 0) { count.Foreground = Brush("Acc"); count.Background = Brush("Card"); count.Padding = new Thickness(5, 0, 5, 1); }   // readable over a bright picture
+            else { count.ClearValue(TextBlock.ForegroundProperty); count.ClearValue(TextBlock.BackgroundProperty); count.ClearValue(TextBlock.PaddingProperty); }
         }
         // the Kratos loadout's card (LoadoutView.cs) has four lines under its picture, more than a mod's card
         if (_loadoutRoot != null) ModGrid.SetLines(_loadoutRoot, 4);

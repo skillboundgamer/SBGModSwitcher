@@ -178,10 +178,15 @@ public partial class MainWindow
     /// tabs do: a second switch under a card is no mod of its own.</summary>
     void PaintModsOn(List<HomeMod> on)
     {
-        var ids = on.Select(m => ParentOf(m.Group) ?? m.Group.Id).Distinct().Count();
-        ModsOnLine.Visibility = Show(ids > 0);
-        ModsOnText.Text = ids == 1 ? "1 mod on" : $"{ids} mods on";
+        _modsOn = on.Select(m => ParentOf(m.Group) ?? m.Group.Id).Distinct().Count();
+        ModsOnText.Text = _modsOn == 1 ? "1 mod on" : $"{_modsOn} mods on";
+        ShowModsOn();
     }
+
+    int _modsOn;
+
+    /// <summary>Also when the page changes: the line belongs to the Mods page, not to Add mods, Help or Settings.</summary>
+    void ShowModsOn() => ModsOnLine.Visibility = Show(_modsOn > 0 && ModTabs.Visibility == Visibility.Visible);
 
     Button MakeHomeChip(HomeMod m)
     {
