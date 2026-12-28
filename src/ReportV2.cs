@@ -26,6 +26,7 @@ public static class ReportV2
     const long LogBytes = 4L << 20;   // our loader's log grows from run to run (it is never cut): only its end is read
     const string SbgLog = @"mod\sbg_loader.log";
     static readonly string[] FailWords = ReportText.FailWords;   // one copy, in ReportText
+    static readonly Regex ActTime = new(@"^\d\d:\d\d:\d\d  ", RegexOptions.Compiled);
     static readonly Regex MioNoise = new(@"^(VS|LUA): (loading|dumping) file ", RegexOptions.Compiled);
     static readonly Regex SbgNoise = new(@"\[SBG\] (VS|LUA): dumping file ", RegexOptions.Compiled);
     static readonly Regex SbgStamp = new(@"^(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d{3} \[SBG\] ", RegexOptions.Compiled);
@@ -66,7 +67,11 @@ public static class ReportV2
         sb.AppendLine("  Switcher: " + i.AppVersion);
         sb.AppendLine("  Windows: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription);
         sb.AppendLine("  Game folder found: " + (found ? "yes" : "no"));
-        if (found) sb.AppendLine("  Game exe: " + ExeText(Path.Combine(game!, GameLocator.ExeName)));
+        if (found)
+        {
+            sb.AppendLine("  Game exe: " + ExeText(Path.Combine(game!, GameLocator.ExeName)));
+            sb.AppendLine("  Game running: " + (GameLocator.IsGameRunningIn(game!) ? "yes" : "no"));
+        }
 
         FailedAndApply(sb, act);
         if (found)
@@ -75,6 +80,9 @@ public static class ReportV2
             foreach (var l in CrashLinesFor(game!, owners!)) sb.AppendLine("  " + l);
             Section(sb, "Loader state");
             foreach (var l in LoaderLines(game!)) sb.AppendLine("  " + l);
+            Section(sb, "Kratos loadout and boss bars");
+            sb.AppendLine("  " + LoadoutText(game!, i.DataRoot));
+            sb.AppendLine("  " + BarText(game!));
             Section(sb, "File owner map (game root and mod folder)");
             foreach (var l in owners!.Lines()) sb.AppendLine("  " + l);
             Section(sb, "Game files this app has a backup of");
@@ -186,9 +194,36 @@ public static class ReportV2
         if (failed.Count == 0) sb.AppendLine("  (no failed line in this session)");
         foreach (var l in failed) sb.AppendLine("  " + l.Trim());
         Section(sb, "Last Apply");
-        var apply = act.Where(l => l.Contains("Apply", StringComparison.OrdinalIgnoreCase) || l.Contains("applied", StringComparison.OrdinalIgnoreCase)).TakeLast(8).ToList();
+        var apply = act.Where(l => History.IsApplyResult(ActTime.Replace(l, "", 1))).TakeLast(8).ToList();
         if (apply.Count == 0) sb.AppendLine("  (no Apply in this session)");
         foreach (var l in apply) sb.AppendLine("  " + l.Trim());
+    }
+
+    /// <summary>What the loadout file in the game says, and the plug-in's version there and in the app.</summary>
+    static string LoadoutText(string game, string? data)
+    {
+        try
+        {
+            var s = Loadout.Read(game);
+            var root = FileOwners.PacksReadOnly().Where(p => p.Info.Loadout).Select(p => p.Root).FirstOrDefault() ?? data ?? AppContext.BaseDirectory;
+            var code = Loadout.Code(game, root);
+            return "Kratos loadout: " + (!s.Exists ? "none" : $"{(s.On ? "on" : "off")}, rev {s.Rev}, {s.Glyphs.Count} glyphs")
+                   + $"; plug-in in the game {code.Game ?? "none"}, in the app {(code.AppExists ? code.App : "none")}";
+        }
+        catch (Exception ex) { return "Kratos loadout: (could not read: " + ex.Message + ")"; }
+    }
+
+    /// <summary>The boss bar names and the on-screen messages switch of mod\live.lua. The names are the player's own words: one line.</summary>
+    static string BarText(string game)
+    {
+        try
+        {
+            var names = Tweaks.BarNamesGet(game);
+            var msgs = Tweaks.MsgsGet(game);
+            return "Boss bar names: " + (names == null ? "not set up" : names.Trim().Length == 0 ? "the game's own" : "\"" + Regex.Replace(names, @"\p{C}+", " ") + "\"")
+                   + "; on-screen messages: " + (msgs == null ? "not set up" : msgs.Value ? "on" : "off");
+        }
+        catch (Exception ex) { return "Boss bar names: (could not read: " + ex.Message + ")"; }
     }
 
     /// <summary>Our loader's log (script dump lines left out), the MIO log (load noise left out) and the other loader's log (bad
