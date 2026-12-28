@@ -220,11 +220,14 @@ public static class ReportV2
         {
             var names = Tweaks.BarNamesGet(game);
             var msgs = Tweaks.MsgsGet(game);
-            return "Boss bar names: " + (names == null ? "not set up" : names.Trim().Length == 0 ? "the game's own" : "\"" + Regex.Replace(names, @"\p{C}+", " ") + "\"")
+            return "Boss bar names: " + (names == null ? "not set up" : names.Trim().Length == 0 ? "the game's own" : "\"" + OneLine(names) + "\"")
                    + "; on-screen messages: " + (msgs == null ? "not set up" : msgs.Value ? "on" : "off");
         }
-        catch (Exception ex) { return "Boss bar names: (could not read: " + ex.Message + ")"; }
+        catch (Exception ex) { return "Boss bar names: (could not read: " + OneLine(ex.Message) + ")"; }   // the message can hold the names
     }
+
+    /// <summary>A player's own words can never start a new line, and so a new part, of the report.</summary>
+    static string OneLine(string s) => Regex.Replace(s, @"[\p{C}\p{Zl}\p{Zp}]+", " ");
 
     /// <summary>Our loader's log (script dump lines left out), the MIO log (load noise left out) and the other loader's log (bad
     /// lines, then the last 15). The MIO section also stands when there is no log at all, so a report always says what was looked for.</summary>

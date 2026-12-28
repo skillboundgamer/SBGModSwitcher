@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -165,7 +166,9 @@ public partial class MainWindow
 
     void Log(string text, string tone = "Dim")
     {
-        var line = $"{DateTime.Now:HH:mm:ss}  {text}";
+        // the same in every Windows language (some write 18.05.00): the History and the report read these times again
+        var now = DateTime.Now;
+        var line = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "  " + text;
         _activity.AppendLine(line);
         ActivityText.Text = _activity.ToString().TrimEnd();
         ActivityScroll.ScrollToEnd();
@@ -174,7 +177,7 @@ public partial class MainWindow
         try
         {
             Directory.CreateDirectory(AppSettings.Dir);
-            File.AppendAllText(Path.Combine(AppSettings.Dir, "activity.log"), $"{DateTime.Now:yyyy-MM-dd} {line}{Environment.NewLine}");
+            File.AppendAllText(Path.Combine(AppSettings.Dir, "activity.log"), now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " " + line + Environment.NewLine);
         }
         catch (Exception) { /* the on-screen log still has it */ }
         HistoryChanged();

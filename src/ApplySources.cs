@@ -37,8 +37,8 @@ public sealed partial class ModApplier
             if (s[0] is "recipe" or "reciperestart" && !_m.RecipeMatches(s[1], s[2]))
             {
                 var rec = _m.RecipeOf(s[1]);
-                // a file under exec\ starts from an exec\ file: CheckOriginals looks at that one
-                if ((rec.Source == "dump") == dumps && !IsExec(s[2])) RequireBase(rec, s[2], made);
+                // also a file CheckOriginals looked at: it says nothing when that is missing, or when the saved original is another version
+                if ((rec.Source == "dump") == dumps) RequireBase(rec, s[2], made);
                 if (!dumps)
                     foreach (var d in rec.Edits.Where(e => e.Op == "insert" && e.Donor != Recipe.Donor2018).Select(e => e.Donor).Distinct(StringComparer.OrdinalIgnoreCase))
                         RequireDonor(rec, d, made);
