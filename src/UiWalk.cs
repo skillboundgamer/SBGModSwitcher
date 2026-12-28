@@ -476,7 +476,8 @@ sealed class UiWalker
 
     /// <summary>An open panel on top of the page, or null: only its controls can be clicked then.</summary>
     FrameworkElement? TopOverlay() =>
-        new[] { "Disclaimer", "PackOverlay", "GuideOverlay", "ModSheetLayer" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
+        F("_report") as FrameworkElement   // the report panel is built in code, it has no name
+        ?? new[] { "Disclaimer", "PackOverlay", "GuideOverlay", "ModSheetLayer" }.Where(Shown).Select(n => El<FrameworkElement>(n)).FirstOrDefault();
 
     IEnumerable<DependencyObject> Ancestors(object el)
     {
@@ -512,6 +513,7 @@ sealed class UiWalker
         foreach (var a in Ancestors(el))
         {
             if (a is not FrameworkElement f) continue;
+            if (ReferenceEquals(f, F("_report"))) return "report";
             switch (f.Name)
             {
                 case "Rail" or "ModTabs": return "rail";
@@ -807,6 +809,7 @@ sealed class UiWalker
             Pending = PendingText(),
             Page = PageId() + " " + (El<TextBlock>("PageTitle")?.Text ?? ""),
             Panels = string.Join(",", new[] { "ApplyListBox", "ApplyDone", "GuideOverlay","PackOverlay", "Disclaimer", "SearchPanel", "ActivityList", "DropGlow", "ModSheetLayer" }.Where(Shown))
+                     + (F("_report") != null ? ",Report" : "")
                      + (Shown("GuideOverlay") && F("_guideStep") is int g ? $" step {g}" : "")
                      // a card's drop-down list is a window of its own, the screen lines below never hold it
                      + (F("_modMenu") is Popup { IsOpen: true, Child: Border { Child: ScrollViewer { Content: Panel rows } } }
@@ -857,6 +860,7 @@ sealed class UiWalker
 
     async Task CloseAll()
     {
+        Call("CloseReport");  // the report panel (nothing happens when it is closed)
         Call("CloseSheet");   // the "More" panel of a mod card (nothing happens when it is closed)
         if (F("_modMenu") is Popup menu) menu.IsOpen = false;
         if (F("_openFolds") is HashSet<string> { Count: > 0 } folds)   // the Add mods page: its folds are closed as at the start,

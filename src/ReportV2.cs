@@ -42,6 +42,10 @@ public static class ReportV2
                                string? PcName = null, string? Note = null, IReadOnlyList<string>? Problem = null,
                                IReadOnlyList<string>? ModsOn = null, IReadOnlyList<string>? Waiting = null);
 
+    /// <summary>A piece of our own text, cleaned as the whole report is (Help's "Copy log").</summary>
+    public static string CleanText(string text, string? game, string? userDir, string? userName, AppSettings? settings, string? pcName = null) =>
+        ReportText.Scrub(text, game?.TrimEnd('\\', '/'), userDir, userName, pcName ?? Environment.MachineName, SettingsFolders(settings));
+
     public static string Build(Input i)
     {
         var sb = new StringBuilder();
@@ -92,8 +96,7 @@ public static class ReportV2
 
         // one very long log line (a loader's list of every loaded wad) must not fill the report: cut each line at 300
         // scrub first: a cut inside a path must never leave part of a user or folder name
-        var folders = SettingsFolders(i.Settings).ToList();
-        string Clean(string s) => ReportText.Scrub(s, game, i.UserDir, i.UserName, i.PcName ?? Environment.MachineName, folders);
+        string Clean(string s) => CleanText(s, game, i.UserDir, i.UserName, i.Settings, i.PcName);
         string Cut(string s) => string.Join(Environment.NewLine, s.Replace("\r", "").Split('\n')
                                  .Select(l => l.Length > LineCap ? l[..LineCap] + " …" : l));
         var raw = sb.ToString();

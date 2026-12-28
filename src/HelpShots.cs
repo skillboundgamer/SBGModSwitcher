@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using Path = System.IO.Path;
 
@@ -19,7 +20,6 @@ namespace ModSwitcher2;
 /// </summary>
 public partial class MainWindow
 {
-    static readonly bool ButtonsWired = false;   // true once Actions.cs and Polish.cs open the panel
     readonly List<string> _helpTimes = new() { "click\tms" };
 
     async Task ShotHelpAsync()
@@ -39,23 +39,19 @@ public partial class MainWindow
         ActivityToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         HistoryMore.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-        await ShotFailedApplyAsync();
-        bool byApply = _problemCard?.Visibility == Visibility.Visible;
-        if (!byApply && !ButtonsWired)   // until Apply calls it: the check makes the card itself, for the pictures
-            ShowProblem("Two Gna", true, new IOException("in use", unchecked((int)0x80070020)), _activity.ToString().Trim().Split('\n').TakeLast(2).ToList(), () => Task.CompletedTask);
+        var (failedId, asked) = await ShotFailedApplyAsync();
         await ShotSettle();
         await ShotAsync("help-failed");
         if (_problemCard?.Visibility != Visibility.Visible) { ShotVoid("problem-card", "no card after a failed Apply"); return; }
         Time("card: details", () => HelpPress(_problemCard, "problem.details"));
         await ShotAsync("problem-card");
 
-        // the old report buttons copy and open Discord at once: they are pressed only when they lead to the panel
         var texts = new List<(string From, string Text)>
         {
             ("card", await ReportFromAsync("card", () => HelpPress(_problemCard, "problem.report"), "report-1", "report-2")),
-            ("help", await ReportFromAsync("help", ButtonsWired ? () => ReportButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)) : () => OpenReport())),
+            ("help", await ReportFromAsync("help", () => ReportButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)))),
+            ("search", await ReportFromAsync("search", () => RunSearchAction("bugreport"))),
         };
-        if (ButtonsWired) texts.Add(("search", await ReportFromAsync("search", () => RunSearchAction("bugreport"))));
 
         // the date line holds the minute: it alone may differ
         string Same(string t) => Regex.Replace(t, @"(?m)^Date: .*$", "Date:");
@@ -63,14 +59,72 @@ public partial class MainWindow
         var paths = texts.Where(x => Regex.IsMatch(x.Text, @"(?<![A-Za-z0-9])[A-Za-z]:[\\/]") || x.Text.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase)).Select(x => x.From).ToList();
         foreach (var (from, text) in texts) File.WriteAllText(Path.Combine(_shotDir, $"report-{from}.txt"), text);
         File.WriteAllText(Path.Combine(_shotDir, "report-same.txt"),
-            $"{verdict}{(ButtonsWired ? "" : " (buttons not wired: card made by the check, no search)")}, card by Apply: {byApply}; {string.Join(", ", texts.Select(x => $"{x.From} {x.Text.Length}"))}\n{(paths.Count == 0 ? "no path and no user name" : "PATH OR NAME in: " + string.Join(", ", paths))}\n");
+            $"{verdict}; {string.Join(", ", texts.Select(x => $"{x.From} {x.Text.Length}"))}\n{(paths.Count == 0 ? "no path and no user name" : "PATH OR NAME in: " + string.Join(", ", paths))}\n");
+
+        var edges = await ReportEdgesAsync();
+        edges.Add(await TryAgainCheckAsync(failedId, asked));
+        await ShotAsync("after-try-again");
+        File.WriteAllLines(Path.Combine(_shotDir, "report-edges.txt"), edges);
         File.WriteAllLines(Path.Combine(_shotDir, "help-times.tsv"), _helpTimes);
         ClearProblem();
     }
 
+    /// <summary>Back and Cancel while the text is still being built, Esc and a second open. One line per case.</summary>
+    async Task<List<string>> ReportEdgesAsync()
+    {
+        var lines = new List<string>();
+        void Say(string what, bool ok) => lines.Add($"{(ok ? "PASS" : "FAIL")}  {what}");
+        int Panels() => Root.Children.OfType<Grid>().Count(g => AutomationProperties.GetAutomationId(g) == "report.overlay");
+
+        _reportWords = "";
+        OpenReport();
+        await ShotSettle(300);
+        _reportNote!.Text = "words that stay";
+        HelpPress(_report!, "report.show");
+        HelpPress(_report!, "report.back");   // at once: the text is still being built
+        await ShotSettle(3000);
+        Say("Back during the build: step 1 stays, with the words", ReportOpen && _reportNote is { IsVisible: true, Text: "words that stay" });
+
+        HelpPress(_report!, "report.show");
+        for (int i = 0; i < 200 && _reportCopy is { IsEnabled: false }; i++) await Task.Delay(100);
+        Say("Show again after Back: the whole text is there", _reportText?.Text is { Length: > 200 } t && t.Contains("words that stay"));
+
+        HelpPress(_report!, "report.back");
+        HelpPress(_report!, "report.show");
+        HelpPress(_report!, "report.cancel");   // at once
+        await ShotSettle(3000);
+        Say("Cancel during the build: closed, and it stays closed", !ReportOpen && Panels() == 0);
+
+        OpenReport();
+        await ShotSettle(300);
+        _report!.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        Say("Esc closes it", !ReportOpen && Panels() == 0);
+
+        OpenReport();
+        OpenReport();
+        await ShotSettle(300);
+        Say("a second open: one panel", ReportOpen && Panels() == 1);
+        CloseReport();
+        Say("closed after it", !ReportOpen && Panels() == 0);
+        _reportWords = "";
+        return lines;
+    }
+
+    /// <summary>The card's Try again after the player dropped the failed line: it waits again and goes in, the card goes.</summary>
+    async Task<string> TryAgainCheckAsync(string id, int asked)
+    {
+        _pending.Remove(id);
+        UpdatePendingUi();
+        Time("card: try again", () => HelpPress(_problemCard!, "problem.retry"));
+        for (int i = 0; i < 200 && (_applying || _problemCard!.Visibility == Visibility.Visible); i++) await Task.Delay(100);
+        await ShotSettle(300);
+        bool ok = _problemCard!.Visibility != Visibility.Visible && _active.TryGetValue(id, out var now) && now == asked && !_pending.ContainsKey(id);
+        return $"{(ok ? "PASS" : "FAIL")}  Try again after the line was dropped: the change is in and the card is gone";
+    }
+
     /// <summary>One Apply that really fails: every file of the sandbox game is held open, so the first one it reads or
     /// writes is "used by another program".</summary>
-    async Task ShotFailedApplyAsync()
+    async Task<(string Id, int Asked)> ShotFailedApplyAsync()
     {
         var pick = _catalog?.Groups.SelectMany(g => g.Presets.Select((p, i) => (g, p, i)))
             .FirstOrDefault(x => x.i != x.g.Vanilla && !x.p.Disabled && _cards.ContainsKey(x.g.Id) && (!_active.TryGetValue(x.g.Id, out var now) || now != x.i));
@@ -85,6 +139,7 @@ public partial class MainWindow
             await ApplyPendingAsync(new Dictionary<string, int> { [group.Id] = chosen.i }, new List<ExtraEdit>(), false);
         }
         finally { foreach (var s in held) s.Dispose(); }
+        return (group.Id, chosen.i);
     }
 
     /// <summary>Opens the report by one way in, takes the whole text from the preview, closes it.</summary>

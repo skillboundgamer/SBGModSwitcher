@@ -294,7 +294,7 @@
                       <Button x:Name="KratosHookOff" AutomationProperties.AutomationId="home.other.hookOff" Style="{StaticResource ThBtnSm}" Content="Turn off our Kratos hook" Visibility="Collapsed" Margin="0,0,8,0"
                               Click="KratosHookOff_Click" ToolTip="Takes our hook files out; the other mod's files stay as they are"/>
                       <Button Style="{StaticResource ThBtnSm}" Content="Copy diagnostic info" Click="CopyBugReport_Click" AutomationProperties.AutomationId="home.other.copy"
-                              ToolTip="Versions, game folder, loader, active mods and the last activity lines, ready to paste"/>
+                              ToolTip="Makes a report you can read first, then copy: no folders, no names"/>
                     </WrapPanel>
                   </StackPanel>
                 </Border>
@@ -329,7 +329,7 @@
                   <Button x:Name="GuideButton" AutomationProperties.AutomationId="settings.guide" Style="{StaticResource Btn}" Content="Guide" Margin="0,0,8,6" Click="ShowGuide_Click"
                           ToolTip="The first-start guide: game folder, mod loader, first mod"/>
                   <Button Style="{StaticResource Btn}" Content="Copy bug report" AutomationProperties.AutomationId="settings.copyReport" Margin="0,0,8,6" Click="CopyBugReport_Click"
-                          ToolTip="Version, game folder, active mods and the last 50 activity lines, ready to paste"/>
+                          ToolTip="Makes a report you can read first, then copy: no folders, no names"/>
                   <Button Style="{StaticResource Btn}" Content="Settings folder" Margin="0,0,8,6" Click="OpenSettingsDir_Click" AutomationProperties.AutomationId="settings.dataFolder"
                           ToolTip="Where this app keeps its settings"/>
                 </WrapPanel>

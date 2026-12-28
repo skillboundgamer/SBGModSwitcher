@@ -80,7 +80,7 @@ public partial class MainWindow
         Grid.SetRowSpan(_report, 2);
         Grid.SetColumnSpan(_report, 2);
         _report.PreviewKeyDown += ReportKeys;
-        ((Grid)Confirm.Parent).Children.Add(_report);
+        Root.Children.Add(_report);
         ReportStep1();
     }
 
