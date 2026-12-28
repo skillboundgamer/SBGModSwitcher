@@ -184,11 +184,14 @@ public sealed partial class ModMatcher
     Dictionary<string, string>? _vanilla;
 
     /// <summary>Is the game file still the game's own? null = no hash known for it.</summary>
-    internal bool? IsGameOriginal(string rel)
+    internal bool? IsGameOriginal(string rel) => IsGameOriginal(rel, Path.Combine(_game, rel));
+
+    /// <summary>The same for a copy of it (the saved original).</summary>
+    internal bool? IsGameOriginal(string rel, string path)
     {
         var map = _vanilla ??= LoadVanilla();     // a race only builds the same map twice
         if (!map.TryGetValue(rel, out var want)) return null;
-        var f = new FileInfo(Path.Combine(_game, rel));
+        var f = new FileInfo(path);
         return f.Exists && UnpackedSha(f) == want;
     }
 

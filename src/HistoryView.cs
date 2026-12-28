@@ -22,6 +22,14 @@ public static class History
     static readonly Regex Installed = new(@"^installed (?<t>.+?) (?<v>\d[\w.\-]*) \([^()]*(?:\([^()]*\)[^()]*)*\)$", RegexOptions.Compiled);
     static readonly Regex Removed = new(@"^removed (?<t>.+?) (?<v>\d[\w.\-]*)(?: \(a mod was left as it was\))?$", RegexOptions.Compiled);
 
+    static readonly Regex Unchanged = new(@"^\S.*? -> .+: no change$", RegexOptions.Compiled);
+    // the other lines the Apply list can end with: the loadout, the loaders and the settings of GoWR MIO
+    static readonly Regex OtherResult = new(@"^(?:Kratos loadout: |(?:SBG|Loadout) loader(?: removed|: remove FAILED|: not removed)|Script loader(?: is in|: turn on FAILED)|GoWR MIO(?: restore FAILED)?: )", RegexOptions.Compiled);
+
+    /// <summary>Is this how one change of an Apply ended (done, no change, failed)? text = an Activity line without its time.</summary>
+    public static bool IsApplyResult(string text) =>
+        text.Length > 0 && text[0] != ' ' && (Failed.IsMatch(text) || Applied.IsMatch(text) || Tweaked.IsMatch(text) || Unchanged.IsMatch(text) || OtherResult.IsMatch(text));
+
     /// <summary>Newest first. isOff(mod name, option) = that option is the mod's "not in the game" one.</summary>
     public static List<HistoryEntry> Read(IEnumerable<string> lines, Func<string, string, bool> isOff)
     {
