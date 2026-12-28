@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace ModSwitcher2;
 
-public enum MotionLevel { Full, Calm, Lite, Still }
+public enum MotionLevel { Full, Lite, Still }
 
 /// <summary>
 /// The one owner of every animation in the app. Endless motion runs on one shared beat of 30 a second, and only while the
@@ -33,7 +33,7 @@ public static class Motion
     const bool AsFront = false;
 #endif
 
-    /// <summary>Full (the player reads "Living"): all. Calm: only the picture on Home. Lite: the picture stands and nothing is endless,
+    /// <summary>Full (the player reads "Living"): all. Lite: the picture stands and nothing is endless,
     /// short ones stay. Still: nothing; no button for it, it is what Windows' own switch asks for.</summary>
     public static MotionLevel Level { get => _level; set { if (_level != value) { _level = value; Check(true); } } }
     /// <summary>Short moves that end by themselves: a card under the mouse, a page that fades in.</summary>

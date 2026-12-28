@@ -31,14 +31,25 @@ public partial class MainWindow
         string title, sub = "", tone = "Ok";
         string? link = null;
         _heroAction = null;
-        if (p is { } q)
+        var loader = folder ? LoaderNow() : null;
+        string? extra = null;
+        if (p is { Loader: true } && loader != null)
+        {
+            title = p.Text;
+            sub = SubOf(loader);
+            extra = loader.Extra;
+            tone = p.Tone;
+            // a soft state keeps Play: its button is a small link. A hard one is the big button (UpdatePlay)
+            if (loader.Main == null) { link = "Show me how"; _heroAction = () => ShowGuide(1); }
+            else if (loader.Soft && loader.Enabled) { link = loader.Main; _heroAction = LoaderAction(loader.Id, false); }
+        }
+        else if (p is { } q)
         {
             int cut = q.Text.IndexOf(": ", StringComparison.Ordinal);
             title = cut > 0 ? q.Text[..cut] : q.Text;
             sub = cut > 0 ? q.Text[(cut + 2)..].Trim() : "";
             tone = q.Tone;
-            // the big button does it for these two; a small link beside the text would say the same thing twice
-            if (folder && !(q.Loader && _loaderState is { Button: not null, Enabled: true })) { link = q.Action; _heroAction = q.OnAction; }
+            if (folder) { link = q.Action; _heroAction = q.OnAction; }
         }
         else if (folder && _loaderState == null) { title = "Checking your game…"; tone = "Dim"; }
         else if (_loaderWait.Count > 0 && _ldr is { Present: false } && !_extra.ContainsKey("loaderon"))
@@ -49,6 +60,11 @@ public partial class MainWindow
         }
         else title = "Ready to play";
         if (!folder && _startError == null && _saveError == null) sub = "It is the folder with GoWR.exe in it.";
+        bool working = _loaderBusy && _loaderWords.Length > 0;
+        if (working) { sub = _loaderWords + ". Do not start the game now."; extra = null; }
+        HomeLoaderExtraText.Text = extra ?? "";
+        HomeLoaderExtra.Visibility = Show(extra != null);
+        LoaderBar(HomeLoaderBar, working);
 
         HeroTitle.Text = title;
         HeroDot.Fill = Brush(tone);
@@ -57,10 +73,12 @@ public partial class MainWindow
         HeroAction.Content = link;
         HeroAction.Visibility = Show(link != null);
 
-        FolderLine.Visibility = FactsLine.Visibility = Show(folder);
+        FolderLine.Visibility = Show(folder);
+        FactsLine.Visibility = Show(folder && loader is not { Soft: false, Main: not null });
         FolderValue.Text = folder ? game : "";
         FolderValue.ToolTip = folder ? game : null;
-        bool on = _loaderState is { Ok: true };
+        bool on = _loaderState is { Ok: true } && loader == null;
+        LoaderFact.Text = on ? LoaderRanLine() : "";
         LoaderFact.Visibility = Show(on);
         GameVerTitle.Text = _ldr == null ? "" : _ldr.ExeVersion is { } v ? "Game " + v : "Game version not found";
         FactsSep.Visibility = Show(on && GameVerTitle.Text.Length > 0);
@@ -72,10 +90,23 @@ public partial class MainWindow
 
     void UpdatePlay(bool folder)
     {
+        var loader = folder ? LoaderNow() : null;
+        var hard = loader is { Soft: false, Main: not null } ? loader : null;
+        _homeSecondRun = null;
+        string? second = null;
         if (!folder) Set("Set the game folder", "IcFolder", true, () => Browse_Click(this, new RoutedEventArgs()));
-        else if (_loaderState is { Ok: false, Button: { } name } l) Set(_loaderBusy ? "Working…" : name, "IcPlug", l.Enabled && !_loaderBusy, () => _ = GuideInstallLoaderAsync(_settings.GamePath!));
+        // Repair writes the loader files, or they are not read yet: the game must not start in between
+        else if (_repairing || _loaderReading && _loaderState == null) Set("Play", "IcPlay", false, null);
+        else if (hard != null)
+        {
+            Set(hard.Main!, LoaderButtonIcon(hard), hard.Enabled && !_loaderBusy, LoaderAction(hard.Id, false));
+            if (!_loaderBusy && hard.Second != null) { second = hard.Second; _homeSecondRun = LoaderAction(hard.Id, true); }
+        }
         else if (_gameRunning == true) Set("Running", null, false, null);
-        else Set("Play", "IcPlay", true, PlayGame);
+        else Set("Play", "IcPlay", !_loaderBusy, PlayGame);
+        HomeSecond.Content = second;
+        HomeSecond.IsEnabled = hard is { SecondEnabled: true };
+        HomeSecond.Visibility = Show(second != null);
 
         void Set(string text, string? icon, bool enabled, Action? run)
         {
@@ -101,7 +132,7 @@ public partial class MainWindow
     async void PlayGame()
     {
         var game = _settings.GamePath;
-        if (!GameLocator.IsGameDir(game)) return;
+        if (!GameLocator.IsGameDir(game) || _repairing) return;
         try
         {
             var how = await Task.Run(() => GameStart.Run(game!));
@@ -264,7 +295,9 @@ public partial class MainWindow
         HeroTitle.MaxWidth = wide - 40 - (HeroAction.IsVisible ? 130 : 0);
         FolderValue.MaxWidth = wide - 70;
         HeroSub.MaxWidth = wide;
-        PlayButton.Height = small ? 56 : 66;
+        HomeLoaderExtraText.MaxWidth = wide - 30;
+        LoaderFact.MaxWidth = wide - 130;
+        PlayButton.Height = HomeSecond.Height = small ? 56 : 66;
         PlayButton.MinWidth = small ? 196 : 236;
         PlayText.Size = PlayText.Tag is true ? (small ? 21 : 25) : small ? 16 : 18;
         // the Apply bar lies at the bottom: the chips move up so both can be seen

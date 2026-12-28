@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace ModSwitcher2;
@@ -21,6 +22,8 @@ public sealed class PackManifest
     public const long MaxZipBytes = 50L * 1024 * 1024;      // the Tyr pack is well under 1 MB
     public const long MaxUnpackedBytes = 200L * 1024 * 1024;
     public const int MaxEntries = 4000;
+    public const int MaxJsonBytes = 2 * 1024 * 1024;        // pack.json and mods.json, unpacked
+    public const int MaxSummary = 90;
     static readonly string[] AllowedExt = { ".json", ".recipe", ".lua", ".txt", ".md", ".patch" };   // .patch: a "waistpatch" step's data (2.0.11)
     static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -37,6 +40,13 @@ public sealed class PackManifest
 
     /// <summary>Every game file a preset of the pack may write or delete, by mod, sorted (the preview list).</summary>
     public IReadOnlyList<PackGameFile> GameFiles { get; }
+
+    /// <summary>pack.json "channel": "test" = a test build (never ticked by itself); "" else.</summary>
+    public string Channel { get; private init; } = "";
+    /// <summary>pack.json "summary": one line for the list, at most <see cref="MaxSummary"/> characters; "" = none.</summary>
+    public string Summary { get; private init; } = "";
+    /// <summary>The size of the unpacked files (0 for an installed folder).</summary>
+    public long UnpackedBytes { get; private init; }
 
     PackManifest(Edition info, ModCatalog cat)
     {
@@ -70,9 +80,24 @@ public sealed class PackManifest
     {
         var fi = new FileInfo(zipPath);
         if (!fi.Exists) throw new PackError("The file is gone: " + zipPath);
-        if (fi.Length > MaxZipBytes) throw new PackError($"Too big for a mod pack ({fi.Length / 1048576} MB, the limit is {MaxZipBytes / 1048576} MB).");
+        TooBig(fi.Length);
+        FileStream file;
+        try { file = File.OpenRead(zipPath); }
+        catch (IOException) { throw new PackError("This is not a zip file (or it is damaged)."); }
+        using (file) return FromStream(file, fi.Length, app);
+    }
+
+    static void TooBig(long length)
+    {
+        if (length > MaxZipBytes) throw new PackError($"Too big for a mod pack ({length / 1048576} MB, the limit is {MaxZipBytes / 1048576} MB).");
+    }
+
+    /// <summary>The same check for a zip that is already open (a zip inside another zip, read into memory).</summary>
+    public static PackManifest FromStream(Stream stream, long length, Version app)
+    {
+        TooBig(length);
         ZipArchive zip;
-        try { zip = ZipFile.OpenRead(zipPath); }
+        try { zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true); }
         catch (Exception ex) when (ex is InvalidDataException or IOException) { throw new PackError("This is not a zip file (or it is damaged)."); }
         using (zip)
         {
@@ -90,7 +115,7 @@ public sealed class PackManifest
             var packEntry = zip.GetEntry(FileName) ?? throw new PackError("Not a mod pack: pack.json is missing at the top of the zip.");
             var modsEntry = zip.Entries.FirstOrDefault(x => SafeName(x.FullName) is { } r && r.Equals(ModsJson, StringComparison.OrdinalIgnoreCase))
                             ?? throw new PackError("Not a mod pack: switcher2/mods.json is missing.");
-            return Parse(ReadText(packEntry), ReadText(modsEntry), app);
+            return Parse(ReadText(packEntry), ReadText(modsEntry), app, total);
         }
     }
 
@@ -104,7 +129,7 @@ public sealed class PackManifest
             modsText = File.ReadAllText(Path.Combine(root, ModsJson));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new PackError($"{Path.GetFileName(root)}: {ex.Message}"); }
-        return Parse(packText, modsText, app);
+        return Parse(packText, modsText, app, 0);
     }
 
     /// <summary>Only pack.json of an installed folder (the pack list): id, title, version. Throws PackError.</summary>
@@ -120,7 +145,7 @@ public sealed class PackManifest
 
     const string ModsJson = @"switcher2\mods.json";
 
-    static PackManifest Parse(string packText, string modsText, Version app)
+    static PackManifest Parse(string packText, string modsText, Version app, long unpacked)
     {
         Edition info;
         ModCatalog cat;
@@ -133,7 +158,27 @@ public sealed class PackManifest
         catch (Exception ex) when (ex is not PackError) { throw new PackError("pack.json or mods.json is broken: " + ex.Message); }
         CheckInfo(info, app);
         CheckSteps(cat);
-        return new PackManifest(info, cat);
+        var (channel, summary) = Extras(packText);
+        return new PackManifest(info, cat) { Channel = channel, Summary = summary, UnpackedBytes = unpacked };
+    }
+
+    /// <summary>The two optional fields of pack.json that only the list reads (Edition.cs ignores them).</summary>
+    static (string Channel, string Summary) Extras(string packText)
+    {
+        using var doc = JsonDocument.Parse(packText, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
+        string channel = "", summary = "";
+        foreach (var f in doc.RootElement.EnumerateObject())
+        {
+            if (f.Value.ValueKind != JsonValueKind.String) continue;
+            var v = (f.Value.GetString() ?? "").Trim();
+            if (f.Name.Equals("channel", StringComparison.OrdinalIgnoreCase)) channel = v.Equals("test", StringComparison.OrdinalIgnoreCase) ? "test" : "";
+            else if (f.Name.Equals("summary", StringComparison.OrdinalIgnoreCase))
+            {
+                var line = string.Join(' ', v.Split(new[] { '\r', '\n', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries));
+                summary = line.Length > MaxSummary ? line[..MaxSummary] : line;
+            }
+        }
+        return (channel, summary);
     }
 
     /// <summary>No group id that another installed pack uses (<paramref name="taken"/>: group id -> (pack id, title));
@@ -154,6 +199,7 @@ public sealed class PackManifest
             if (Norm(need) > Norm(app))
                 throw new PackError($"{info.Title} needs {Brand.Name} {info.NeedsSwitcher} or newer. You have {app.ToString(3)}: get the new version first.");
         }
+        LoaderParts.CheckPack(info);
     }
 
     /// <summary>The step kinds of mods.json with their item count, and which items are game paths / pack files (Apply.cs).</summary>
@@ -206,9 +252,23 @@ public sealed class PackManifest
 
     static Version Norm(Version v) => new(v.Major, Math.Max(v.Minor, 0), Math.Max(v.Build, 0));
 
+    /// <summary>A text entry, never more than <see cref="MaxJsonBytes"/> (the size in the zip's list can lie).</summary>
     static string ReadText(ZipArchiveEntry e)
     {
-        using var r = new StreamReader(e.Open());
+        var tooBig = $"{e.FullName} in the zip is too big (the limit is {MaxJsonBytes / 1048576} MB).";
+        if (e.Length > MaxJsonBytes) throw new PackError(tooBig);
+        var ms = new MemoryStream();
+        using (var s = e.Open())
+        {
+            var buffer = new byte[81920];
+            for (int n; (n = s.Read(buffer, 0, buffer.Length)) > 0;)
+            {
+                ms.Write(buffer, 0, n);
+                if (ms.Length > MaxJsonBytes) throw new PackError(tooBig);
+            }
+        }
+        ms.Position = 0;
+        using var r = new StreamReader(ms);
         return r.ReadToEnd();
     }
 

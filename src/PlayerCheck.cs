@@ -1,8 +1,11 @@
 #if SBG_DEV
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace ModSwitcher2;
 
@@ -52,16 +55,17 @@ public partial class App
 /// APPDATA holds a settings.json whose GamePath is a SANDBOX game folder with a file sbg_sandbox.txt (else the mode refuses
 /// to run). The window opens off screen in pack mode (SBG_PACKS_ONLY=1, no dev data root) like a player's app.
 /// STEPS = one step per line: loader-on (the Overview button's handler), apply (Apply, no confirm box), update on / update off
-/// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle).
+/// (the Settings switch), refresh (the Refresh button), loader-remove (the loader card's Remove), wait (idle), guide (opens it at step 1),
+/// guide-last (its last step), guide-next, guide-skip (its buttons), game-look (the watcher looks for the game).
 /// Clicks on the window's own buttons (a button that is not on screen or is greyed is an error, as for a player):
 ///   preset GROUP N       opens the mod's tab and clicks preset N of its card
-///   click ID             the button with this automation id (PcClickable: Apply, Review, discard, restore all, loader links)
+///   click ID             the button with this automation id (PcClickable: Apply, the list, Undo, restore all, loader links)
 ///   click-as ID TEXT     the same, with the button's text changed to TEXT first: a click must not depend on the words
 /// After "start" and after each step, OUT gets key TAB value lines: packmode, dataroot, toast (all toasts since the last
 /// step, joined by " || "), staged, overview, loader (card value | link), need (the needs-the-loader banner or "-"),
 /// log (activity lines since the last step), other (the note about another mod loader), update, files,
 /// clicked (id | text of the button a click step pressed), dll (the loader card's second link), cards (group=preset on disk,
-/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar), review (the open Review box), guide (open or -).
+/// ">N" = preset N picked, not applied), look (motion now | saved | tip of the title bar icon | text in Settings | its "i" | the photo), half (cards that read Custom: pill tooltip / amber line), bar (the Apply bar's count), changes (the count and the list's words), list (open or closed), result (the line after Apply), guide (open or -), guidestep (its steps | the step shown | the texts of the step, * = the picked card).
 /// Only APPDATA and the sandbox game are written (by Apply).
 /// </summary>
 public partial class MainWindow
@@ -80,9 +84,10 @@ public partial class MainWindow
     /// nothing that can change the game folder.</summary>
     static readonly string[] PcClickable =
     {
-        "nav.home", "apply.go", "apply.discard", "review.apply", "review.cancel", "home.restoreAll",
+        "nav.home", "apply.go", "apply.discard", "apply.list.toggle", "apply.result.close", "home.restoreAll",
         "home.loader.link", "home.loader.dll", "home.need.turnOn",
-        "top.living", "settings.motion.full", "settings.motion.calm", "settings.motion.lite",
+        "top.living", "settings.motion.full", "settings.motion.lite",
+        "guide.look.living", "guide.look.lite",
     };
 
     static DependencyObject? PcFind(DependencyObject root, string id)
@@ -174,6 +179,12 @@ public partial class MainWindow
                     case "wait": break;
                     case "refresh": Refresh_Click(this, new RoutedEventArgs()); break;
                     case "loader-remove": StageLoaderRemove(); break;
+                    case "guide": ShowGuide(); break;                  // the start of the app opens it like this
+                    case "guide-last": GuideGo(99, 1); break;
+                    case "guide-next": PcClick(_guideFoot!.Children.OfType<Button>().Last(), "guide next"); break;   // Next or Finish
+                    case "guide-skip": PcClick(_guideFoot!.Children.OfType<Button>().First(), "guide skip"); break;
+                    case "game-look": await CheckGameAsync(); break;   // the watcher's look at the running programs
+                    case "dialog-keys": await PcDialogKeys(); break;
 #if !SBG_NEXUS
                     case "update on": _updSwitch.IsChecked = true; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
                     case "update off": _updSwitch.IsChecked = false; _updSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
@@ -201,13 +212,49 @@ public partial class MainWindow
     bool PcUpdateChecking => _updChecked && _updLast == null && _settings.CheckUpdates;
 #endif
 
+    /// <summary>Opens a real question and a real loader panel and works each with the keyboard: close the window (must not
+    /// close), Tab from the safe button, Enter.</summary>
+    async Task PcDialogKeys()
+    {
+        static string Focused() => Keyboard.FocusedElement is DependencyObject d ? AutomationProperties.GetAutomationId(d) : "-";
+        void Press(Key key) => InputManager.Current.ProcessInput(
+            new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent });
+        var panels = new (string Name, Func<string> Open)[]
+        {
+            ("ask", () => Ask("Test question", "Tab, then Enter.", "Yes", "No") ? "yes" : "no"),
+            ("loader", () => LoaderPanel("Test panel", "test", 520, (_, _) => { },
+                                         new PanelButton("no", "No", "Btn"), new PanelButton("yes", "Yes", "BtnPri")) ?? "none"),
+        };
+        foreach (var (name, open) in panels)
+        {
+            string first = "-", second = "-";
+            bool stayed = false;
+            var keys = Dispatcher.InvokeAsync(async () =>   // runs inside the panel's own message loop
+            {
+                await Task.Delay(300);
+                Close();
+                stayed = DialogOpen && IsLoaded;
+                first = Focused();
+                Press(Key.Tab);
+                await Task.Delay(100);
+                second = Focused();
+                Press(Key.Enter);
+                await Task.Delay(300);
+                if (DialogOpen) Press(Key.Escape);   // never leave the test window waiting
+            }, DispatcherPriority.ApplicationIdle);
+            var said = open();
+            await await keys;   // its last look (the Esc) must not reach the next panel
+            PlayerCheckNotes.Add($"dialog-{name}\t{first} > {second} > {said}, window stayed={stayed}");
+        }
+    }
+
     async Task PcSettle()
     {
         await Idle();
-        for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy); i++) await Task.Delay(100);
-        if (_modChecking || _otherLoaderBusy) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
+        for (int i = 0; i < 100 && (_modChecking || _otherLoaderBusy || _proofReading); i++) await Task.Delay(100);
+        if (_modChecking || _otherLoaderBusy || _proofReading) PlayerCheckNotes.Add("timeout\tthe mod / other loader check did not end in 10 s");
         // a click starts Apply or Restore all and returns at once: wait until it is through
-        bool Writing() => _restoring || _reviewOpen && Confirm.Visibility != Visibility.Visible;
+        bool Writing() => _restoring || _applying;
         for (int i = 0; i < 300 && Writing(); i++) await Task.Delay(100);
         if (Writing()) PlayerCheckNotes.Add("timeout\tApply or Restore all did not end in 30 s");
         await Task.Delay(250);
@@ -241,11 +288,17 @@ public partial class MainWindow
             $"{k}={(_active.TryGetValue(k, out var on) ? on : -1)}" + (_pending.TryGetValue(k, out var pick) ? $">{pick}" : ""))));
         o.Add("half\t" + string.Join(" | ", _cards.Values.Where(c => c.CustomPill.Visibility == Visibility.Visible)
             .Select(c => $"{c.Group.Id}: {c.CustomPill.ToolTip} / {c.WarnLine.Text}").OrderBy(x => x, StringComparer.Ordinal)));
-        o.Add("bar\t" + (ApplyBar.Visibility == Visibility.Visible ? ApplyBarText.Text : "-"));
-        o.Add("review\t" + (Confirm.Visibility == Visibility.Visible
-            ? ConfirmTitle.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ConfirmRows).Select(x => x.Text)) : "-"));
+        bool waiting = ApplyBar.Visibility == Visibility.Visible && ApplyFoot.Visibility == Visibility.Visible;
+        o.Add("bar\t" + (waiting ? ApplyBarText.Text : "-"));
+        // the lines Apply will write, also while the list is closed
+        o.Add("changes\t" + (waiting ? ApplyBarText.Text + " | " + string.Join(" | ", FindAll<TextBlock>(ApplyList).Select(x => x.Text)) : "-"));
+        o.Add("list\t" + (waiting ? ApplyListBox.Visibility == Visibility.Visible ? "open" : "closed" : "-"));
+        o.Add("result\t" + (ApplyBar.Visibility == Visibility.Visible && ApplyDone.Visibility == Visibility.Visible
+            ? ApplyResultText.Text + " | " + ApplyResultSub.Text : "-"));
         o.Add("look\t" + string.Join(" | ", Motion.Level, _settings.Motion, LivingButton.ToolTip, _motionText?.Text, _motionInfo?.ToolTip, Art.State));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? "open" : "-"));
+        o.Add("guidestep\t" + (GuideOverlay.Visibility == Visibility.Visible && _guideBody?.Child is { } at
+            ? string.Join(", ", _guideSteps) + " | " + _guideSteps[_guideStep] + " | " + string.Join(" | ", FindAll<TextBlock>(at).Select(x => x.Text)) + " | " + GuideLookState() : "-"));
     }
 }
 #endif

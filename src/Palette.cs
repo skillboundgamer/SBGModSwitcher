@@ -83,6 +83,8 @@ public sealed class Palette : INotifyPropertyChanged
             // sidebar, title bar and the chips on Home: black glass over the photo
             ["SideFrom"] = Alpha(black, 0.72), ["SideTo"] = Alpha(black, 0.52), ["SideNow"] = Alpha(black, 0.30), ["HeadFrom"] = Alpha(black, 0.60), ["Clear"] = Alpha(black, 0),
             ["Chip"] = chip, ["ChipGlass"] = Alpha(chip, 0.80), ["ChipClear"] = Alpha(chip, 0),
+            // the name cut into the plate of a stone card: part of the picture, the same in every theme
+            ["Stone"] = Argb(0xFFECD8A8),
         };
     }
 

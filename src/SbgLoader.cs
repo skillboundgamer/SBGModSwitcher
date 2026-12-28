@@ -21,13 +21,38 @@ public static class SbgLoader
     /// <summary>The answers of <see cref="Effective"/> (tools/loaderctl.py status EFFECTIVE gives the same kinds).</summary>
     public const string None = "none", Mio = "mio", OtherLoader = "other", Unknown = "unknown", Sbg = "sbg";
 
-    /// <summary>The winmm.dll beside GoWR.exe: none / other / mio / unknown (as loaderctl.py winmm_kind, by the size).</summary>
+    /// <summary>The builds of GoWR MIO this app knows (size, sha256 of winmm.dll). Only these are ever moved out of the game.</summary>
+    static readonly (long Bytes, string Sha)[] MioBuilds =
+    {
+        (GameLocator.MioWinmmBytes, "bc721ba5b82d27b4421cb9f7129c39ad98c9e3fec7ba2553bd60bb138b0d8fd4"),
+    };
+
+    /// <summary>The winmm.dll beside GoWR.exe: none / other / mio / unknown. GoWR MIO = size and checksum; the checksum is read once per file.</summary>
     public static string WinmmKind(string gameRoot)
     {
         var f = new FileInfo(Path.Combine(gameRoot, "winmm.dll"));
         if (!f.Exists) return None;
         if (f.Length == OtherLoaderMarks.WinmmBytes) return OtherLoader;
-        return f.Length == GameLocator.MioWinmmBytes ? Mio : Unknown;
+        return IsMio(f) ? Mio : Unknown;
+    }
+
+    static (string Path, long Len, DateTime Time, bool Mio)? _winmm;
+
+    static bool IsMio(FileInfo f)
+    {
+        if (!MioBuilds.Any(b => b.Bytes == f.Length)) return false;
+        try
+        {
+            lock (Gate) if (_winmm is { } s && s.Path == f.FullName && s.Len == f.Length && s.Time == f.LastWriteTimeUtc) return s.Mio;
+            var sha = Loader.Sha(File.ReadAllBytes(f.FullName));
+            bool mio = MioBuilds.Any(b => b.Bytes == f.Length && b.Sha == sha);
+#if SBG_DEV
+            mio |= Environment.GetEnvironmentVariable("SBG_TEST_MIO_SHA") is { Length: 64 } test && test.Equals(sha, StringComparison.OrdinalIgnoreCase);   // tests: a stand-in file
+#endif
+            lock (Gate) _winmm = (f.FullName, f.Length, f.LastWriteTimeUtc, mio);
+            return mio;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>The loader that runs the scripts in this game folder: none / mio / other / unknown / sbg.</summary>

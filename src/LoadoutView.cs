@@ -1,10 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Media;
 
 namespace ModSwitcher2;
 
-/// <summary>The "Kratos loadout" card on the Valhalla tab: glyphs, stat glyphs, runic attacks, relic.</summary>
+/// <summary>The Kratos loadout: glyphs, stat glyphs, runic attacks, relic. On the Valhalla tab it is a stone card like
+/// the other mods (here); "Edit loadout" opens the editor, a page of its own (LoadoutEditor.cs).</summary>
 public partial class MainWindow
 {
     List<LoadoutItem> _loItems = new();
@@ -16,9 +19,10 @@ public partial class MainWindow
     bool _loFilling;                // true while the controls are filled from the file (no "changed" events)
 
     ItemsControl _loList = null!;   // virtualized: only the rows in view are laid out (LoNewList, LoadoutRows.cs)
-    WrapPanel _loChosen = null!, _loKinds = null!;
+    Panel _loKinds = null!;
+    WrapPanel _loChosen = null!;
     TextBlock _loCount = null!, _loHint = null!;
-    StackPanel _loVer = null!;      // the plug-in version line under the counters
+    StackPanel _loVer = null!;      // the plug-in version line on the card
     LoadoutCode? _loCode;
     string? _loCodeSkip, _loCodeErr; // the stale state the player dropped from the Apply list; the last read error logged
     bool LoCodeDiffers => _loCode is { AppExists: true, Game: not null, Same: false };
@@ -30,132 +34,92 @@ public partial class MainWindow
     void LoDropEdits()
     {
         if (LoCodeStale) _loCodeSkip = LoCodeKey;
-        LoadLoadoutFromDisk();
+        if (GameLocator.IsGameDir(_settings.GamePath)) { LoadLoadoutFromDisk(); return; }
+        if (_loList == null) return;
+        LoShowSaved();          // no game folder: back to what the card last showed
+        LoUpdateState();
     }
     TextBox _loSearch = null!;
-    CheckBox _loSwitch = null!;
-    Border _loEdited = null!;
+    CheckBox _loSwitch = null!;     // the card's switch; the editor's own one is bound to it
     readonly Dictionary<string, ComboBox> _loCombos = new();
+    ResourceDictionary _loLook = null!;   // LoadoutStyles.xaml: the controls of the editor and of the Tweaks panels
+
+    ResourceDictionary LoLook() => _loLook ??= new ResourceDictionary { Source = new Uri("pack://application:,,,/LoadoutStyles.xaml") };
 
     void BuildLoadoutCard()
     {
         if (_dataRoot == null) return;
         _loItems = CurrentItems();   // may be empty on a first start: the list is built in the background (8b)
 
-        var root = new Border { Style = (Style)FindResource("CardBox"), Width = 1036 };
-        var body = new StackPanel();
-        root.Child = body;
+        var tile = BuildLoadoutTile();
+        BuildLoadoutEditor();        // LoadoutEditor.cs
 
-        // header: icon, title, counters | badge, on/off, Apply
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        // no Apply button of its own: unsaved picks are one row of the shared Apply list (Pending.cs)
-        _loEdited = EditedPill();
-        DockPanel.SetDock(_loEdited, Dock.Right);
-        head.Children.Add(_loEdited);
-        _loSwitch = new CheckBox { Style = (Style)FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 16, 0),
+        _loadoutRoot = tile;   // packs hide it when the last loadout pack goes (PacksView.cs)
+        ViewValhalla.Children.Add(tile);
+        FillLoKinds();
+        LoShowCounts();
+        LoadLoadoutFromDisk();
+    }
+
+    /// <summary>The stone card: picture, state and switch, "Edit loadout", one line about the build and the two lines
+    /// about the plug-in and the script loader.</summary>
+    Border BuildLoadoutTile()
+    {
+        var col = new StackPanel();
+        _loStone = new StoneCard(Pics.Card("tyr", "loadout", "valhalla", out _), "Loadout", null)
+        {
+            ToolTip = "Valhalla: Kratos' glyphs, runic attacks and relic\nNo restart: picked up in ~2 s",
+            Background = Brushes.Transparent,   // the tooltip works on the whole card
+        };
+        col.Children.Add(_loStone);
+
+        var foot = new StackPanel { Margin = new Thickness(8, 10, 8, 0) };
+        var main = new DockPanel { MinHeight = 34 };
+        _loSwitch = new CheckBox { Style = (Style)FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center,
                                    ToolTip = "On: this loadout. Off: the game's own loadout (glyphs given here are taken out again)" };
         _loSwitch.Checked += (_, _) => LoChanged();
         _loSwitch.Unchecked += (_, _) => LoChanged();
+        // the shared switch style has no greyed look, so it is dimmed here while the game cannot run the loadout
+        _loSwitch.IsEnabledChanged += (_, _) => _loSwitch.Opacity = _loSwitch.IsEnabled ? 1 : .45;
+        System.Windows.Automation.AutomationProperties.SetName(_loSwitch, "Kratos loadout");
         DockPanel.SetDock(_loSwitch, Dock.Right);
-        head.Children.Add(_loSwitch);
-        var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), Background = Brush("OkBg"),
-                                 Child = IconPath("IcBolt", "Ok", 0.65), ToolTip = "No restart: picked up in ~2 s", VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(badge, Dock.Right);
-        head.Children.Add(badge);
-        head.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath("IcShield", "Acc", 1),
-                                       ToolTip = "Valhalla: Kratos' glyphs, runic attacks and relic" });
-        var titles = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock { Text = "Kratos loadout", FontSize = 15, FontWeight = FontWeights.SemiBold });
-        _loCount = new TextBlock { Foreground = Brush("Dim"), FontSize = 12 };
-        titles.Children.Add(_loCount);
-        BuildBreachingBox(titles);   // LoadoutBreaching.cs
-        _loVer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0), Background = Brushes.Transparent };
-        titles.Children.Add(_loVer);
-        _loLoader = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0), Background = Brushes.Transparent };
-        titles.Children.Add(_loLoader);
-        head.Children.Add(titles);
-        body.Children.Add(head);
+        main.Children.Add(_loSwitch);
+        _loState = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        main.Children.Add(_loState);
+        foot.Children.Add(main);
 
-        var cols = new Grid();
-        cols.ColumnDefinitions.Add(new ColumnDefinition());
-        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-        cols.ColumnDefinitions.Add(new ColumnDefinition());
-        body.Children.Add(cols);
+        var words = new StackPanel { Orientation = Orientation.Horizontal };
+        var pen = IconPath("IcPen", "Txt", 0.65);
+        pen.Margin = new Thickness(0, -4, 8, -4);
+        words.Children.Add(pen);
+        words.Children.Add(new TextBlock { Text = "Edit loadout", VerticalAlignment = VerticalAlignment.Center });
+        var edit = new Button { Style = (Style)FindResource("Btn"), Content = words, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 2, 0, 6) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(edit, "loadout.edit");
+        System.Windows.Automation.AutomationProperties.SetName(edit, "Edit loadout");
+        edit.Click += (_, _) => LoOpenEditor();
+        foot.Children.Add(edit);
+        _loEditButton = edit;
 
-        // left: search, kind filter, item list
-        var left = new StackPanel();
-        cols.Children.Add(left);
-        var searchGrid = new Grid();
-        _loSearch = new TextBox { ToolTip = "Search by name or effect" };
-        _loHint = new TextBlock { Text = "Search glyphs…", Foreground = Brush("Dim"), Margin = new Thickness(11, 8, 0, 0), IsHitTestVisible = false };
-        _loSearch.TextChanged += (_, _) => { _loHint.Visibility = _loSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; LoFilter(); };
-        searchGrid.Children.Add(_loSearch);
-        searchGrid.Children.Add(_loHint);
-        left.Children.Add(searchGrid);
-        _loKinds = new WrapPanel { Margin = new Thickness(0, 10, 0, 8) };
-        foreach (var k in new[] { "" }.Concat(Loadout.GlyphKinds))
-        {
-            var label = new TextBlock { Text = k == "" ? "All" : k };
-            var pill = new Border { Style = (Style)FindResource("Pill"), Child = label, Tag = k };
-            var b = new Button { Style = (Style)FindResource("Bare"), Content = pill, ToolTip = k == "" ? "Every glyph" : k + " glyphs" };
-            b.Click += (_, _) => { _loKind = k; FillLoKinds(); LoFilter(); };
-            _loKinds.Children.Add(b);
-        }
-        left.Children.Add(_loKinds);
-        _loList = LoNewList();
-        left.Children.Add(new Border
-        {
-            Background = Brush("Well"), CornerRadius = new CornerRadius(10), Height = 330, Padding = new Thickness(4), Child = _loList,
-        });
+        _loSum = new TextBlock { FontSize = 12.5, Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap };
+        foot.Children.Add(_loSum);
+        _loVer = new IconLine { Margin = new Thickness(0, 6, 0, 0), Background = Brushes.Transparent };
+        foot.Children.Add(_loVer);
+        _loLoader = new IconLine { Margin = new Thickness(0, 4, 0, 0), Background = Brushes.Transparent };
+        foot.Children.Add(_loLoader);
+        col.Children.Add(foot);
+        // the search of the title bar finds a card by its heading (TopSearch.FindCard); the stone's plate says only "Loadout"
+        col.Children.Add(new TextBlock { Text = "Kratos loadout", Visibility = Visibility.Collapsed });
 
-        // right: chosen glyphs, runic attacks and relic
-        var right = new StackPanel();
-        Grid.SetColumn(right, 2);
-        cols.Children.Add(right);
-        right.Children.Add(new TextBlock { Text = "Chosen", Style = (Style)FindResource("Section"), Margin = new Thickness(0, 0, 0, 8) });
-        _loChosen = new WrapPanel { MinHeight = 40 };
-        right.Children.Add(_loChosen);
-        right.Children.Add(new TextBlock { Text = "Runic attacks and relic", Style = (Style)FindResource("Section") });
-        var slots = new Grid();
-        slots.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        slots.ColumnDefinitions.Add(new ColumnDefinition());
-        int row = 0;
-        foreach (var (slot, label) in Loadout.Slots)
-        {
-            slots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var t = new TextBlock { Text = label, Foreground = Brush("Dim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 6) };
-            Grid.SetRow(t, row);
-            slots.Children.Add(t);
-            var cb = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
-            FillSlotCombo(cb, slot);
-            cb.SelectionChanged += (_, _) =>
-            {
-                if (_loFilling) return;
-                var v = (string)((ComboBoxItem)cb.SelectedItem).Tag;
-                if (v.Length == 0) _loSlots.Remove(slot); else _loSlots[slot] = v;
-                LoChanged();
-            };
-            Grid.SetRow(cb, row); Grid.SetColumn(cb, 1);
-            slots.Children.Add(cb);
-            _loCombos[slot] = cb;
-            row++;
-        }
-        right.Children.Add(slots);
-
-        BuildBurdenBox(body);   // the burden glyphs under both columns (LoadoutBurdens.cs)
-
-        _loadoutRoot = root;   // packs hide it when the last loadout pack goes (PacksView.cs)
-        ViewValhalla.Children.Add(root);
-        FillLoKinds();
-        LoadLoadoutFromDisk();
+        // no width of its own: the card grid sizes it like the mods' cards beside it (ModGrid)
+        return new Border { Child = col, VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10) };
     }
 
     void FillSlotCombo(ComboBox cb, string slot)
     {
         cb.Items.Clear();
-        cb.Items.Add(new ComboBoxItem { Content = "None", Tag = "" });
+        cb.Items.Add(new ComboBoxItem { Content = "None", Tag = "", DataContext = new LoShown("Empty", "") });
         foreach (var it in _loItems.Where(i => i.Kind == slot))
-            cb.Items.Add(new ComboBoxItem { Content = it.Label, Tag = it.Name, ToolTip = it.Desc.Length > 0 ? it.Desc : null });
+            cb.Items.Add(new ComboBoxItem { Content = it.Label, Tag = it.Name, ToolTip = it.Desc.Length > 0 ? it.Desc : null, DataContext = LoShown.Of(it.Label) });
     }
 
     /// <summary>A new item list (built on this PC, or another language): refill the picker, keep the choices.</summary>
@@ -182,8 +146,15 @@ public partial class MainWindow
         if (_loList == null || !GameLocator.IsGameDir(_settings.GamePath)) return;
         try { _loSaved = Loadout.Read(_settings.GamePath!); }
         catch (Exception ex) { Log("loadout file could not be read: " + ex.Message, "Bad"); _loSaved = new LoadoutState(); }
+        if (!(LoRowsBuilt && LoShowsSaved())) LoShowSaved();   // else the card already shows the file (re-activate, after Apply)
+        LoCheckCode();
+        LoUpdateState();
+    }
+
+    /// <summary>The card and the editor show the saved picks.</summary>
+    void LoShowSaved()
+    {
         bool rowsOk = LoRowsBuilt;   // the rows were built from this item list
-        if (rowsOk && LoShowsSaved()) { LoCheckCode(); LoUpdateState(); return; }   // the card already shows the file (re-activate, after Apply)
         _loFilling = true;
         _loOnNow = _loSaved.On;
         _loSwitch.IsChecked = _loSaved.On;
@@ -201,8 +172,6 @@ public partial class MainWindow
         _loFilling = false;
         if (rowsOk) { LoBurdenSync(); LoUpdateAllRows(); LoChosenSync(); }   // same item list: only the items / rows / chips that changed
         else { FillBurdenCombos(); FillLoList(); FillLoChosen(); }
-        LoCheckCode();
-        LoUpdateState();
     }
 
     /// <summary>The version line: is mod\sbg_loadout.lua the app's copy? Read only; an old copy makes the loadout a pending row.</summary>
@@ -240,7 +209,7 @@ public partial class MainWindow
         }
         _loVer.Children.Clear();
         _loVer.Children.Add(IconPath(icon, tone, 0.5));
-        _loVer.Children.Add(new TextBlock { Text = text, Foreground = Brush(tone), FontSize = 12, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _loVer.Children.Add(new TextBlock { Text = text, Foreground = Brush(tone), FontSize = 12, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         _loVer.ToolTip = tip;
         LoCheckLoader();
     }
@@ -261,13 +230,7 @@ public partial class MainWindow
 
     void LoUpdateState()
     {
-        _loCount.Text = $"{(_loOnNow ? "On" : "Off")} · glyphs {_loGlyphs.Count}/{LoMaxGlyphs} · stat {_loStats.Count}/{Loadout.MaxStats} · "
-                        + $"{_loSlots.Count}/{Loadout.Slots.Length} slots"
-                        + (_loBurdens.Count > 0 ? $" · burden {_loBurdens.Count}/{Loadout.MaxBurdens}" : "")
-                        + (_loGlyphs.Count > LoMaxGlyphs ? " · too many glyphs: take one out" : "")
-                        + (LoDirty ? " · edited" : "");
-        _loCount.Foreground = LoDirty || _loGlyphs.Count > LoMaxGlyphs ? Brush("Warn") : Brush("Dim");   // e.g. 15 glyphs + breaching from the file
-        _loEdited.Visibility = LoDirty ? Visibility.Visible : Visibility.Collapsed;
+        LoShowCounts();   // LoadoutEditor.cs
         UpdatePendingUi();
     }
 
@@ -277,7 +240,7 @@ public partial class MainWindow
         {
             var pill = (Border)b.Content;
             bool on = (string)pill.Tag == _loKind;
-            pill.Background = on ? Brush("Acc2") : Brush("Well");
+            pill.Background = on ? Brush("Acc2") : Brushes.Transparent;
             ((TextBlock)pill.Child).Foreground = on ? Brush("Txt") : Brush("Dim");
         }
     }
@@ -291,25 +254,31 @@ public partial class MainWindow
         foreach (var it in _loItems)
         {
             if (!Loadout.GlyphKinds.Contains(it.Kind)) continue;
-            var row = new DockPanel { Margin = new Thickness(10, 6, 10, 6) };
-            var kind = new TextBlock { Text = it.Kind, Foreground = Brush("Dim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            // children in this order: kind (right), mark (left), name (top), what it does (the rest); the timing modes read them by place
+            var row = new DockPanel();
+            var kind = new TextBlock { Text = it.Kind, Foreground = Brush("Dim"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(kind, Dock.Right);
             row.Children.Add(kind);
-            var mark = IconPath("IcPlus", "Dim", 0.6);   // mark, label colour and tooltip: LoSetRow (LoadoutRows.cs)
+            var mark = IconPath("IcPlus", "Dim", 0.65);   // mark, weight, dimming and tooltip: LoSetRow (LoadoutRows.cs)
+            mark.Margin = new Thickness(0, 0, 14, 0);
+            DockPanel.SetDock(mark, Dock.Left);
             row.Children.Add(mark);
-            var label = new TextBlock { Text = it.Label, Margin = new Thickness(6, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
-                                        TextTrimming = TextTrimming.CharacterEllipsis };
+            var label = new TextBlock { Text = it.Label, Foreground = Brush("Txt"), Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap };
+            DockPanel.SetDock(label, Dock.Top);
             row.Children.Add(label);
-            var box = new Border { Child = row, CornerRadius = new CornerRadius(8), Background = Brushes.Transparent };
+            var desc = new TextBlock { Text = it.Desc, FontSize = 12.5, Foreground = Brush("Dim"), Margin = new Thickness(0, 0, 10, 0), TextWrapping = TextWrapping.Wrap };
+            row.Children.Add(desc);
+            var box = new Border { Child = row, CornerRadius = new CornerRadius(5), Background = Brushes.Transparent, MinHeight = 50, Padding = new Thickness(8, 5, 8, 5) };
             var b = new Button { Style = (Style)FindResource("Bare"), Content = box };
-            b.MouseEnter += (_, _) => box.Background = Brush("Card");
+            b.MouseEnter += (_, _) => box.Background = Brush("Hover");
             b.MouseLeave += (_, _) => box.Background = Brushes.Transparent;
             b.Click += (_, _) => ToggleGlyph(it);
-            LoAddRow(new LoRow(it, b, mark, label));
+            LoAddRow(new LoRow(it, b, mark, label, desc, kind));
             list.Add(b);
         }
-        _loEmpty = new TextBlock { Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap };   // shown when no row is visible
+        _loEmpty = new TextBlock { Margin = new Thickness(12, 24, 12, 0), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };   // shown when no row is visible
         list.Add(_loEmpty);
+        foreach (FrameworkElement e in list) LoFitRow(e);
         _loList.ItemsSource = list;
         LoFilter();
     }
@@ -319,15 +288,16 @@ public partial class MainWindow
         _loChosen.Children.Clear();
         foreach (var name in _loGlyphs.Concat(_loStats)) _loChosen.Children.Add(LoChip(name));
         if (_loChosen.Children.Count == 0)
-            _loChosen.Children.Add(new TextBlock { Text = "No glyphs chosen: pick from the list", Foreground = Brush("Dim") });
+            _loChosen.Children.Add(new TextBlock { Text = "No glyphs yet. Pick them from the list.", Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap });
     }
 
     /// <summary>One chip of the chosen list (Tag = the glyph name, for LoChosenSync).</summary>
     Button LoChip(string name)
     {
         var it = _loItems.FirstOrDefault(i => i.Name == name);
-        var chip = new Button { Style = (Style)FindResource("Chip"), Content = $"{it?.Label ?? name}  ✕", Tag = name,
+        var chip = new Button { Style = (Style)LoLook()["LoChip"], Content = $"{it?.Label ?? name}  ✕", Tag = name,
                                 ToolTip = (it?.Desc.Length > 0 ? it.Desc + "\n" : "") + "Click to take it out" };
+        if (it?.Kind == "Stat") chip.Foreground = Brush("Dim");
         chip.Click += (_, _) => { if (it != null) ToggleGlyph(it); else { _loGlyphs.Remove(name); _loStats.Remove(name); LoGlyphChanged(name); } };
         return chip;
     }

@@ -33,7 +33,7 @@ public partial class MainWindow
         _cards[g.Id].Spinner.Visibility = Visibility.Visible;
         var m = Matcher(g.Root);
         var clash = Clash();
-        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m);
+        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m) { Group = g, TurningOff = p == g.Presets[g.Vanilla] };
         await _io.WaitAsync();
         try
         {
@@ -48,9 +48,8 @@ public partial class MainWindow
             catch (OtherLoaderClashException vc)   // B2: nothing was written; ask once (UI thread, after the await)
             {
                 var names = string.Join("\n", vc.Files.Select(f => "  " + Path.GetFileName(f)));
-                var ask = MessageBox.Show($"Another mod also changed these files:\n{names}\n\nApplying '{g.Name} -> {p.Label}' can break that mod, and its uninstall would put the old files back.\n\nApply anyway?",
-                    "File clash", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (ask != MessageBoxResult.Yes) throw new InvalidOperationException("Cancelled: " + vc.Message);
+                if (!Ask("Another mod changed these files", $"{names}\n\nApplying '{g.Name} -> {p.Label}' can break that mod, and its uninstall would put the old files back.",
+                         "Apply anyway")) throw new InvalidOperationException("Cancelled: " + vc.Message);
                 applier.AllowOtherLoaderClash = true;
                 r = await Task.Run(() => applier.Apply(p));
             }

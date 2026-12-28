@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace ModSwitcher2;
 
@@ -38,8 +37,8 @@ public partial class MainWindow
         namesBody.Children.Add(_namesPreview);
         namesBody.Children.Add(new Border
         {
-            Height = 12, CornerRadius = new CornerRadius(3), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1),
-            Background = new LinearGradientBrush(Color.FromRgb(0xB5, 0x25, 0x25), Color.FromRgb(0x7A, 0x13, 0x13), 0),
+            Height = 12, CornerRadius = new CornerRadius(3), BorderBrush = Brush("LineHi"), BorderThickness = new Thickness(1),
+            Background = Brush("Bad"),   // the boss health bar, in the theme's red
         });
         _namesNeed = new TextBlock { FontSize = 12, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
         namesBody.Children.Add(_namesNeed);
@@ -83,24 +82,38 @@ public partial class MainWindow
         LoadTweaksFromDisk();
     }
 
+    /// <summary>One panel of the Tweaks tab, under the mods' stone cards: sign, name in the title font, when it works, and
+    /// "Waits for Apply" while it holds an edit. It has a width of its own, so the card grid gives it a row under the cards.</summary>
     (Border Card, StackPanel Body, Border Edited) TweakCard(string icon, string name, string reload, string note)
     {
-        var root = new Border { Style = (Style)FindResource("CardBox"), Width = 380 };
         var body = new StackPanel();
-        root.Child = body;
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var root = new Border
+        {
+            Width = 320, Padding = new Thickness(18, 14, 18, 18), CornerRadius = new CornerRadius(8),
+            Background = Brush("Card"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Child = body,
+        };
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var (bIcon, bTone, bTip) = ReloadBadge(reload);
         var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), ToolTip = bTip, Background = Brush(bTone + "Bg"),
-                                 Child = IconPath(bIcon, bTone, 0.65) };
+                                 Child = IconPath(bIcon, bTone, 0.65), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(badge, Dock.Right);
         head.Children.Add(badge);
-        var edited = EditedPill();
-        DockPanel.SetDock(edited, Dock.Right);
-        head.Children.Add(edited);
-        head.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath(icon, "Acc", 1), ToolTip = note });
-        head.Children.Add(new TextBlock { Text = name, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 8, 0),
-                                          VerticalAlignment = VerticalAlignment.Center, ToolTip = note });
+        var sign = IconPath(icon, "Acc", 0.9);
+        sign.Margin = new Thickness(0, 0, 10, 0);
+        sign.ToolTip = note;
+        DockPanel.SetDock(sign, Dock.Left);
+        head.Children.Add(sign);
+        var title = new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 0), TextWrapping = TextWrapping.Wrap,
+                                    VerticalAlignment = VerticalAlignment.Center, ToolTip = note };
+        title.SetResourceReference(TextBlock.FontFamilyProperty, "ThTitleFont");
+        head.Children.Add(title);
         body.Children.Add(head);
+        var edited = new Border
+        {
+            Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8), ToolTip = "Edited, not applied yet: press Apply (or undo it here)",
+            Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), FontSize = 12.5 },
+        };
+        body.Children.Add(edited);
         return (root, body, edited);
     }
 

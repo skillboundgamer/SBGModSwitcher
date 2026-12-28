@@ -86,6 +86,8 @@
 
     <!-- Button with no look of its own: its content draws everything (preset pills, the activity strip) -->
     <Style x:Key="Bare" TargetType="Button">
+      <!-- without this a text inside takes Windows' button colour, black on our dark panels -->
+      <Setter Property="Foreground" Value="{StaticResource Txt}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">

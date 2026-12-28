@@ -4,14 +4,13 @@ using System.Windows.Media;
 
 namespace ModSwitcher2;
 
-/// <summary>Settings, card "Look": three pictures for the theme, three words for the motion. A click changes both at once and saves.</summary>
+/// <summary>Settings, card "Look": three pictures for the theme, two words for the motion. A click changes both at once and saves.</summary>
 public partial class MainWindow
 {
     static readonly (string Id, string Name)[] ThemeNames = { ("sky", "Sky"), ("night", "Night"), ("fire", "Fire") };
     static readonly (MotionLevel Level, string Name, string Text)[] MotionNames =
     {
         (MotionLevel.Full, "Living", "Fire, frost and sky move, and cards follow the mouse."),
-        (MotionLevel.Calm, "Calm", "Only the picture on Home moves."),
         (MotionLevel.Lite, "Lite", "The same photo, standing still. Uses less memory."),
     };
     readonly List<(string Id, Button Button, FrameworkElement Tick)> _themeButtons = new();
@@ -51,7 +50,7 @@ public partial class MainWindow
 
     /// <summary>The one place to read and set the choice Living (true) or Lite (false): the icon in the title bar, Settings and
     /// the first start use it. Setting it works at once and is saved.</summary>
-    internal bool Living { get => Motion.Level is MotionLevel.Full or MotionLevel.Calm; set => PickMotion(value ? MotionLevel.Full : MotionLevel.Lite); }
+    internal bool Living { get => Motion.Level == MotionLevel.Full; set => PickMotion(value ? MotionLevel.Full : MotionLevel.Lite); }
 
     void Living_Click(object sender, RoutedEventArgs e) => Living = !Living;
 
@@ -146,6 +145,7 @@ public partial class MainWindow
             var (living, lite) = LivingCost.At(Scale);
             _motionInfo.ToolTip = $"Memory on this screen, about: Living up to {living} MB, Lite {lite} MB. A bigger window needs more.";
         }
+        ShowGuideLook();                                              // the first start, when it stands at that step
         if (LivingIcon == null) return;                               // before the window is built
         LivingIcon.Data = (Geometry)FindResource(Living ? "IcWave" : "IcWaveOff");
         LivingButton.ToolTip = Living ? "Living background. Click for Lite: uses less memory" : "Lite background. Click for Living: the photo moves";

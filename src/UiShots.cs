@@ -150,7 +150,7 @@ public partial class MainWindow
     void ShotHome()
     {
         DemoDelayMs = 0;
-        if (_reviewOpen) CloseReview();
+        _listOpen = false; _applied = null;
         foreach (var o in new FrameworkElement[] { GuideOverlay, PackOverlay, Disclaimer, DropGlow, SearchPanel, SearchScrim, Toast })
         { o.BeginAnimation(OpacityProperty, null); o.Visibility = Visibility.Collapsed; o.Opacity = 1; }
         _packBusy = false;
@@ -181,6 +181,14 @@ public partial class MainWindow
             tab.IsChecked = true;
             await ShotSettle();
             await ShotAsync("tab-" + name, full: true);
+            // the loadout editor is a page of its own behind "Edit loadout" (LoadoutEditor.cs)
+            if (tab == TabValhalla && _loadoutRoot is { Visibility: Visibility.Visible })
+            {
+                LoOpenEditor();
+                await ShotSettle();
+                await ShotAsync("tab-" + name + "-loadout");
+                LoCloseEditor();
+            }
         }
         TabOverview.IsChecked = true;
     }
@@ -284,7 +292,7 @@ public partial class MainWindow
         ActivityToggle_Click(this, new RoutedEventArgs());
     }
 
-    /// <summary>Picks in the cards only (nothing is written), the Apply bar, the review list, then Discard.</summary>
+    /// <summary>Picks in the cards only (nothing is written), the Apply bar, its list, Undo, then the result line (shown only).</summary>
     async Task ShotReviewAsync()
     {
         ModGroup? first = null;
@@ -299,11 +307,18 @@ public partial class MainWindow
         (TabFor(first.Tab) ?? TabBoss).IsChecked = true;
         await ShotSettle();
         await ShotAsync("apply-bar");
-        OpenReview();
+        _listOpen = true;
+        UpdatePendingUi();
         await ShotSettle();
-        await ShotAsync("review");
-        CloseReview();
+        await ShotAsync("apply-list");
         DiscardAll_Click(this, new RoutedEventArgs());
+        ShotNoToast();
+        _applied = (2, "full");
+        UpdatePendingUi();
+        await ShotSettle();
+        await ShotAsync("apply-done");
+        _applied = null;
+        UpdatePendingUi();
         TabOverview.IsChecked = true;
         await ShotSettle();
     }
@@ -577,7 +592,7 @@ public partial class MainWindow
     void ShotCheck(FrameworkElement root, string screen, string size, int scale, double width, double height)
     {
         // behind a scrim or the search panel nothing can be clicked: only the top layer is checked
-        DependencyObject top = new FrameworkElement[] { Disclaimer, DropGlow, PackOverlay, GuideOverlay, Confirm, SearchPanel }
+        DependencyObject top = new FrameworkElement[] { Disclaimer, DropGlow, PackOverlay, GuideOverlay, SearchPanel }
             .FirstOrDefault(o => o.Visibility == Visibility.Visible) ?? (DependencyObject)root;
         var found = new HashSet<string>();
         void Add(string kind, DependencyObject d, string text, string detail)

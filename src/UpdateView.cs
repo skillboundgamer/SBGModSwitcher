@@ -134,13 +134,12 @@ public partial class MainWindow
             var dir = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
             if (!await Task.Run(() => UpdateHelper.CanWrite(dir)))   // a tiny file write: off the UI thread
             {
-                MessageBox.Show(this, "This app's folder cannot be written, so it cannot update itself. Download the new version from the GitHub page.",
-                                Brand.Name + " update", MessageBoxButton.OK, MessageBoxImage.Information);
+                Tell(Brand.Name + " update", "This app's folder cannot be written, so it cannot update itself. Download the new version from the GitHub page.", "Warn", "IcWarn");
                 return;
             }
             var ask = $"Version {r.Version} is out (you have {Updater.Current}).\n\nWhat is new:\n{Updater.ShortNotes(r.Notes)}\n\n" +
                       "Update now? The app downloads it, checks it, closes and starts again. Your settings and mods stay.";
-            if (MessageBox.Show(this, ask, Brand.Name + " update", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!Ask(Brand.Name + " update", ask, "Update now", "Not now", "Ok", "IcRefresh")) return;
             await DownloadAndRestartAsync(r);
         }
         finally { _updBusy = false; }
@@ -163,7 +162,7 @@ public partial class MainWindow
         {
             var msg = ex is UpdateError ? ex.Message : "The update did not work: " + ex.Message + " Nothing was changed.";
             Log(msg, "Warn");
-            MessageBox.Show(this, msg, Brand.Name + " update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Tell(Brand.Name + " update", msg, "Warn", "IcWarn");
             _updButton.IsEnabled = true;
             ShowUpdateButton(r);
         }
