@@ -127,6 +127,7 @@ public partial class MainWindow
         o.Add($"loader\t{_loaderState?.Card}|{ldr?.Id ?? "-"}|{LoaderHead.Text}|{LoaderStateText.Text.Replace('\n', ' ')}|{(LoaderRowRemove.IsVisible ? "remove" : "-")}");
         o.Add($"hero\t{HeroTitle.Text}|{HeroSub.Text.Replace('\n', ' ')}|{HeroAction.Content as string ?? "-"}|{PlayText.Text}");
         o.Add($"reset\t{(HelpAllOff.IsEnabled ? 1 : 0)}|{HelpAllOffNote.Text}");
+        o.Add("chip\t" + (LoaderChip.IsVisible ? LoaderChipText.Text : "-"));
         o.Add("staged\t" + string.Join(" || ", _extra.Select(kv => $"{kv.Key}: {kv.Value.Name}: {kv.Value.Change}")));
         o.Add("folder\t" + (_settings.ModsFolder ?? ""));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? _guideStep.ToString() : "closed"));

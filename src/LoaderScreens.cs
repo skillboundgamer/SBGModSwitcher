@@ -147,6 +147,7 @@ public partial class MainWindow
             _resetSeen = look;
             _shoreLeft = shore;
             PaintReset();   // ResetView.cs
+            UpdateChips();
             UpdateBanner();
         }
         catch (Exception ex) { Log("Could not read the loader's log: " + ex.Message, "Warn"); }
@@ -241,7 +242,7 @@ public partial class MainWindow
                 _loaderFail = "scripts";
                 _loaderFailWhy = why;
                 Log("Mod loader: the scripts could not go in: " + why, "Bad");
-                ShowToast("The mod loader is on, but one part is missing: " + why, "Bad");
+                ShowToast(LoaderCards.All["scripts"].Title, "Bad");   // the reason stands on the card
             }
             else if (id == "pscript" && !script) ShowToast("Your own script is kept, nothing was changed", "Warn");
             else ShowToast(said, "Ok");

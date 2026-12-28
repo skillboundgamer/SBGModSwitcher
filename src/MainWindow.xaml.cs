@@ -343,7 +343,7 @@ public partial class MainWindow : Window
         SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
         SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mods do not load" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
         GameChip.Visibility = Show(_gameRunning == true && !OnHome);
-        LoaderChip.Visibility = Show(bad && !OnHome);
+        LoaderChip.Visibility = Show(bad && !OnHome && LoaderNow()?.Id != "asbefore");   // after a full reset nothing is wrong
     }
 
     /// <summary>A title bar chip: dot colour + text.</summary>
