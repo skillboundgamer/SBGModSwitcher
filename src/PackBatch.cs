@@ -289,6 +289,24 @@ public static class PackBatch
         return lines;
     }
 
+    /// <summary>The player removed this pack by another way: the undo of its batch must not touch it any more, nor bring its old version back.</summary>
+    /// <returns>False when that could not be written: the batch must not be used again.</returns>
+    public static bool Forget(string batch, string id)
+    {
+        if (batch.Length == 0) return true;
+        var dir = Path.Combine(UndoDir, batch);
+        if (!Directory.Exists(dir)) return true;
+        try
+        {
+            if (Load(dir) is not { } record) return false;
+            if (record.Packs.RemoveAll(e => e.Id == id) == 0) return true;
+            Save(dir, record);
+            if (PackManifest.IdRx.IsMatch(id)) TryDelete(Path.Combine(dir, id));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The saved folder becomes the pack again (same drive: two renames, the new one back when the second fails).</summary>
     static InstalledPack PutBack(string saved, string target, string id)
     {

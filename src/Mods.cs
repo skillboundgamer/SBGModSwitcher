@@ -94,6 +94,7 @@ public sealed partial class ModMatcher
     readonly ConcurrentDictionary<string, (long Len, long Ticks, object Value)> _cache = new();
 
     public ModMatcher(string gameRoot, string dataRoot) { _game = gameRoot; _data = dataRoot; }
+    internal string GameRoot => _game;
 
     /// <summary>Index of the first preset that holds, or -1 (custom: the files match none of them).</summary>
     public int Check(ModGroup g) => Check(g, false);
@@ -175,7 +176,8 @@ public sealed partial class ModMatcher
     internal bool RestoreMatches(string dest)
     {
         var backup = Path.Combine(DataRoot.BackupDir(_data), dest);
-        if (!File.Exists(backup)) return !DataRoot.IsRelease(_data) || IsGameOriginal(dest) != false;
+        // without a copy: what we wrote ourselves is not the game's own, also when the list does not know the file
+        if (!File.Exists(backup)) return !DataRoot.IsRelease(_data) || IsGameOriginal(dest) != false && !Wrote.Is(_game, dest);
         return SameFile(backup, Path.Combine(_game, dest));
     }
 

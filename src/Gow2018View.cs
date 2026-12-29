@@ -43,6 +43,6 @@ public partial class MainWindow
         if (_applyNotes.Count == 0) return;
         var text = string.Join("\n\n", _applyNotes.Distinct());
         _applyNotes.Clear();
-        Tell("Installed", text);
+        Tell("Good to know", text);
     }
 }

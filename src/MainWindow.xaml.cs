@@ -38,6 +38,9 @@ public partial class MainWindow : Window
         Root.SizeChanged += (_, _) => { HomeLayout(); ModHeadLayout(); };
         ViewOverview.SizeChanged += (_, _) => HomeLayout();
         InitModPage();
+        InitNav();       // NavView.cs
+        InitResult();    // ResultView.cs
+        BuildSocials();  // SocialsView.cs
         StateChanged += (_, _) => FitMaximised();
         try { Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/logo/app.ico")); } catch { }   // window + taskbar icon
         SourceInitialized += (_, _) => { UseDarkTitleBar(); FitMaximised(); SuggestMotion(); };
@@ -97,20 +100,16 @@ public partial class MainWindow : Window
     void ShowCommunity()
     {
         // Community row: URLs were checked when the edition was read (Edition.SafeUrl); empty = button hidden.
-        DiscordButton.Tag = _edition.Discord;
+        // Our own Discord is a fixed address of the section Socials (SocialsView.cs): the one in a mod file is not shown.
         NexusButton.Tag = _edition.Nexus;
-        DiscordButton.Visibility = _edition.Discord.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NexusButton.Visibility = _edition.Nexus.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CommunityRow.Visibility = _edition.Discord.Length + _edition.Nexus.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NexusButton.Visibility = CommunityRow.Visibility = Show(_edition.Nexus.Length > 0);
     }
 
     /// <summary>Open the button's link in the default browser: one Process.Start, no other work.</summary>
     void Community_Click(object sender, RoutedEventArgs e)
     {
         var url = Edition.SafeUrl((sender as Button)?.Tag as string);   // checked again: only https and our sites
-        if (url.Length == 0) return;
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
-        catch { /* no browser: nothing to do */ }
+        if (url.Length > 0) OpenWeb(url);
     }
 
     async void OnFirstLoaded(object? sender, RoutedEventArgs e)
@@ -206,7 +205,7 @@ public partial class MainWindow : Window
         // every word about the loader comes from LoaderNow (LoaderScreens.cs): one answer in the whole app. Its button here
         // opens the card, it never writes at once. A soft state waits behind everything else
         var loader = LoaderNow();
-        Problem? said = loader == null ? null
+        Problem? said = loader == null || loader.Id == "asbefore" && !OnHome ? null   // calm: only Home says it
             : loader.Main == null ? new(loader.Line, "Warn", "Show me how", () => ShowGuide(1), true)
             : new(loader.Line, loader.Bad ? "Bad" : "Warn", loader.Enabled ? loader.Main : null, () => ShowLoaderCard(first: false), true);
         if (loader is { Soft: false } || loader is { Main: null }) return said;
@@ -230,6 +229,8 @@ public partial class MainWindow : Window
         if (p != null && !OnHome) ShowBanner(p.Text, p.Tone, p.Action, p.OnAction);
         else Banner.Visibility = Visibility.Collapsed;
         UpdateHero(p);
+        PaintResult();      // ResultView.cs: the card after an Apply says the same about the loader
+        PaintReset();       // Help, "Turn everything off" (ResetView.cs)
         PaintLoaderRow();   // Settings, card Mod loader (LoaderScreens.cs)
     }
 
@@ -265,6 +266,9 @@ public partial class MainWindow : Window
         ModTabs.Visibility = SearchBox.Visibility = Show(mods);
         NavMods.IsChecked = mods;
         if (mods) _lastModTab = tab;
+        NavNote();          // NavView.cs: a new stop, at the top of the page
+        PaintAdded();       // AddedView.cs: that line belongs to the Mods page
+        ShowModsOn();       // HomeView.cs: that one, too
         CloseSheet();       // "More" belongs to the page that is left
         ModHeadLayout();
         ShowModEmpty();
@@ -339,7 +343,7 @@ public partial class MainWindow : Window
         SetChip(GameDot, GameDotText, _gameRunning == true ? "Game is running" : "Game idle", _gameRunning == true ? "Warn" : "Ok");
         SetChip(LoaderDot, LoaderChipText, !folder ? "No game folder" : bad ? "Mods do not load" : "Mod loader is on", !folder ? "Bad" : bad ? "Warn" : "Ok");
         GameChip.Visibility = Show(_gameRunning == true && !OnHome);
-        LoaderChip.Visibility = Show(bad && !OnHome);
+        LoaderChip.Visibility = Show(bad && !OnHome && LoaderNow()?.Id != "asbefore");   // after a full reset nothing is wrong
     }
 
     /// <summary>A title bar chip: dot colour + text.</summary>

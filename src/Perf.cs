@@ -885,6 +885,12 @@ public partial class MainWindow
             _perf.Add($"  (pages used: {pick[0].Name} {PerfCards(pick[0].View).Count} cards, {pick[1].Name} {PerfCards(pick[1].View).Count} cards)");
         }
         TabOverview.IsChecked = true; await Idle();
+        if (pick.Count >= 2)
+        {
+            foreach (var t in new[] { pick[0], pick[1], pick[0] }) { t.Tab.IsChecked = true; await Idle(); }
+            await PerfCase("shell: back / forward arrow", 12, i => () => NavGo(i % 2 == 0 ? -1 : 1), hit: () => pick.Any(t => t.View.IsVisible));
+            TabOverview.IsChecked = true; await Idle();
+        }
 
         // the first keyboard focus of ANY text box in the process starts Windows' text input (one-time, not ours): shown apart
         if (Environment.GetEnvironmentVariable("PERF_TEXTWARM") == "1")

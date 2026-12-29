@@ -70,7 +70,7 @@ public static class LoaderConfig
         var path = Path.Combine(game, SbgLoader.Ini);
         Directory.CreateDirectory(Dir);
         if (File.Exists(path) && !File.Exists(FirstPath(game)) && !File.Exists(LastPath(game))) File.Copy(path, FirstPath(game));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Wrote.MakeDir(game, Path.GetDirectoryName(path)!);
         LoaderInstall.Put(path, Bytes(p.Text), true);
         SaveLast(game);
         return $"{SbgLoader.Ini}: {string.Join(", ", p.Did)}";
@@ -90,6 +90,27 @@ public static class LoaderConfig
         {
             return $"{SbgLoader.Ini}: could not be brought up to date now, the next Apply tries again ({ex.GetType().Name})";
         }
+    }
+
+    /// <summary>The file that was there before the app wrote its first one; null = none.</summary>
+    internal static string? First(string game) => File.Exists(FirstPath(game)) ? FirstPath(game) : null;
+
+    internal static bool WroteIt(string game) => File.Exists(LastPath(game));
+
+    /// <summary>The file in the game has values of the player's own (not only ours).</summary>
+    internal static bool IsOwn(string game)
+    {
+        var now = Values(Read(Path.Combine(game, SbgLoader.Ini)));
+        foreach (var k in LoaderParts.OwnedKeys(game)) now.Remove(k);
+        var ours = new[] { AppText() is { } app ? Values(app) : new(), File.Exists(LastPath(game)) ? Values(Read(LastPath(game))) : new(), Shipped2013 };
+        return now.Any(kv => !ours.Any(o => o.TryGetValue(kv.Key, out var v) && v == kv.Value));
+    }
+
+    /// <summary>The full reset is done: the next loader starts with a fresh file. The first copy stays under another name.</summary>
+    internal static void Forget(string game)
+    {
+        if (File.Exists(LastPath(game))) File.Delete(LastPath(game));
+        if (File.Exists(FirstPath(game))) File.Move(FirstPath(game), FirstPath(game) + ".old", overwrite: true);
     }
 
     static void SaveLast(string game)

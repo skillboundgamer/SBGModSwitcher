@@ -35,7 +35,7 @@ public static class OtherLoader
 {
     const string KratosMain = @"mod\int9\gameart\scripts\characters\heroa00\main.lua";
 
-    static string Norm(string p) => p.Replace('/', '\\').TrimStart('\\').ToLowerInvariant();
+    internal static string Norm(string p) => p.Replace('/', '\\').TrimStart('\\').ToLowerInvariant();
 
     /// <summary>The game file a preset step writes (lower case; null = none). Layouts: recipe [k, recipe, dest] · restore/rm [k, dest] · put [k, src, dest] · slot [k, wad, rel, mb] · kingvo [k, rel, mode].</summary>
     public static string? StepDest(string[] s)

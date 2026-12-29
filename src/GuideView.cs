@@ -273,28 +273,9 @@ public partial class MainWindow
     async Task GuideInstallLoaderAsync(string game)
     {
         if (_loaderBusy) return;
-        _loaderBusy = true;
+        await LoaderWorkAsync(LoaderInstall.State(game, askGame: false).Card);   // the one road of every loader button (LoaderScreens.cs)
+        RefreshStatus();
         GuideRefresh();
-        UpdateBanner();   // Home's button says it too
-        await _io.WaitAsync();
-        try
-        {
-            foreach (var l in await Task.Run(() => LoaderInstall.Install(game))) Log("  " + l);
-            Log("The SBG loader is in the game: start the game to use it", "Ok");
-        }
-        catch (Exception ex)
-        {
-            Log("SBG loader: install FAILED: " + ex.Message, "Bad");
-            ShowToast(ex.Message, "Bad");
-        }
-        finally
-        {
-            _io.Release();
-            _loaderBusy = false;
-            RefreshStatus();
-            if (_loList != null) LoCheckLoader();
-            GuideRefresh();
-        }
     }
 
     FrameworkElement GuideDisclaimer()

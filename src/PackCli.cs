@@ -6,7 +6,7 @@ namespace ModSwitcher2;
 /// Headless pack steps for the scenario tests (batch B, 2026-10-27): the mods-off part of the window's update and
 /// Remove (PacksView.cs TurnPackOffAsync), without the window. Used only by App.xaml.cs --pack-* modes (sandbox tests).
 /// A file another installed pack uses now is left alone, as in the window (PackClash.cs).
-/// Not done here: the Kratos loader chain of the last loadout pack (window: RemoveLoaderIfLastAsync), and a broken
+/// Not done here: the Kratos loader chain of the last loadout pack (window: LoadoutOffIfLastAsync), and a broken
 /// pack folder is an error (the window skips it). Next cut: one UI-free "turn off" core shared with the window.
 /// </summary>
 public static class PackCli
@@ -131,7 +131,8 @@ public static class PackCli
             if (clash.Read(g).Index == g.Vanilla) continue;
             try
             {
-                var (off, left) = clash.ForOff(g, packGoes: true);
+                var (off, left, stays) = clash.ForOff(g, packGoes: true);
+                foreach (var line in stays) log.WriteLine(line);
                 foreach (var line in left) log.WriteLine(line);
                 try { foreach (var line in new ModApplier(game, p.Root, recycle, new ModMatcher(game, p.Root)) { Group = g, TurningOff = true }.Apply(off).Log) log.WriteLine(line); }
                 finally { clash.Forget(off); }

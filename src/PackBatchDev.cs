@@ -77,16 +77,23 @@ public partial class MainWindow
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
-    /// <summary>One click on the switch of a mod on the Turn on page.</summary>
+    /// <summary>One click on the switch of a mod's card: on when it is off, else off.</summary>
     void BatchSwitch(string group)
     {
-        var s = BatchFind<CheckBox>(this).FirstOrDefault(x => x.Tag as string == "on" + group && x.IsVisible && x.IsEnabled)
-                ?? throw new InvalidOperationException("no switch: " + group);
-        s.IsChecked = s.IsChecked != true;
-        s.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (!_cards.TryGetValue(group, out var c)) throw new InvalidOperationException("no card: " + group);
+        ButtonOf(c, WantsOn(c.Group, WantOf(c.Group)) ? c.Group.Vanilla : OnChoice(c)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
     void BatchKey(UIElement on, Key key) => on.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+
+    FileStream? _batchHold;   // a file of the game that another program holds
+
+    /// <summary>Alt and an arrow key through the window's own key bindings (the real keyboard is not touched).</summary>
+    void BatchAlt(Key key)
+    {
+        var b = InputBindings.OfType<KeyBinding>().FirstOrDefault(x => x.Key == key && x.Modifiers == ModifierKeys.Alt) ?? throw new InvalidOperationException("no key: Alt+" + key);
+        b.Command.Execute(null);
+    }
 
     // ---------- walk ----------
 
@@ -101,13 +108,31 @@ public partial class MainWindow
         var texts = BatchFind<TextBlock>(ViewAdd).Where(t => t.IsVisible).ToList();
         o.Add($"texts\t{texts.Count}");
         o.Add($"black\t{texts.Count(t => t.Foreground is SolidColorBrush { Color: var c } && c == Colors.Black)}");
-        if (_addStep == AddStep.Done && _turnWrap != null)   // the switches of the Turn on page and their state
-            o.Add("switches\t" + string.Join(",", BatchFind<CheckBox>(_turnWrap).Select(x => $"{x.Tag}={(x.IsChecked == true ? 1 : 0)}")));
+        o.Add("page\t" + (NavHere() is { } at ? at.Tab.Tag + (at.Loadout ? " loadout" : "") : "-"));
+        o.Add("arrows\t" + $"{(NavBack.IsEnabled ? 1 : 0)}{(NavForward.IsEnabled ? 1 : 0)}");
+        o.Add("scroll\t" + (int)PageScroll.VerticalOffset);
+        o.Add("listscroll\t" + (int)(AddScroller()?.VerticalOffset ?? 0));
+        o.Add("states\t" + string.Join(",", _cards.Values.Where(c => c.State != null).Select(c => $"{c.Group.Id}={(c.State!.Visibility == Visibility.Visible ? c.State.Text : c.EditedTag.Visibility == Visibility.Visible ? "Waits" : "Custom")}").OrderBy(x => x, StringComparer.Ordinal)));
+        o.Add("tabs\t" + string.Join("|", new[] { CountBoss, CountCompanions, CountValhalla, CountTweaks }.Select(t => t.Text)));
+        o.Add("line\t" + (AddedLine.IsVisible ? $"{AddedText.Text} {AddedHint.Text}".TrimEnd() : "-"));
+        o.Add("note\t" + (_addNote && ViewAdd.IsVisible ? string.Join(" ", BatchFind<TextBlock>(_addRoot!).Where(t => System.Windows.Automation.AutomationProperties.GetAutomationId(t) == "add.note").Select(t => new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text)) : "-"));   // made of two parts: Text is empty then
+        o.Add("fails\t" + string.Join(",", _addRows.Where(r => r.Fail != null).Select(r => $"{r}={r.Fail!.Why}")));
+        o.Add("banner\t" + (Banner.IsVisible ? BannerText.Text : "-"));
+        o.Add("problem\t" + (_problemCard is { IsVisible: true } ? _problemTitle!.Text : "-"));
+        o.Add("modson\t" + (ModsOnLine.IsVisible ? ModsOnText.Text : "-"));
+        o.Add("result\t" + (ApplyBar.IsVisible && ApplyDone.IsVisible ? ApplyResultText.Text + " " + ApplyResultSub.Text + (ApplyPlay.IsVisible ? " [Play]" : "") : "-"));
+        o.Add("panel\t" + (PackOverlay.IsVisible ? string.Join(" / ", BatchFind<TextBlock>(PackOverlay).Where(t => t.IsVisible && t.Text.Length > 0).Select(t => t.Text)) : "-"));
+        o.Add("buttons\t" + string.Join(",", BatchFind<Button>(this).Where(b => b.IsVisible && b.IsEnabled).Select(System.Windows.Automation.AutomationProperties.GetAutomationId).Where(i => i.Length > 0)));
+        var ldr = LoaderNow();
+        o.Add($"loader\t{_loaderState?.Card}|{ldr?.Id ?? "-"}|{LoaderHead.Text}|{LoaderStateText.Text.Replace('\n', ' ')}|{(LoaderRowRemove.IsVisible ? "remove" : "-")}");
+        o.Add($"hero\t{HeroTitle.Text}|{HeroSub.Text.Replace('\n', ' ')}|{HeroAction.Content as string ?? "-"}|{PlayText.Text}");
+        o.Add($"reset\t{(HelpAllOff.IsEnabled ? 1 : 0)}|{HelpAllOffNote.Text}");
+        o.Add("chip\t" + (LoaderChip.IsVisible ? LoaderChipText.Text : "-"));
+        o.Add("staged\t" + string.Join(" || ", _extra.Select(kv => $"{kv.Key}: {kv.Value.Name}: {kv.Value.Change}")));
         o.Add("folder\t" + (_settings.ModsFolder ?? ""));
         o.Add("guide\t" + (GuideOverlay.Visibility == Visibility.Visible ? _guideStep.ToString() : "closed"));
         o.Add("installed\t" + string.Join(",", _packs.Select(p => $"{p.Info.Id}@{p.Info.Version}").OrderBy(x => x, StringComparer.Ordinal)));
         o.Add("pending\t" + string.Join(",", _pending.Select(p => $"{p.Key}={p.Value}").OrderBy(x => x, StringComparer.Ordinal)));
-        if (_addStep == AddStep.Done) o.Add("title\t" + DoneTitle());
         o.Add("toast\t" + string.Join(" || ", PlayerCheckToasts ?? new()));
         PlayerCheckToasts?.Clear();
     }
@@ -148,8 +173,70 @@ public partial class MainWindow
                         _packBusy = false;
                         break;
                     case "press": BatchPress(arg); await Task.Delay(400); await BatchWait(() => !_packBusy && !_modChecking); break;
+                    case "leave":                 // adds the ticked ones and goes to another page at once
+                        {
+                            var run = AddTickedAsync();
+                            TabFor(arg)!.IsChecked = true;
+                            await run;
+                            break;
+                        }
+                    case "add-stop":              // Stop as soon as the first one is in
+                        {
+                            var run = AddTickedAsync();
+                            await BatchWait(() => _batch.Any(i => i.State == global::ModSwitcher2.BatchState.Done));
+                            BatchPress("add.stop");
+                            await run;
+                            break;
+                        }
+                    case "nav": TabFor(arg)!.IsChecked = true; break;
+                    case "loadout": LoOpenEditor(); break;
+                    case "loadout-back": _loBack.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); break;
+                    case "scroll": PageScroll.ScrollToVerticalOffset(double.Parse(arg)); break;
+                    case "listscroll": AddScroller()!.ScrollToVerticalOffset(double.Parse(arg)); break;
+                    case "size": { var wh = arg.Split('x'); Width = double.Parse(wh[0]); Height = double.Parse(wh[1]); break; }
+                    case "alt": BatchAlt(arg == "left" ? Key.Left : Key.Right); break;
+                    case "mouse": RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, arg == "back" ? MouseButton.XButton1 : MouseButton.XButton2) { RoutedEvent = Mouse.PreviewMouseDownEvent }); break;
+                    case "guide": ShowGuide(1); break;
+                    case "guide-close": CloseGuide(); break;
+                    case "apply": await ApplyNowAsync(); break;
+                    case "game": SetGameRunning(arg == "on"); break;
+                    case "hold": File.WriteAllText(arg, "held"); goto case "lock";
+                    case "lock": _batchHold = new FileStream(arg, FileMode.Open, FileAccess.Read, FileShare.Read); break;   // others can read it, not change it
+                    case "script-on": await LoaderWorkAsync("scriptsout"); break;   // the one button of the loader
+                    case "answer": { bool yes = arg.StartsWith("yes"); DialogAnswer = (title, text) => { PlayerCheckToasts?.Add($"[{title}] {text}"); return yes; }; break; }   // the next questions
+                    case "loader": await LoaderWorkAsync(LoaderNow()?.Id ?? "noloader"); break;
+                    case "retry": BatchPress("add.retry" + BatchRow(arg).Key); await Task.Delay(100); await BatchWait(() => _addStep != AddStep.Adding && !_packBusy && !_modChecking); break;
+                    case "remove":                // the bin of one installed mod, or of each (*): its question, Remove, Done
+                        foreach (var id in arg == "*" ? _packs.Select(p => p.Info.Id).ToList() : new List<string> { arg })
+                        {
+                            Button? Find(string text) => BatchFind<Button>(PackOverlay).FirstOrDefault(b => b.IsVisible && b.Content as string == text);
+                            if (Find("Close") is { } old) { old.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await BatchWait(() => !_packBusy); }   // the panel of the step before
+                            _ = RemovePackAsync(id);   // what the bin does; its row can be out of view
+                            await BatchWait(() => Find("Remove") != null);
+                            Find("Remove")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                            await BatchWait(() => Find("Done") != null);
+                            Find("Done")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                            await BatchWait(() => !_packBusy && !PackOverlay.IsVisible);
+                            await BatchOpen();
+                        }
+                        break;
+                    case "remove-all":
+                        BatchPress("add.removeAll");
+                        await Task.Delay(300);
+                        BatchPress("add.removeAll-yes");
+                        await Task.Delay(100);
+                        await BatchWait(() => PackOverlay.IsVisible && BatchFind<Button>(PackOverlay).Any(b => b.IsVisible && b.Content is "Done" or "Close"));
+                        break;
+                    case "free": _batchHold?.Dispose(); _batchHold = null; break;
+                    case "result-time": _resultFor = double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture); break;
+                    case "mouse-on-card": ResultMouse(new Point(_resultMouse.X + 5, _resultMouse.Y)); break;
+                    case "mouse-off-card": ResultTime(true); break;
+                    case "wait": await Task.Delay(int.Parse(arg)); break;
+                    case "shot": BatchShot(System.IO.Path.GetDirectoryName(outPath)!, arg); break;   // a picture beside the report
+                    case "search-open": TabOverview.IsChecked = true; TopSearch.Text = arg; await Idle(); OpenHit(); await Task.Delay(300); break;
+                    case "loader-out": await RemoveDllAsync(_settings.GamePath!); break;
                     case "undo":
-                        BatchPress("add.undo");
+                        BatchPress("mods.added.undo");
                         await Task.Delay(300);
                         BatchPress("add.undo-yes");
                         await BatchWait(() => !_packBusy);
@@ -238,13 +325,15 @@ public partial class MainWindow
             o.Add($"stall\t{worst:0.0}\t{worst:0.0}");
             await BatchWait(() => !_modChecking);
             var turn = new List<double>();
-            var done = new HashSet<string>();
-            while (done.Count < 20 && BatchFind<CheckBox>(this).FirstOrDefault(x => x.IsVisible && x.IsEnabled && x.Tag is string t && t.StartsWith("on") && !done.Contains(t)) is { Tag: string tag })
-            {
-                done.Add(tag);
-                turn.Add(await BatchTimed(() => BatchSwitch(tag[2..])));
-            }
+            foreach (var id in _cards.Keys.Take(20).ToList()) turn.Add(await BatchTimed(() => BatchSwitch(id)));
             if (turn.Count > 0) Line("turn-on", turn);
+            var off = new List<double>();
+            for (int i = 0; i < 6; i++) off.Add(await BatchTimed(() => ModsOff_Click(this, new RoutedEventArgs())));
+            Line("all-off", off);
+            foreach (var t in new[] { TabOverview, TabAdd, TabHelp, TabSettings, TabBoss, TabOverview, TabBoss, TabHelp }) { t.IsChecked = true; await Task.Delay(150); }
+            var arrow = new List<double>();
+            for (int i = 0; i < 14; i++) { arrow.Add(await BatchTimed(() => NavGo(i / 7 % 2 == 0 ? -1 : 1))); await Task.Delay(120); }
+            Line("arrow", arrow);
         }
         catch (Exception ex) { o.Add("error\t" + ex.Message.Replace('\n', ' ')); }
         File.WriteAllLines(outPath, o);
@@ -273,8 +362,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>No folder, the list, adding (stood still in the middle), the Turn on page; 3 themes, 2 sizes. The folder to
-    /// read is SBG_BATCH_BIG, else ModsFolder of the settings.</summary>
+    /// <summary>No folder, the list, adding (stood still in the middle), the Mods page after it, the installed list, "Remove all", one
+    /// that failed, a mod on with the card after its Apply, Help; 3 themes, 2 sizes. The folder to read is SBG_BATCH_BIG, else ModsFolder of the settings.</summary>
     internal async Task<int> RunBatchShotsAsync(string outDir)
     {
         try
@@ -315,7 +404,35 @@ public partial class MainWindow
             _addStep = AddStep.List;
             await AddTickedAsync();
             await BatchWait(() => !_modChecking);
-            await Themes("done");
+            await Task.Delay(1500);   // the flash of the first new card
+            await Themes("mods-new");
+            TabAdd.IsChecked = true;
+            await BatchOpen();
+            await Themes("installed");
+            var ask = RemoveAllAsync();
+            await Task.Delay(500);
+            await Themes("remove-all");
+            BatchPress("add.removeAll-no");
+            await ask;
+            await Task.Delay(400);
+            // two made-up packs: one goes in, the other one's zip changes after the scan (SBG_BATCH_SWAP) and fails
+            if (Environment.GetEnvironmentVariable("SBG_BATCH_TWO") is { Length: > 0 } two)
+            {
+                BatchDropped(two.Split(';'));
+                await Task.Delay(800);
+                await AddTickedAsync();
+                await BatchWait(() => !_modChecking && !_packBusy);
+                await Themes("failed");
+                _resultFor = 120;   // the green card stays for its pictures
+                TabBoss.IsChecked = true;
+                BatchSwitch(_batch.First(i => i.State == global::ModSwitcher2.BatchState.Done).Row.Id);
+                await ApplyNowAsync();
+                await BatchWait(() => !_modChecking);
+                await Themes("mods-on");
+            }
+            TabHelp.IsChecked = true;
+            await Task.Delay(500);
+            await Themes("help");
         }
         catch (Exception ex) { File.WriteAllText(Path.Combine(outDir, "error.txt"), ex.ToString()); }
         Application.Current.Shutdown(0);

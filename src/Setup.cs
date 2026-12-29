@@ -182,23 +182,4 @@ public partial class MainWindow
             if (vis == Visibility.Collapsed) line.Shown = null;
         }
     }
-
-    /// <summary>Restore all: puts the player's first GOWR_MIO.ini back. Only when no loader file of ours would be left without it.</summary>
-    async Task<bool> StageIniRestoreAsync()
-    {
-        if (!GameLocator.IsGameDir(_settings.GamePath)) return false;
-        string game = _settings.GamePath!;
-        var (backup, loaderFiles) = await Task.Run(() => (Loader.IniBackupExists(game) && (SbgLoader.WinmmKind(game) == SbgLoader.Mio || File.Exists(Path.Combine(game, Loader.Ini))), Loader.Mine(game).Count > 0));   // file reads off the UI thread
-        if (!backup) return false;   // also when GoWR MIO and its ini are out: its settings lie with it in the safe place
-        if (loaderFiles && !_extra.ContainsKey("loader") && !_extra.ContainsKey("loaderdll")) return false;   // the loadout loader still needs the ini
-        _extra["iniback"] = new ExtraEdit("valhalla", "IcPlug", "GoWR MIO settings", @"mod\GOWR_MIO.ini → back as it was",
-            "full", async () =>
-            {
-                await _io.WaitAsync();
-                try { var m = await Task.Run(() => Loader.IniRestore(game)); if (m != null) Log("GoWR MIO: " + m, "Ok"); _extra.Remove("iniback"); return true; }
-                catch (Exception ex) { Log("GoWR MIO restore FAILED: " + ex.Message, "Bad"); return false; }
-                finally { _io.Release(); _ = RefreshSetupAsync(); }
-            }, () => _extra.Remove("iniback"));
-        return true;
-    }
 }

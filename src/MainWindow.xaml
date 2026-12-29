@@ -24,6 +24,16 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <!-- back and forward (NavView.cs): grey when there is nowhere to go -->
+    <Style x:Key="NavArrow" TargetType="Button" BasedOn="{StaticResource ThIconBtn}">
+      <Setter Property="Width" Value="32"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- A mod tab of the Mods page: a picture (set in code, as the button's Background) with the name over its dark side -->
     <Style x:Key="ModPicTab" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Dim}"/>
@@ -135,6 +145,7 @@
       </Grid.RowDefinitions>
 
       <!-- Warning banner: only shown when something needs attention, never on Home (Home says it itself) -->
+      <StackPanel>
       <Border x:Name="Banner" AutomationProperties.AutomationId="banner" Visibility="Collapsed" Background="{StaticResource WarnBg}"
               BorderBrush="{StaticResource WarnLine}" BorderThickness="0,0,0,1" Padding="28,7,20,7">
         <DockPanel>
@@ -145,8 +156,36 @@
           <TextBlock x:Name="BannerText" AutomationProperties.AutomationId="banner.text" Foreground="{StaticResource Warn}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
       </Border>
+      <!-- what was added last, on the Mods page only (AddedView.cs) -->
+      <Border x:Name="AddedLine" AutomationProperties.AutomationId="mods.added" Visibility="Collapsed" Background="{StaticResource Card}"
+              BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="28,7,20,7">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="9" Margin="8,0,0,0" VerticalAlignment="Center" Click="AddedClose_Click"
+                  AutomationProperties.AutomationId="mods.added.close" AutomationProperties.Name="Close this line" ToolTip="Close this line">
+            <Path Data="M0 0l8 8M8 0L0 8" Stroke="{StaticResource Dim}" StrokeThickness="1.4"/>
+          </Button>
+          <Button DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5" Content="Undo this" VerticalAlignment="Center" Click="AddedUndo_Click"
+                  AutomationProperties.AutomationId="mods.added.undo" ToolTip="Takes these mods out again. It asks first"/>
+          <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IcCheck}" Stroke="{StaticResource Ok}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+          <WrapPanel VerticalAlignment="Center">
+            <TextBlock x:Name="AddedText" AutomationProperties.AutomationId="mods.added.text" FontWeight="SemiBold" Margin="0,0,8,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AddedHint" AutomationProperties.AutomationId="mods.added.hint" Foreground="{StaticResource Dim}" TextWrapping="Wrap"/>
+          </WrapPanel>
+        </DockPanel>
+      </Border>
+      </StackPanel>
 
       <DockPanel x:Name="PageHead" Grid.Row="1" Margin="28,14,28,8" MinHeight="38">
+        <!-- only while a mod is on (HomeView.cs) -->
+        <StackPanel x:Name="ModsOnLine" AutomationProperties.AutomationId="mods.on" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Visibility="Collapsed">
+          <TextBlock x:Name="ModsOnText" AutomationProperties.AutomationId="mods.on.text" Foreground="{StaticResource Dim}" FontSize="13" VerticalAlignment="Center"/>
+          <Button Style="{StaticResource ThGlassBtn}" Margin="14,0,0,0" Click="ModsOff_Click" AutomationProperties.AutomationId="mods.allOff" ToolTip="Puts every mod into the Apply list as Off. The mod loader stays">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcUndo}" Margin="0,0,6,0"/>
+              <TextBlock Text="Turn all mods off" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
         <!-- the mod tabs' own card filter (Ctrl+F) -->
         <!-- a magnifier that opens to a field while it has the keyboard or a word in it: the tabs keep their width -->
         <Border x:Name="SearchBox" AutomationProperties.AutomationId="page.filterBox" DockPanel.Dock="Right" Visibility="Collapsed" Width="40" CornerRadius="5"
@@ -275,18 +314,14 @@
                       <Button x:Name="LoaderRowMain" AutomationProperties.AutomationId="settings.loader.main" Style="{StaticResource BtnPri}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowMain_Click"/>
                       <Button x:Name="LoaderRowSecond" AutomationProperties.AutomationId="settings.loader.second" Style="{StaticResource Btn}" Padding="14,7" Margin="0,0,8,0" Click="LoaderRowSecond_Click"/>
                       <Button x:Name="LoaderRowKeep" AutomationProperties.AutomationId="settings.loader.keep" Style="{StaticResource Btn}" Padding="14,7" Content="Keep it" Click="LoaderRowKeep_Click"/>
+                      <Button x:Name="LoaderRowRemove" AutomationProperties.AutomationId="settings.loader.remove" Style="{StaticResource Btn}" Padding="14,7" Margin="0,0,8,0" Content="Remove loader" Visibility="Collapsed" Click="LoaderRowRemove_Click"
+                              ToolTip="Goes into the Apply list. Its settings stay; Help, Turn everything off takes them out, too"/>
                       <Button x:Name="LoaderRowMore" AutomationProperties.AutomationId="settings.loader.more" Style="{StaticResource ThIconBtn}" ToolTip="More" AutomationProperties.Name="More about the mod loader" Click="LoaderRowMore_Click">
                         <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcMore}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                       </Button>
                     </WrapPanel>
                   </StackPanel>
                 </DockPanel>
-                <Border x:Name="NeedBanner" AutomationProperties.AutomationId="home.need" Style="{StaticResource ThBanner}" Background="{StaticResource WarnBg}" BorderBrush="{StaticResource WarnLine}" Visibility="Collapsed">
-                  <DockPanel>
-                    <Button x:Name="NeedAction" AutomationProperties.AutomationId="home.need.turnOn" DockPanel.Dock="Right" Style="{StaticResource ThBtnSm}" Content="Turn loader on" Margin="10,0,0,0" Click="TurnLoaderOn_Click"/>
-                    <TextBlock x:Name="NeedText" AutomationProperties.AutomationId="home.need.text" VerticalAlignment="Center" FontSize="13.5" TextWrapping="Wrap"/>
-                  </DockPanel>
-                </Border>
                 <Border x:Name="OtherLoaderBanner" AutomationProperties.AutomationId="home.other" Style="{StaticResource ThBanner}" Visibility="Collapsed">
                   <StackPanel>
                     <TextBlock x:Name="OtherLoaderText" AutomationProperties.AutomationId="home.other.text" FontSize="13.5" TextWrapping="Wrap"/>
@@ -297,18 +332,6 @@
                               ToolTip="Makes a report you can read first, then copy: no folders, no names"/>
                     </WrapPanel>
                   </StackPanel>
-                </Border>
-                <Border x:Name="ScriptLoaderCard" AutomationProperties.AutomationId="home.loader" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Background="Transparent">
-                  <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                      <Button x:Name="ScriptLoaderLink" AutomationProperties.AutomationId="home.loader.link" Style="{StaticResource ThLink}" HorizontalAlignment="Right" Visibility="Collapsed" Click="ScriptLoaderLink_Click"/>
-                      <Button x:Name="ScriptLoaderDll" AutomationProperties.AutomationId="home.loader.dll" Style="{StaticResource ThLink}" HorizontalAlignment="Right" Visibility="Collapsed" Click="ScriptLoaderDll_Click"/>
-                    </StackPanel>
-                    <StackPanel>
-                      <TextBlock Text="Script loader" Style="{StaticResource ThStatTitle}"/>
-                      <TextBlock x:Name="ScriptLoaderValue" AutomationProperties.AutomationId="home.loader.state" Text="…" Style="{StaticResource ThStatLine}"/>
-                    </StackPanel>
-                  </DockPanel>
                 </Border>
               </StackPanel>
             </Border>
@@ -347,6 +370,7 @@
                   <Setter Property="Margin" Value="0,0,0,12"/>
                   <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Acc}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
                   </Style.Triggers>
                 </Style>
               </Grid.Resources>
@@ -366,14 +390,20 @@
                 <StackPanel Margin="0,24,0,0">
                   <Button x:Name="HelpGuide" AutomationProperties.AutomationId="help.guide" Style="{StaticResource HelpQuiet}" Content="Guide" Click="ShowGuide_Click"/>
                   <StackPanel x:Name="CommunityRow" AutomationProperties.AutomationId="home.community" Visibility="Collapsed">
-                    <Button x:Name="DiscordButton" AutomationProperties.AutomationId="home.discord" Style="{StaticResource HelpQuiet}" Visibility="Collapsed"
-                            Click="Community_Click" ToolTip="Help, bug reports and votes on the next mod" Content="Discord"/>
                     <Button x:Name="NexusButton" AutomationProperties.AutomationId="home.nexus" Style="{StaticResource HelpQuiet}" Visibility="Collapsed"
                             Click="Community_Click" ToolTip="Updates and new versions" Content="Nexus page"/>
                   </StackPanel>
                   <Button x:Name="HelpBefore" AutomationProperties.AutomationId="help.rules" Style="{StaticResource HelpQuiet}" Content="Before you start" Click="ShowDisclaimer_Click"/>
                   <Button x:Name="HelpAllOff" AutomationProperties.AutomationId="help.allOff" Style="{StaticResource HelpQuiet}" Content="Turn everything off" Click="RestoreAll_Click"
-                          ToolTip="Puts everything into the Apply list as Off, also our mod loader"/>
+                          ToolTip="Mods off, the mod loader out: your game is as it was before this app. You read the list first" ToolTipService.ShowOnDisabled="True"/>
+                  <TextBlock x:Name="HelpAllOffNote" AutomationProperties.AutomationId="help.allOff.note" Foreground="{StaticResource Dim}" FontSize="12" TextWrapping="Wrap" Margin="0,0,8,6" Visibility="Collapsed"/>
+                  <!-- fixed addresses, signs of our own (SocialsView.cs); the border is there for the flash after a search -->
+                  <Border x:Name="SocialsBox" AutomationProperties.AutomationId="help.socials" BorderThickness="1" CornerRadius="7" Padding="7,6,7,0" Margin="-8,6,8,6">
+                    <StackPanel>
+                      <TextBlock Text="Socials" FontWeight="SemiBold" Margin="0,0,0,9"/>
+                      <StackPanel x:Name="SocialRows"/>
+                    </StackPanel>
+                  </Border>
                   <TextBlock x:Name="HelpVersion" AutomationProperties.AutomationId="help.version" Foreground="{StaticResource Dim}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
               </StackPanel>
@@ -503,10 +533,10 @@
         <StackPanel x:Name="HomeOn" AutomationProperties.AutomationId="home.active" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="34,0,34,26">
           <StackPanel x:Name="HomeOnHead" Orientation="Horizontal" Height="30" Margin="0,0,0,8">
             <TextBlock x:Name="ActiveHeader" AutomationProperties.AutomationId="home.active.header" Text="What is on" FontFamily="{StaticResource ThTitleFont}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-            <Button Style="{StaticResource ThGlassBtn}" Margin="16,0,0,0" Click="RestoreAll_Click" AutomationProperties.AutomationId="home.restoreAll" ToolTip="Puts everything into the Apply list as Off">
+            <Button Style="{StaticResource ThGlassBtn}" Margin="16,0,0,0" Click="ModsOff_Click" AutomationProperties.AutomationId="home.restoreAll" ToolTip="Puts every mod into the Apply list as Off. The mod loader stays">
               <StackPanel Orientation="Horizontal">
                 <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcUndo}" Margin="0,0,6,0"/>
-                <TextBlock Text="Turn all off" VerticalAlignment="Center"/>
+                <TextBlock Text="Turn all mods off" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
           </StackPanel>
@@ -593,7 +623,15 @@
       </Grid.Background>
       <DockPanel Margin="0,0,140,0" LastChildFill="False">
         <Grid x:Name="MarkBox" Width="66"><Path Style="{StaticResource ThIcon}" Data="{StaticResource IcRune}" Stroke="{StaticResource Acc}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
-        <TextBlock x:Name="RailTitle" AutomationProperties.AutomationId="nav.title" Text="{x:Static local:Brand.Title}" FontFamily="{StaticResource ThTitleFont}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        <Button x:Name="NavBack" AutomationProperties.AutomationId="nav.back" Style="{StaticResource NavArrow}" Margin="8,0,0,0" IsEnabled="False" WindowChrome.IsHitTestVisibleInChrome="True"
+                Click="NavBack_Click" ToolTip="Back   Alt+Left" AutomationProperties.Name="Back">
+          <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcBack}"/>
+        </Button>
+        <Button x:Name="NavForward" AutomationProperties.AutomationId="nav.forward" Style="{StaticResource NavArrow}" Margin="2,0,0,0" IsEnabled="False" WindowChrome.IsHitTestVisibleInChrome="True"
+                Click="NavForward_Click" ToolTip="Forward   Alt+Right" AutomationProperties.Name="Forward">
+          <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcForward}"/>
+        </Button>
+        <TextBlock x:Name="RailTitle" AutomationProperties.AutomationId="nav.title" Text="{x:Static local:Brand.Title}" FontFamily="{StaticResource ThTitleFont}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
         <Button x:Name="SearchOpenButton" AutomationProperties.AutomationId="top.search.open" DockPanel.Dock="Right" Style="{StaticResource ThIconBtn}" Width="34" Height="30" VerticalAlignment="Center" Margin="8,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True"
                 Click="SearchOpen_Click" ToolTip="Search (Ctrl+K)" AutomationProperties.Name="Search">
           <Path Style="{StaticResource ThSmallIcon}" Data="{StaticResource IcSearch}"/>

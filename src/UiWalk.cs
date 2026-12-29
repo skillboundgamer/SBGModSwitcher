@@ -1175,7 +1175,7 @@ sealed class UiWalker
     /// <summary>Install and Remove change what the window holds: each runs once, and what it shows is clicked in place.</summary>
     async Task Destructive()
     {
-        foreach (var job in _later.OrderBy(j => j.Path.FirstOrDefault() == "@install" ? 0 : 1).ToList())
+        foreach (var job in _later.OrderBy(j => j.Path.FirstOrDefault() switch { "@install" => 0, "add.removeAll" => 2, _ => 1 }).ToList())   // after "Remove all" no mod is left to click
         {
             if (_walked.Contains(job.Key)) continue;
             await Reset();
@@ -1245,7 +1245,7 @@ sealed class UiWalker
             await Settle(80);
             var toast = string.Join(" ", MainWindow.PlayerCheckToasts!.Skip(toasts));
             var (ok, note) = Landed(target, tab);
-            if (toast.Length > 0) { ok &= target == "action:alloff"; note += " toast: " + toast; }   // any other hit must land without a message
+            if (toast.Length > 0) { ok &= target is "action:alloff" or "action:everythingoff"; note += " toast: " + toast; }   // any other hit must land without a message
             row.Ok &= ok;
             row.Note = (row.Note + " " + note).Trim();
             if (UiWalkGuard.Problems.Skip(problems).FirstOrDefault(p => p.Kind is "exception" or "binding" or "resource") is { } bad)
@@ -1277,7 +1277,7 @@ sealed class UiWalker
         if (target == "action:disclaimer") return (Shown("Disclaimer"), Shown("Disclaimer") ? "opened the disclaimer" : "no disclaimer shown");
         if (target == "action:activity") return (Shown("ActivityList"), Shown("ActivityList") ? "opened the activity log" : "no activity log shown");
         if (target.StartsWith("page:")) return (page == wanted, page == wanted ? $"opened {wanted}" : $"page '{page}' (wanted '{wanted}')");
-        if (target == "action:alloff") return (Shown("ApplyListBox") || El<TextBlock>("ToastText")?.Text.StartsWith("Nothing to restore") == true, Shown("ApplyListBox") ? "filled the Apply list and opened it" : "said there is nothing to turn off");
+        if (target is "action:alloff" or "action:everythingoff") return (Shown("ApplyListBox") || El<TextBlock>("ToastText")?.Text.StartsWith(target == "action:alloff" ? "No mod is on" : "Nothing to put back") == true, Shown("ApplyListBox") ? "filled the Apply list and opened it" : "said there is nothing to turn off");
         if (target.StartsWith("action:guide"))
         {
             int want = target.Split(':') is [_, _, var n] ? int.Parse(n) : 0;

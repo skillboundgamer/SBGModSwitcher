@@ -475,8 +475,9 @@ public partial class MainWindow
         c.EditedTag.Visibility = waits ? Visibility.Visible : Visibility.Collapsed;
         if (c.State == null) return;
         c.State.Visibility = waits || disk == -1 ? Visibility.Collapsed : Visibility.Visible;
-        c.State.Text = disk == int.MinValue ? "" : restart ? "Restart the game" : on ? "On" : "Off";
-        c.State.Foreground = Brush(restart ? "Warn" : on ? "Ok" : "Dim");
+        bool fresh = !on && !restart && IsNew(c);
+        c.State.Text = disk == int.MinValue ? "" : restart ? "Restart the game" : on ? "On" : fresh ? "New, off" : "Off";
+        c.State.Foreground = Brush(restart ? "Warn" : on ? "Ok" : fresh ? "Acc" : "Dim");
         if (c.Art != null) c.Art.Opacity = on ? 1 : c.Art.IsMouseOver || c.Art.IsKeyboardFocused ? .8 : .55;
     }
 
@@ -493,7 +494,10 @@ public partial class MainWindow
         {
             int n = _cards.Values.Count(c => c.Group.Tab == tab && c.Under == null && WantsOn(c.Group, WantOf(c.Group)));
             if (tab == "valhalla" && _loList != null && _loOnNow && _loadoutRoot is { Visibility: Visibility.Visible }) n++;
-            count.Text = n > 0 ? $"{n} on" : "";
+            int news = _newMods.Count == 0 ? 0 : _cards.Values.Count(c => c.Group.Tab == tab && c.Under == null && IsNew(c));
+            count.Text = news > 0 ? $"{news} new" : n > 0 ? $"{n} on" : "";
+            if (news > 0) { count.Foreground = Brush("Acc"); count.Background = Brush("Card"); count.Padding = new Thickness(5, 0, 5, 1); }   // readable over a bright picture
+            else { count.ClearValue(TextBlock.ForegroundProperty); count.ClearValue(TextBlock.BackgroundProperty); count.ClearValue(TextBlock.PaddingProperty); }
         }
         // the Kratos loadout's card (LoadoutView.cs) has four lines under its picture, more than a mod's card
         if (_loadoutRoot != null) ModGrid.SetLines(_loadoutRoot, 4);

@@ -106,13 +106,14 @@ public partial class MainWindow
 
     void BuildPacksSection()
     {
-        BuildBatchPage();   // PackBatchView.cs: the folder list, adding, turn on
+        BuildBatchPage();   // PackBatchView.cs: the folder list, adding
         UpdatePackHeader();
     }
 
     void UpdatePackHeader()
     {
         HomeEmpty();
+        NavPaint();
         BatchPacksChanged();
     }
 
@@ -355,7 +356,7 @@ public partial class MainWindow
             PackStep(p, 0, 0.05);
             bool forced = false;
             _packLeftTo.Clear();
-            bool turnedOff = await TurnPackOffAsync(pack);
+            bool turnedOff = await TurnPackOffAsync(pack) && await LoadoutOffIfLastAsync(pack);
             if (!turnedOff)
             {
                 forced = true;
@@ -371,11 +372,11 @@ public partial class MainWindow
                 p.Sub.Foreground = Brush("Dim");
                 p.Sub.Text = "Removing it anyway";
             }
-            await RemoveLoaderIfLastAsync(pack);   // also on "Remove anyway": no pack left could remove it later
             PackStep(p, 1, 0.7);
             await Task.Run(() => Packs.Delete(id));
             var sw = Stopwatch.StartNew();
             _packs.Remove(pack);
+            await AddedForgetAsync(id);
             RemovePackCards(id, animate: true);
                 if (_edition != null)
             {
@@ -444,19 +445,21 @@ public partial class MainWindow
         return ok;
     }
 
-    /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout or a mod that
-    /// runs through it. When it stays for such a mod, the loadout is switched Off: its card goes, and it would run on.</summary>
-    async Task RemoveLoaderIfLastAsync(InstalledPack pack)
+    /// <summary>The last mod with the Kratos loadout goes: the loadout is switched Off, else it would run on without its card. The mod
+    /// loader stays in the game (Settings and Help take it out).</summary>
+    /// <returns>False when it could not be done (the log says why): the mod then stays.</returns>
+    async Task<bool> LoadoutOffIfLastAsync(InstalledPack pack)
     {
-        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return;
+        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return true;
         var game = _settings.GamePath!;
-        bool stays = _catalog?.Groups.Any(g => g.PackId != pack.Info.Id && g.Presets.Any(p => p.UsesLoader)) == true;
+        bool done = true;
         await _io.WaitAsync();
-        try { foreach (var line in await Task.Run(() => stays ? Loadout.SwitchOff(game, pack.Root) : Loader.Remove(game))) Log("  " + line); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException || (stays && ex is InvalidDataException or ArgumentException or InvalidOperationException))
-        { Log((stays ? "  Kratos loadout: could not be switched off: " : "  loader: ") + ex.Message, "Bad"); }
+        try { foreach (var line in await Task.Run(() => Loadout.SwitchOff(game, pack.Root))) Log("  " + line); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+        { done = false; Log("  Kratos loadout: could not be switched off: " + ex.Message, "Bad"); }
         finally { _io.Release(); }
-        if (stays) LoadLoadoutFromDisk();   // the hidden card must not think it is still on
+        LoadLoadoutFromDisk();   // the hidden card must not think it is still on
+        return done;
     }
 
     /// <summary>After a turn-off that stopped half-way: cards, chips and the Apply bar show what is on the disk now.</summary>
@@ -481,6 +484,7 @@ public partial class MainWindow
             _active.Remove(g.Id);
             _pending.Remove(g.Id);
             _lostTo.Remove(g.Id);
+            _newMods.Remove(g.Id);
             ClearProblem(g.Name);   // a failed change of a mod that is gone
         }
         var ids = gone.Select(g => g.Id).ToHashSet();

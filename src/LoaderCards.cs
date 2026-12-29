@@ -43,6 +43,10 @@ public static class LoaderCards
                            First: "Add the mod loader first", Line: "The mod loader is not in the game yet"),
         ["mio"] = Mio,
         ["mioextras"] = Mio,
+        // after the full reset: nothing is wrong, and the way back is one click (LoaderScreens.cs)
+        ["asbefore"] = new($"Your game is as it was before {Brand.Name}", "All mods are off. To use mods again, add the mod loader.", "Add the mod loader"),
+        ["scripts"] = new("The mod loader is on, but one part is missing", "Mods without scripts work.", "Try again"),
+        ["scriptsout"] = new("1 mod does not run yet", "", "Turn it on"),
         ["half"] = new("The switch did not finish", "Nothing is lost.", "Finish", "Put GoWR MIO back", true, "Finish the switch first"),
         ["oldloader"] = new("A newer mod loader is ready", "The one in the game still works.", "Update"),
         ["inimissing"] = new(Repair, "Its settings are missing.", Fix, Blocks: true, Did: "The settings file is back"),
@@ -67,5 +71,5 @@ public static class LoaderCards
     };
 
     /// <summary>The cards whose button writes into the game: it waits while the game runs.</summary>
-    public static bool Writes(string card) => card is "noloader" or "mio" or "mioextras" or "half" or "oldloader" or "inimissing" or "inioff" or "gone";
+    public static bool Writes(string card) => card is "noloader" or "mio" or "mioextras" or "half" or "oldloader" or "inimissing" or "inioff" or "gone" or "asbefore" or "scripts" or "scriptsout";
 }

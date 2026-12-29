@@ -414,11 +414,12 @@ public partial class MainWindow
             bool dead = LoaderUse.NotRunning(noLoader, g, idx);
             on.Add(new HomeMod(g, dead ? "Not running" : waits ? "Needs the loader" : idx < 0 ? "Custom" : g.Presets[idx].Label, dead || waits,
                 dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
-                : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (above)."
-                : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod"));
+                : waits ? "Its files are in, but it does not run yet: a part of the mod loader is missing. Press Turn it on (above)."
+                : usesLoader ? "Runs through the mod loader. Show this mod" : "Show this mod"));
         }
         ShowHomeChips(on);   // HomeView.cs
-        UpdateNeedBanner();   // OverviewView.cs
+        if (_loaderWait.Count > 0 || _loaderWaited) UpdateBanner();   // "1 mod does not run yet" comes and goes (LoaderNow)
+        _loaderWaited = _loaderWait.Count > 0;
         UpdateBanner();
         UpdateModTabs();     // ModCard.cs
     }

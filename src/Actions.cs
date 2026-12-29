@@ -34,22 +34,32 @@ public partial class MainWindow
         _cards[g.Id].Spinner.Visibility = Visibility.Visible;
         var m = Matcher(g.Root);
         var clash = Clash();
-        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m) { Group = g, TurningOff = p == g.Presets[g.Vanilla] };
+        var applier = new ModApplier(_settings.GamePath!, g.Root, ModApplier.DefaultRecycle, m) { Group = g, TurningOff = p == g.Presets[g.Vanilla], Clash = clash };
         // for the card of a failed change (ProblemCard.cs): what was asked, and the Activity lines from here on
         int asked = g.Presets.IndexOf(p), logFrom = _activity.Length;
         bool turningOn = asked != g.Vanilla && _active.TryGetValue(g.Id, out var was) && was == g.Vanilla;
         bool cancelled = false;   // the player's own No is not a failure: no card for it
+        List<string> stays = new();   // files somebody changed after us: they stay, and the player reads it
         await _io.WaitAsync();
         try
         {
             if (p == g.Presets[g.Vanilla])
             {
-                (p, var left) = await Task.Run(() => clash.ForOff(g, packGoes));
+                (p, var left, stays) = await Task.Run(() => clash.ForOff(g, packGoes));
                 foreach (var line in left) Log("  " + line);
             }
             await Ask2018Async(p, m);
             ApplyResult r;
-            try { r = await Task.Run(() => applier.Apply(p)); }
+            try
+            {
+                try { r = await Task.Run(() => applier.Apply(p)); }
+                catch (ScriptsAskException)   // another mod's Kratos script: nothing was written; ask, never in silence
+                {
+                    if (!AskScripts()) { cancelled = true; throw new InvalidOperationException("The other mod's script stays, so this mod was not turned on."); }
+                    applier.UseOurScripts = true;
+                    r = await Task.Run(() => applier.Apply(p));
+                }
+            }
             catch (OtherLoaderClashException vc)   // B2: nothing was written; ask once (UI thread, after the await)
             {
                 var names = string.Join("\n", vc.Files.Select(f => "  " + Path.GetFileName(f)));
@@ -59,12 +69,13 @@ public partial class MainWindow
                 r = await Task.Run(() => applier.Apply(p));
             }
             foreach (var line in r.Log) Log($"  {line}");
-            foreach (var note in r.Notes) Log($"  {note}");
-            _applyNotes.AddRange(r.Notes);
+            foreach (var note in stays.Concat(r.Notes)) Log($"  {note}");
+            _applyNotes.AddRange(stays.Concat(r.Notes).Where(n => !_applyNotes.Contains(n)));
             bool full = r.FullRestart || (!r.NoChange && g.Reload == "full");
             Log($"{g.Name} -> {p.Label}: " + (r.NoChange ? "no change" : full ? "done, full game restart needed" : "done, " + ReloadBadge(g.Reload).Tip), "Ok");
             if (full) AddRestartPending(g.Name);
             ClearProblem(g.Name);
+            if (asked != g.Vanilla) _wasReset = false; else _offNow.Add(g.Id);
             return full;
         }
         catch (Exception ex)
@@ -82,12 +93,17 @@ public partial class MainWindow
             // read the card's state back while still holding the lock, so a queued apply cannot write under it
             // and the cards of the mods that share a file with it: one of them may have lost it, or got its place back
             var written = p;
-            var states = await Task.Run(() =>
+            List<(ModGroup x, PackClash.State)> states = new();
+            try
             {
-                clash.Forget(written);
-                return clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList();
-            });
-            _io.Release();
+                states = await Task.Run(() =>
+                {
+                    clash.Forget(written);
+                    return clash.Sharers(g).Prepend(g).Select(x => (x, clash.Read(x))).ToList();
+                });
+            }
+            catch (Exception ex) { Log("  could not read what is on now: " + ex.Message, "Warn"); }
+            finally { _io.Release(); }   // whatever happens: a lock that stays shut would stop every later Apply
             foreach (var (x, st) in states) ShowState(x, st);
             UpdateActiveChips();
             _ = RefreshSetupAsync();

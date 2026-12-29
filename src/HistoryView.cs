@@ -71,11 +71,14 @@ public static class History
         if (t.StartsWith("GoWR MIO fix FAILED", StringComparison.Ordinal) || t.StartsWith("GoWR MIO restore FAILED", StringComparison.Ordinal))
             return ("GoWR MIO could not be changed", "IcWarn", true);
         if (t.StartsWith("The SBG loader is in the game", StringComparison.Ordinal)) return ("Mod loader added", "IcPlug", false);
+        if (t is "Mod loader added" or "Mod loader updated") return (t, "IcPlug", false);   // the loader's own button (LoaderScreens.cs)
         if (t.StartsWith("Script loader is in", StringComparison.Ordinal)) return ("Script loader turned on", "IcPlug", false);
         if (t.StartsWith("SBG loader removed", StringComparison.Ordinal) || t.StartsWith("Loadout loader removed", StringComparison.Ordinal))
             return ("Mod loader removed", "IcTrash", false);
         if (t.StartsWith("Kratos loadout: written", StringComparison.Ordinal)) return ("Kratos loadout changed", "IcCheck", false);
         if (t.StartsWith("UNEXPECTED ERROR", StringComparison.Ordinal)) return ("The app had an error", "IcWarn", true);
+        if (t == "Game reset") return ($"Your game is as it was before {Brand.Name}", "IcUndo", false);
+        if (t.StartsWith("Reset FAILED", StringComparison.Ordinal)) return ("The reset did not work", "IcWarn", true);
         if (t == "Repair done") return ("Original game files put back", "IcUndo", false);
         if (t.StartsWith("Repair failed", StringComparison.Ordinal)) return ("Repair did not work", "IcWarn", true);
         // a download is not yet an update: only the updater's own words after the restart say how it ended

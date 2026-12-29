@@ -256,13 +256,16 @@ public static class LoaderParts
         Save(game, b);
     }
 
+    /// <summary>A mod that is on wants a script file started.</summary>
+    internal static bool AnyPlugin(string game) => Load(game).Wants.Any(w => w.Plugins.Count > 0);
+
     /// <summary>mod\sbg_plugins.lua: the script files of all mods that are on; none = no file.</summary>
     static void WritePlugins(string game, Book b)
     {
         var path = Path.Combine(game, PluginsFile);
         var files = b.Wants.SelectMany(w => w.Plugins).Where(f => PluginRx.IsMatch(f)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.Ordinal).ToList();
         if (files.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Wrote.MakeDir(game, Path.GetDirectoryName(path)!);
         var text = $"-- SBG list of script files, written by {Brand.Name}: live.lua starts them\nreturn {{\n" + string.Concat(files.Select(f => $"  \"{f}\",\n")) + "}\n";
         LoaderInstall.Put(path, Encoding.ASCII.GetBytes(text), true);
     }

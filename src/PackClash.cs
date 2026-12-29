@@ -9,7 +9,8 @@ namespace ModSwitcher2;
 /// merge: the last one applied has the file. This class answers:
 ///  - Takes: which files does a preset take away from another mod that is on (the warning before an Apply);
 ///  - Read: which preset of a mod is on, when a file of it may belong to another mod now;
-///  - ForOff: how is a mod turned off without taking away a file another mod uses now.
+///  - ForOff: how is a mod turned off without taking away a file another mod uses now, or one that somebody changed after us;
+///  - Changed: is a game file somebody else's (not the original, not what a mod of ours or the app wrote).
 /// Mods of ONE pack are never compared: the pack's author wrote them to fit. Mods with no pack are not compared either.
 /// </summary>
 public sealed class PackClash
@@ -122,8 +123,27 @@ public sealed class PackClash
         }
         var off = g.Presets[g.Vanilla];
         var kept = Kept(g, off, m);
-        return kept.Count == 0 ? new(-1, new()) : new(Matches(m, Without(off, kept)) ? g.Vanilla : -1, Names(kept));
+        // files of somebody else are in the places of this mod: they are not ours, so the mod itself is off
+        var theirs = off.Steps.Where(s => PutsBack(s) && !IsKept(s, kept) && !Holds(m, s) && Sure(() => Changed(g, OtherLoader.StepDest(s)!))).Select(s => OtherLoader.StepDest(s)!).ToHashSet();
+        return kept.Count + theirs.Count == 0 ? new(-1, new()) : new(Matches(m, Without(off, kept, theirs)) ? g.Vanilla : -1, Names(kept));
     }
+
+    /// <summary>A look at the state never fails: a file that another program holds is not known, so nothing is said about it.</summary>
+    static bool Sure(Func<bool> look)
+    {
+        try { return look(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>A file that is damaged (cut off, not packed as the game packs) is simply not the one asked for. One that is held by another
+    /// program is an error: nobody knows whose it is.</summary>
+    static bool Whole(Func<bool> look)
+    {
+        try { return look(); }
+        catch (Exception ex) when (ex is EndOfStreamException || ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException)) { return false; }
+    }
+
+    static bool PutsBack(string[] s) => s[0] is "restore" or "restorerestart" or "rm";
 
     static bool Matches(ModMatcher m, ModPreset p)
     {
@@ -133,16 +153,118 @@ public sealed class PackClash
 
     /// <summary>The steps that turn a mod off now: its "off" preset without the files another mod has. Log = one line per file left alone.</summary>
     /// <param name="packGoes">The pack is updated or removed: also a file both mods want with the same bytes stays.</param>
-    public (ModPreset Preset, List<string> Log) ForOff(ModGroup g, bool packGoes)
+    /// <returns>Left = one sentence for the player per file that stays although no mod of ours has it.</returns>
+    public (ModPreset Preset, List<string> Log, List<string> Left) ForOff(ModGroup g, bool packGoes)
     {
         var m = _matcher(g.Root);
         var off = g.Presets[g.Vanilla];
+        foreach (var s in off.Steps) if (OtherLoader.StepDest(s) is { } f) m.Forget(f);   // a file copied over ours can have its size and time
         var kept = Kept(g, off, m);
         // the player turns off a mod whose files are all the other mod's too (the same bytes): leaving them would do nothing
         if (kept.Count > 0 && !packGoes && m.Check(g, true) is var now && now >= 0 && now != g.Vanilla
             && off.Steps.All(s => IsKept(s, kept) || Holds(m, s))) kept.Clear();
-        return kept.Count == 0 ? (off, new())
-            : (Without(off, kept), kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"left alone: {k.Key} (\"{k.Value.Name}\" uses it now)").ToList());
+        // what we did not put in is not taken out, and a saved original that is not one never goes into the game
+        var (stay, left) = (new HashSet<string>(), new List<string>());
+        foreach (var s in off.Steps)
+        {
+            if (!PutsBack(s) || IsKept(s, kept) || Holds(m, s)) continue;
+            var file = OtherLoader.StepDest(s)!;
+            var why = Changed(g, file) ? LeftAlone(file) : s[0] != "rm" && !HasOriginal(g, file) ? NoOriginal(file) : null;
+            if (why == null || !stay.Add(file)) continue;
+            left.Add(why);
+        }
+        return kept.Count + stay.Count == 0 ? (off, new(), left)
+            : (Without(off, kept, stay), kept.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"left alone: {k.Key} (\"{k.Value.Name}\" uses it now)").ToList(), left);
+    }
+
+    /// <summary>One sentence for the player: the file, that it stays, and what he can do.</summary>
+    public static string LeftAlone(string file) => $"{Path.GetFileName(file)} was changed by something else after us, so it stays as it is. "
+        + (file.StartsWith(@"exec\", StringComparison.Ordinal) ? "To get the game's own file back: Steam, check the game files." : "It is in the game's mod folder.");
+    static string NoOriginal(string file) => $"{Path.GetFileName(file)} stays as it is: our copy of the original is missing or damaged. Steam can repair it: check the game files.";
+
+    /// <summary>Our saved original is there and is the game's own file (as far as the app knows that file).</summary>
+    bool HasOriginal(ModGroup g, string file)
+    {
+        var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
+        return File.Exists(saved) && (!DataRoot.IsRelease(g.Root) || Whole(() => _matcher(g.Root).IsGameOriginal(file, saved) != false));
+    }
+
+    /// <summary>True when this game file belongs to somebody else: it is there, it is not the game's original, no mod of ours makes these
+    /// bytes, and the app did not write them. Only in a release (the development tree has other rules). Reads the file.</summary>
+    public bool Changed(ModGroup g, string file)
+    {
+        var m = _matcher(g.Root);
+        var game = m.GameRoot;
+        var path = Path.Combine(game, file);
+        if (!DataRoot.IsRelease(g.Root) || !File.Exists(path)) return false;
+        if (file.StartsWith(@"exec\", StringComparison.OrdinalIgnoreCase))
+        {
+            var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
+            if (File.Exists(saved) && m.SameFile(saved, path) || Whole(() => m.IsGameOriginal(file) == true)) return false;
+        }
+        if (Wrote.Is(game, file)) return false;
+        var all = _groups.Contains(g) ? _groups : _groups.Append(g).ToList();
+        return !all.Any(h => MadeBy(h, file, _matcher(h.Root))) && !InPlace(all, g, file, path);
+    }
+
+    static bool MadeBy(ModGroup g, string file, ModMatcher m)
+    {
+        if (file == OtherLoader.Norm(WaistPatch.Wad))
+            foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => s[0] == "waistpatch"))
+                try { if (m.WaistMakes(s[1])) return true; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }   // its patch is gone, or the wad is damaged: it did not make this one
+        foreach (var s in g.Presets.SelectMany(p => p.Steps).Where(s => OtherLoader.StepDest(s) == file))
+            try
+            {
+                if (s[0] is "recipe" or "reciperestart" or "recipe2018" ? m.RecipeMatches(s[1], s[2]) : s[0] is "put" or "putrestart" && m.Holds(s)) return true;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }   // a source that is gone, or a damaged file: nobody made it
+        return false;
+    }
+
+    /// <summary>A memory slot or a voice switch changes a few bytes of a wad in its place: the original with only those changed is ours
+    /// (an older version of the app wrote it, so it is not in the book).</summary>
+    static bool InPlace(List<ModGroup> all, ModGroup g, string file, string path)
+    {
+        var saved = Path.Combine(DataRoot.BackupDir(g.Root), file);
+        bool slots = all.SelectMany(h => h.Presets).SelectMany(p => p.Steps).Any(s => s[0] == "slot");
+        if (file == SizeTable && File.Exists(saved) && slots)   // each slot is one number in it: the same length is all an older version left to see
+            return Whole(() => GowrTools.Lz4Read(path).Length == GowrTools.Lz4Read(saved).Length);
+        if (!File.Exists(saved) || !all.SelectMany(h => h.Presets).SelectMany(p => p.Steps).Any(s => s[0] is "slot" or "kingvo" && OtherLoader.StepDest(s) == file)) return false;
+        try
+        {
+            byte[] now = GowrTools.Lz4Read(path), was = GowrTools.Lz4Read(saved);
+            if (now.Length != was.Length) return false;
+            GowrTools.SetWadHeap(now, GowrTools.GetU32(now, 12), GowrTools.GetU32(was, 12));
+            GowrTools.KingVoiceSet(now, false);
+            GowrTools.KingVoiceSet(was, false);
+            return now.AsSpan().SequenceEqual(was);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }   // not a wad we can read: not ours
+    }
+
+    /// <summary>Every game file these mods can change (lower case).</summary>
+    public HashSet<string> AllFiles() => _groups.SelectMany(g => g.Presets).SelectMany(p => SetsOf(p).Touched).ToHashSet();
+
+    /// <summary>Every path below mod\ that a step of these mods names.</summary>
+    public IEnumerable<string> ModFiles() => _groups.SelectMany(g => g.Presets).SelectMany(p => SetsOf(p).Touched).Where(f => f.StartsWith(@"mod\", StringComparison.Ordinal)).Distinct();
+
+    /// <summary>The game files our saved originals belong to that somebody else changed after us (the full reset asks about them).</summary>
+    public List<string> ChangedOriginals()
+    {
+        var res = new List<string>();
+        foreach (var g in _groups.Where(g => DataRoot.IsRelease(g.Root)).GroupBy(g => DataRoot.BackupDir(g.Root)).Select(x => x.First()))
+        {
+            var dir = DataRoot.BackupDir(g.Root);
+            if (!Directory.Exists(dir)) continue;
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".sbgtmp", StringComparison.Ordinal)))
+            {
+                var rel = OtherLoader.Norm(Path.GetRelativePath(dir, f));
+                _matcher(g.Root).Forget(rel);
+                if (Sure(() => Changed(g, rel) && HasOriginal(g, rel))) res.Add(rel);
+            }
+        }
+        return res.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>After an Apply: every pack's matcher forgets the files of this preset. Each pack root has its own cache (path, size,
@@ -189,9 +311,9 @@ public sealed class PackClash
 
     static bool IsKept(string[] s, Dictionary<string, ModGroup> kept) => OtherLoader.StepDest(s) is { } f && kept.ContainsKey(f);
 
-    static ModPreset Without(ModPreset p, Dictionary<string, ModGroup> kept) => new()
+    static ModPreset Without(ModPreset p, Dictionary<string, ModGroup> kept, HashSet<string>? also = null) => new()
     {
-        Name = p.Name, Short = p.Short, Warn = p.Warn, UsesLoader = p.UsesLoader, Steps = p.Steps.Where(s => !IsKept(s, kept)).ToList(),
+        Name = p.Name, Short = p.Short, Warn = p.Warn, UsesLoader = p.UsesLoader, Steps = p.Steps.Where(s => !IsKept(s, kept) && !(also != null && PutsBack(s) && also.Contains(OtherLoader.StepDest(s)!))).ToList(),
     };
 
     static List<string> Names(Dictionary<string, ModGroup> kept) => kept.Values.Select(h => h.Name).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
