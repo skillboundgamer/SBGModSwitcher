@@ -31,7 +31,7 @@ public partial class MainWindow
         var sp = new StackPanel();
         card.Child = sp;
         _updStatus = UpdateCardHead(sp);
-        _updStatus.Text = "New version: see the GitHub page or the Nexus page of the Mod Switcher. This build does not go online.";
+        _updStatus.Text = "New version: see the GitHub page or the Nexus page of the app. This build does not go online.";
         sp.Children.Add(_updStatus);
         ViewSettings.Children.Add(card);
     }
@@ -110,7 +110,7 @@ public partial class MainWindow
     {
         if (_updButton == null)
         {
-            _updButton = new Button { Style = (Style)FindResource("BtnPri"), Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 10, 0),
+            _updButton = new Button { Style = (Style)FindResource("BtnPri"), Padding = new Thickness(12, 3, 12, 4), FontSize = 12.5,
                                       VerticalAlignment = VerticalAlignment.Center };
             _updButton.Click += UpdateButton_Click;
             TopChips.Children.Insert(0, _updButton);
@@ -134,13 +134,12 @@ public partial class MainWindow
             var dir = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
             if (!await Task.Run(() => UpdateHelper.CanWrite(dir)))   // a tiny file write: off the UI thread
             {
-                MessageBox.Show(this, "This app's folder cannot be written, so it cannot update itself. Download the new version from the GitHub page.",
-                                "Mod Switcher update", MessageBoxButton.OK, MessageBoxImage.Information);
+                Tell(Brand.Name + " update", "This app's folder cannot be written, so it cannot update itself. Download the new version from the GitHub page.", "Warn", "IcWarn");
                 return;
             }
             var ask = $"Version {r.Version} is out (you have {Updater.Current}).\n\nWhat is new:\n{Updater.ShortNotes(r.Notes)}\n\n" +
                       "Update now? The app downloads it, checks it, closes and starts again. Your settings and mods stay.";
-            if (MessageBox.Show(this, ask, "Mod Switcher update", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!Ask(Brand.Name + " update", ask, "Update now", "Not now", "Ok", "IcRefresh")) return;
             await DownloadAndRestartAsync(r);
         }
         finally { _updBusy = false; }
@@ -163,7 +162,7 @@ public partial class MainWindow
         {
             var msg = ex is UpdateError ? ex.Message : "The update did not work: " + ex.Message + " Nothing was changed.";
             Log(msg, "Warn");
-            MessageBox.Show(this, msg, "Mod Switcher update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Tell(Brand.Name + " update", msg, "Warn", "IcWarn");
             _updButton.IsEnabled = true;
             ShowUpdateButton(r);
         }

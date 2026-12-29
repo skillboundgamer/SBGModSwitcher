@@ -22,10 +22,9 @@ public partial class MainWindow
         if (file == null) return;
         while (true)
         {
-            var ask = MessageBox.Show(this, $"This mod can use sounds from your own copy of {Gow2018.Title}. It was not found in your Steam libraries.\n\n" +
-                $"Do you want to choose its folder?\n\nYes: pick the {Gow2018.Title} folder.\nNo: install the mod without those sounds.",
-                Gow2018.Title, MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (ask != MessageBoxResult.Yes) return;
+            if (!Ask(Gow2018.Title, $"This mod can use sounds from your own copy of {Gow2018.Title}. It was not found in your Steam libraries.\n\n" +
+                     $"Pick the folder of that game, or install the mod without those sounds.",
+                     "Pick the folder", "Without sounds", "Ok", "IcFolder")) return;
             var dlg = new OpenFolderDialog { Title = $"Pick the {Gow2018.Title} folder (the one with GoW.exe)" };
             if (dlg.ShowDialog(this) != true) continue;
             if (Gow2018.Holds(dlg.FolderName, file))
@@ -35,8 +34,7 @@ public partial class MainWindow
                 Log($"{Gow2018.Title} folder: {dlg.FolderName}", "Ok");
                 return;
             }
-            MessageBox.Show(this, $"That folder does not have the sound file this mod needs:\n{Path.GetFileName(file)}", "Wrong folder",
-                            MessageBoxButton.OK, MessageBoxImage.Warning);
+            Tell("Wrong folder", $"That folder does not have the sound file this mod needs:\n{Path.GetFileName(file)}", "Warn", "IcWarn");
         }
     }
 
@@ -45,6 +43,6 @@ public partial class MainWindow
         if (_applyNotes.Count == 0) return;
         var text = string.Join("\n\n", _applyNotes.Distinct());
         _applyNotes.Clear();
-        MessageBox.Show(this, text, "Installed", MessageBoxButton.OK, MessageBoxImage.Information);
+        Tell("Good to know", text);
     }
 }

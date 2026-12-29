@@ -50,8 +50,8 @@ public sealed class FileOwners
         _winmm = WinmmTag(game);
     }
 
-    /// <summary>Whose winmm.dll this is: by its size (SbgLoader.WinmmKind); of an unknown size, by the files beside it (a receipt =
-    /// the other loader, mod\GOWR_MIO.ini = GoWR MIO).</summary>
+    /// <summary>Whose winmm.dll this is (SbgLoader.WinmmKind); an unknown one beside a receipt is the other loader's. A GOWR_MIO.ini beside it
+    /// proves nothing: that file stays when somebody changes the DLL.</summary>
     public static string WinmmTag(string game)
     {
         try
@@ -60,7 +60,7 @@ public sealed class FileOwners
             {
                 SbgLoader.Mio => Mio,
                 SbgLoader.OtherLoader => OtherLoaderTag,
-                _ => OtherLoaderReceipt.Exists(game) ? OtherLoaderTag : File.Exists(Path.Combine(game, Loader.Ini)) ? Mio : Unknown,
+                _ => OtherLoaderReceipt.Exists(game) ? OtherLoaderTag : Unknown,
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Unknown; }

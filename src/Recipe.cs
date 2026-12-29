@@ -127,6 +127,14 @@ public sealed class Recipe
         return Pack == "lz4" ? GowrTools.Lz4Compress(arr) : arr;
     }
 
+    /// <summary>Are the blocks this recipe copies from a donor file in it, as Build wants them? raw = the file's bytes.</summary>
+    public bool DonorFits(string donor, byte[] raw)
+    {
+        var src = Unpack(raw);
+        return Edits.Where(e => e.Op == "insert" && string.Equals(e.Donor, donor, StringComparison.OrdinalIgnoreCase))
+            .All(e => e.DonorOff + e.Len <= src.Length && Sha(src.AsSpan(e.DonorOff, e.Len).ToArray()) == e.Sha);
+    }
+
     /// <summary>Where the player's original of a "dump" recipe is: the MIO dump next to the override.</summary>
     public static string DumpPath(string target) =>
         target.StartsWith(@"mod\int9\", StringComparison.OrdinalIgnoreCase) ? @"mod\dump\int9\" + target[@"mod\int9\".Length..] : target;

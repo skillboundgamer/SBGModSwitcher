@@ -8,7 +8,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -31,10 +30,13 @@ public partial class MainWindow
         public TextBlock Head = null!;
         public Border Row = null!, IconBox = null!;
         public System.Windows.Shapes.Path Icon = null!;
+        public Image Picture = null!;
+        public string Shown = "";
         public Run Before = null!, Match = null!, After = null!;
         public TextBlock Where = null!;
     }
     readonly List<SearchSlot> _slots = new();
+    readonly List<string> _lastUsed = new();   // the targets opened last, newest first; only while the app runs
 
     /// <summary>Internal: the guide's step names for the search's Help rows (GuideView.cs GuideNames).</summary>
     internal static IReadOnlyList<string> GuideStepNames => GuideNames;
@@ -67,12 +69,18 @@ public partial class MainWindow
             s.Head = new TextBlock { Style = (Style)FindResource("ThGroupHead"), Visibility = Visibility.Collapsed };
             s.Icon = new System.Windows.Shapes.Path { Style = (Style)FindResource("Icon"), HorizontalAlignment = HorizontalAlignment.Center,
                                                       VerticalAlignment = VerticalAlignment.Center, LayoutTransform = new ScaleTransform(0.72, 0.72) };
-            s.IconBox = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Child = s.Icon, Margin = new Thickness(0, 0, 12, 0) };
+            s.Picture = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+            var face = new Grid();
+            face.Children.Add(s.Icon);
+            face.Children.Add(s.Picture);
+            s.IconBox = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Child = face, Margin = new Thickness(0, 0, 12, 0),
+                                     ClipToBounds = true };
+            face.Clip = new RectangleGeometry(new Rect(0, 0, 32, 32), 9, 9);
             DockPanel.SetDock(s.IconBox, Dock.Left);
-            s.Where = new TextBlock { Foreground = Brush("ThMuted"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            s.Where = new TextBlock { Foreground = Brush("Dim"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             DockPanel.SetDock(s.Where, Dock.Right);
-            s.Before = new Run(); s.Match = new Run { Foreground = Brush("ThAccent") }; s.After = new Run();
-            var title = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Brush("ThText"), VerticalAlignment = VerticalAlignment.Center,
+            s.Before = new Run(); s.Match = new Run { Foreground = Brush("Acc") }; s.After = new Run();
+            var title = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = Brush("Txt"), VerticalAlignment = VerticalAlignment.Center,
                                         TextTrimming = TextTrimming.CharacterEllipsis };
             title.Inlines.Add(s.Before); title.Inlines.Add(s.Match); title.Inlines.Add(s.After);
             var dock = new DockPanel();
@@ -90,11 +98,36 @@ public partial class MainWindow
     void FocusTopSearch()
     {
         if (!MainArea.IsEnabled) return;   // a box (review, guide, disclaimer) is open
+        TopSearchGlow.Visibility = Visibility.Visible;
+        TopSearch.UpdateLayout();
         TopSearch.Focus();
         TopSearch.SelectAll();
     }
 
+    void SearchOpen_Click(object sender, RoutedEventArgs e) => FocusTopSearch();
+
     void TopSearchBox_MouseDown(object sender, MouseButtonEventArgs e) { if (!TopSearch.IsKeyboardFocusWithin) { TopSearch.Focus(); e.Handled = true; } }
+
+    /// <summary>The list of an empty box: what was opened last (else what is on), then the places people go to.</summary>
+    List<(string Head, SearchHit Hit)> SearchStart()
+    {
+        var list = new List<(string, SearchHit)>();
+        var byTarget = new Dictionary<string, SearchEntry>();
+        foreach (var en in _search.Entries)
+            if (!byTarget.ContainsKey(en.Target) || en.Target.StartsWith("group:") && !en.Where.EndsWith("preset")) byTarget[en.Target] = en;
+        void Put(string head, string target)
+        {
+            if (byTarget.TryGetValue(target, out var en) && !list.Any(x => x.Item2.Entry.Target == target))
+                list.Add((head, new SearchHit(en, 0, 0, 0)));
+        }
+        foreach (var t in _lastUsed) Put("LAST USED", t);
+        if (list.Count == 0)
+            foreach (var (id, c) in _cards)
+                if (list.Count < 4 && _active.TryGetValue(id, out int i) && i >= 0 && i != c.Group.Vanilla) Put("WHAT IS ON", "group:" + id);
+        foreach (var t in new[] { "page:add", "card:Check and repair files", "card:Game folder", "action:bugreport" })
+            if (list.Count < SearchMax) Put("GO TO", t);
+        return list;
+    }
 
     void TopSearch_Changed(object sender, TextChangedEventArgs e)
     {
@@ -102,46 +135,76 @@ public partial class MainWindow
         TopSearchFill();
     }
 
-    /// <summary>The query: at most 8 hits into the 8 reused rows; the panel shows while there is text.</summary>
+    /// <summary>The query: at most 8 hits into the 8 reused rows; an empty box shows the start list while it has the keyboard.</summary>
     void TopSearchFill()
     {
-        var q = TopSearch.Text;
-        if (q.Trim().Length == 0) { SearchClose(); return; }
-        _hits = _search.Query(q, SearchMax);
-        SearchGroup? last = null;
+        var q = TopSearch.Text.Trim();
+        List<string>? heads = null;
+        if (q.Length == 0)
+        {
+            if (!TopSearch.IsKeyboardFocused) { SearchClose(); return; }
+            var start = SearchStart();
+            _hits = start.Select(x => x.Hit).ToList();
+            heads = start.Select(x => x.Head).ToList();
+        }
+        else _hits = _search.Query(q, SearchMax);
+        bool nothing = q.Length > 0 && _hits.Count == 0;
+        if (nothing && _search.Entries.FirstOrDefault(en => en.Target == "page:boss") is { } all) _hits.Add(new SearchHit(all, 0, 0, 0));
+        string? last = null;
         for (int i = 0; i < _slots.Count; i++)
         {
             var s = _slots[i];
             if (i >= _hits.Count) { s.Row.Visibility = s.Head.Visibility = Visibility.Collapsed; continue; }
             var h = _hits[i];
             var en = h.Entry;
-            bool head = en.Group != last;
-            last = en.Group;
-            s.Head.Text = en.Group.ToString().ToUpperInvariant();
+            var group = heads?[i] ?? (nothing ? "" : en.Group.ToString().ToUpperInvariant());
+            bool head = group.Length > 0 && group != last;
+            last = group;
+            s.Head.Text = group;
             s.Head.Visibility = head ? Visibility.Visible : Visibility.Collapsed;
             s.Before.Text = en.Title[..h.MatchStart];
             s.Match.Text = en.Title.Substring(h.MatchStart, h.MatchLength);
             s.After.Text = en.Title[(h.MatchStart + h.MatchLength)..];
             s.Where.Text = HitWhere(en);
-            string tone = en.Group == SearchGroup.Settings ? "ThWarn" : "ThAccent";
+            string tone = en.Group == SearchGroup.Settings ? "Warn" : "Acc";
             s.Icon.Data = TryFindResource(en.Icon) as Geometry ?? (Geometry)FindResource("IcInfo");
             s.Icon.Stroke = Brush(tone);
-            s.IconBox.Background = Brush(en.Group == SearchGroup.Settings ? "ThWarnBg" : "ThAccentBg");
+            s.IconBox.Background = Brush(en.Group == SearchGroup.Settings ? "WarnBg" : "AccBg");
+            SearchFace(s, en);
             s.Row.Visibility = Visibility.Visible;
         }
-        SearchNone.Visibility = _hits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchNone.Text = nothing ? $"Nothing found for \u201c{(q.Length > 40 ? q[..40] + "\u2026" : q)}\u201d\nTry the name of a boss, or a word like folder or theme." : "";
+        SearchNone.TextWrapping = TextWrapping.Wrap;
+        SearchNone.Visibility = nothing ? Visibility.Visible : Visibility.Collapsed;
         SelectHit(0);
         SearchOpen();
     }
 
-    /// <summary>The right-hand text: the place, and for a mod card its preset now ("Game Tweaks · Normal").</summary>
+    /// <summary>A mod with a small picture shows it instead of its sign. The picture is read once, off the UI thread.</summary>
+    async void SearchFace(SearchSlot s, SearchEntry en)
+    {
+        string name = en.Target.StartsWith("group:") && _cards.TryGetValue(en.Target[6..], out var c) && Pics.Thumb(c.Group.PackId, c.Group.Id) is { } p ? p : "";
+        if (s.Shown == name) return;
+        s.Shown = name;
+        s.Picture.Visibility = Visibility.Collapsed;
+        s.Icon.Visibility = Visibility.Visible;
+        if (name.Length == 0) return;
+        var picture = await Pics.GetAsync(name);
+        if (picture == null || s.Shown != name) return;
+        s.Picture.Source = picture;
+        s.Picture.Visibility = Visibility.Visible;
+        s.Icon.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The right-hand text: the place, and for a mod card what it is now ("Boss Fights, On: Hard").</summary>
     string HitWhere(SearchEntry en)
     {
         if (!en.Target.StartsWith("group:") || en.Where.EndsWith("preset")) return en.Where;
         var id = en.Target[6..];
         if (!_cards.TryGetValue(id, out var c) || !_active.TryGetValue(id, out int idx)) return en.Where;
-        string now = idx >= 0 && idx < c.Group.Presets.Count ? c.Group.Presets[idx].Label : "Custom";
-        return en.Where + " · " + now;
+        string now = idx == c.Group.Vanilla ? "Off" : idx < 0 || idx >= c.Group.Presets.Count ? "Custom"
+                     : c.Group.Presets.Count > 2 ? "On: " + c.Group.Presets[idx].Label : "On";
+        return en.Where + ", " + now;
     }
 
     void SelectHit(int i)
@@ -149,7 +212,7 @@ public partial class MainWindow
         if (_hits.Count == 0) { _hitSel = -1; return; }
         _hitSel = Math.Clamp(i, 0, _hits.Count - 1);
         for (int k = 0; k < _slots.Count; k++)
-            _slots[k].Row.Background = k == _hitSel ? Brush("ThAccentBg") : Brushes.Transparent;
+            _slots[k].Row.Background = k == _hitSel ? Brush("AccBg") : Brushes.Transparent;
     }
 
     void TopSearch_KeyDown(object sender, KeyEventArgs e)
@@ -160,7 +223,8 @@ public partial class MainWindow
             case Key.Up: if (SearchPanel.IsVisible) SelectHit(_hitSel - 1); e.Handled = true; break;
             case Key.Enter: OpenHit(); e.Handled = true; break;
             case Key.Escape:
-                if (TopSearch.Text.Length > 0) TopSearch.Text = "";
+                // with text: the first press clears and closes (the start list comes back with the next focus or letter)
+                if (TopSearch.Text.Length > 0) { TopSearch.Text = ""; SearchClose(); _hitSel = -1; }
                 else LeaveTopSearch();
                 e.Handled = true;
                 break;
@@ -169,30 +233,32 @@ public partial class MainWindow
 
     void TopSearch_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        TopSearchBox.BorderBrush = Brush("ThAccent");
-        TopSearchGlow.BorderBrush = Brush("ThAccentBg");
-        TopSearchKbdText.Text = "Esc";
-        if (TopSearch.Text.Trim().Length > 0) TopSearchFill();
+        TopSearchBox.BorderBrush = Brush("Acc");
+        TopSearchGlow.BorderBrush = Brush("AccBg");
+        TopSearchGlow.Visibility = Visibility.Visible;
+        TopSearchFill();
     }
 
     void TopSearch_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        TopSearchBox.BorderBrush = Brush("ThLine");
+        TopSearchBox.BorderBrush = Brush("Line");
         TopSearchGlow.BorderBrush = Brushes.Transparent;
-        TopSearchKbdText.Text = "Ctrl K";
         SearchClose();
+        if (TopSearch.Text.Length == 0) TopSearchGlow.Visibility = Visibility.Collapsed;
     }
 
     void SearchScrim_MouseDown(object sender, MouseButtonEventArgs e) { e.Handled = true; LeaveTopSearch(); }
 
-    void SearchOpen() { SearchPanel.Visibility = Visibility.Visible; SearchScrim.Visibility = Visibility.Visible; }
+    void SearchOpen() { TopSearchGlow.Visibility = Visibility.Visible; SearchPanel.Visibility = Visibility.Visible; SearchScrim.Visibility = Visibility.Visible; }
     void SearchClose() { SearchPanel.Visibility = Visibility.Collapsed; SearchScrim.Visibility = Visibility.Collapsed; }
 
     /// <summary>Esc on an empty box / a click beside the panel: close it and give the focus back to the page.</summary>
     void LeaveTopSearch()
     {
         SearchClose();
-        var tab = new[] { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks, TabSettings }.FirstOrDefault(t => t.IsChecked == true);
+        TopSearch.Text = "";
+        TopSearchGlow.Visibility = Visibility.Collapsed;
+        var tab = new[] { TabOverview, TabBoss, TabCompanions, TabValhalla, TabTweaks, TabAdd, TabHelp, TabSettings }.FirstOrDefault(t => t.IsChecked == true);
         if (tab != null) tab.Focus(); else Keyboard.ClearFocus();
     }
 
@@ -201,9 +267,14 @@ public partial class MainWindow
     {
         if (_hitSel < 0 || _hitSel >= _hits.Count) return;
         var en = _hits[_hitSel].Entry;
+        _lastUsed.Remove(en.Target);
+        _lastUsed.Insert(0, en.Target);
+        if (_lastUsed.Count > 3) _lastUsed.RemoveAt(3);
         TopSearch.Text = "";
         LeaveTopSearch();
         if (en.Target.StartsWith("action:")) { RunSearchAction(en.Target[7..]); return; }
+
+        if (en.Target.StartsWith("page:") && TabFor(en.Tab) is { } only) { only.IsChecked = true; only.Focus(); return; }
 
         FrameworkElement? card = null;
         if (en.Target.StartsWith("group:")) card = _cards.TryGetValue(en.Target[6..], out var c) ? c.Root : null;
@@ -237,12 +308,7 @@ public partial class MainWindow
         {
             card.BringIntoView();
             if (card is not Border b) return;
-            var line = ((SolidColorBrush)Brush("Line")).Color;
-            var flash = new SolidColorBrush(((SolidColorBrush)Brush("ThAccent")).Color);
-            b.BorderBrush = flash;
-            var anim = new ColorAnimation(line, TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(350) };
-            anim.Completed += (_, _) => b.ClearValue(Border.BorderBrushProperty);
-            flash.BeginAnimation(SolidColorBrush.ColorProperty, anim);
+            FlashBorder(b);
         }, DispatcherPriority.Loaded);
     }
 
@@ -256,7 +322,7 @@ public partial class MainWindow
 
     /// <summary>The card on a page whose header text is TITLE (or "TITLE · n"): the outermost Border above that text,
     /// below the page. Runs on Enter only (a walk of one page's logical tree).</summary>
-    static FrameworkElement? FindCard(Panel page, string title)
+    internal static FrameworkElement? FindCard(Panel page, string title)
     {
         TextBlock? hit = null;
         var stack = new Stack<object>();
@@ -281,7 +347,9 @@ public partial class MainWindow
         if (a == "settingsdir") OpenSettingsDir_Click(this, ev);
         else if (a == "bugreport") CopyBugReport_Click(this, ev);
         else if (a == "disclaimer") ShowDisclaimer();
-        else if (a == "activity") { if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
+        else if (a == "alloff") ModsOff_Click(this, ev);
+        else if (a == "everythingoff") RestoreAll_Click(this, ev);
+        else if (a == "activity") { TabHelp.IsChecked = true; if (ActivityList.Visibility != Visibility.Visible) ActivityToggle_Click(this, ev); }
         else if (a.StartsWith("guide")) ShowGuide(a.Length > 6 && int.TryParse(a[6..], out int n) ? n : 0);
     }
 }

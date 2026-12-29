@@ -27,7 +27,7 @@ public sealed class PackInstaller
 {
     public const string JournalName = ".journal.json";
     static string JournalPath => Path.Combine(Packs.Dir, JournalName);
-    static readonly string? CrashAt = Environment.GetEnvironmentVariable("SBG_PACK_CRASH");
+    internal static string? CrashAt = Environment.GetEnvironmentVariable("SBG_PACK_CRASH");   // PackBatch.cs sets it for one pack (dev)
 
     /// <summary>The preview: the checked pack and the game files it may change. False = cancelled, nothing written.</summary>
     public Func<PackManifest, Task<bool>>? Confirm;

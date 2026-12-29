@@ -75,6 +75,8 @@ public static partial class Loader
         },
         [Live.Game] = new[]
         {
+            "be6c9eeff9986ce901bf79e8ae3ce083d11c23863abfdee8095d1f66eb21538a",   // public 5, 2026-12-27 (reads mod\sbg_plugins.lua)
+            "4dd6f6178924a186e2091581d7e5bbcbe41750e1edc73af81e91dfc5c95d8d8c",   // public 4, 2026-12-27 (one more boss fight pack)
             "646e767f0f427ad92f730902ea22d006d84a1dccaa94c8a3b2104288f7e3e3fd",   // public live.lua, 2026-12-10 (Gna + Sigrun)
             "3a817d70c52863afd4ea7cf644727ae11341633706d6bd8ec831abcb19dd3123",   // 2026-11-22 (axe hide, 2.0.8)
             "85482088849012265e01c06fc4d4a20aaf4309320d9edf1263b1283492ad3b7b",   // 2026-11-17
@@ -91,6 +93,15 @@ public static partial class Loader
     /// <summary>True when the bytes are a version of this chain file that a Switcher shipped.</summary>
     internal static bool Shipped(LoaderFile f, byte[] have) =>
         ShippedLf.TryGetValue(f.Game, out var list) && list.Contains(LfSha(have));
+
+    /// <summary>True when one version of a chain file of ours is newer than another. Packs carry their own copies, so an older
+    /// pack must not put its older file over a newer one. A version this app does not know was made after it.</summary>
+    internal static bool Newer(LoaderFile f, byte[] have, byte[] than)
+    {
+        if (!ShippedLf.TryGetValue(f.Game, out var list)) return false;
+        int h = Array.IndexOf(list, LfSha(have)), t = Array.IndexOf(list, LfSha(than));   // newest first, -1 = not known
+        return t >= 0 && h < t;
+    }
 
     /// <summary>The full path of a record's saved earlier file; null = none.</summary>
     internal static string? RecordBackupPath(LoaderRecord r) => r.Backup == null ? null : Path.Combine(Dir, r.Backup);
@@ -118,7 +129,7 @@ public static partial class Loader
     /// <summary>The game started from this folder is running: no file of the chain is written there. Only this folder counts
     /// (2026-12-12): a game run from another copy does not hold these files. A failed process query counts as running
     /// (the safe side: nothing is written).</summary>
-    public static bool GameRunning(string gameRoot) { try { return GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
+    public static bool GameRunning(string gameRoot) { try { return ProcessLook.Now().Game != 0 && GameLocator.IsGameRunningIn(gameRoot); } catch (InvalidOperationException) { return true; } }
     /// <summary>Any GoWR process on this PC, from any folder (Clean Repair keeps this meaning); a failed query = running.</summary>
     public static bool AnyGameRunning() { try { return GameLocator.IsGameRunning(); } catch (InvalidOperationException) { return true; } }
     static readonly byte[] LuaR = { 0x1b, (byte)'L', (byte)'u', (byte)'a', (byte)'R' };
@@ -129,10 +140,17 @@ public static partial class Loader
     /// <summary>The bytes of one loader source: the data root's file when it is there, else the copy built into this exe
     /// (EmbeddedResource in ModSwitcher2.csproj, name "loader/&lt;file name&gt;"). A player's folder has no dev tree, so
     /// without this copy the chain failed with "missing versions\...". Null = neither has it.</summary>
+    /// <remarks>live.lua has one owner, the app: its own copy counts first, a pack's only when the app has none. An older pack so
+    /// never takes a script file of another mod out of the list.</remarks>
     public static byte[]? SourceBytes(string dataRoot, string src)
     {
         var p = Path.Combine(dataRoot, src);
-        if (File.Exists(p)) return File.ReadAllBytes(p);
+        if (File.Exists(p) && (src != Live.Src || Embedded(src) == null)) return File.ReadAllBytes(p);
+        return Embedded(src);
+    }
+
+    static byte[]? Embedded(string src)
+    {
         using var s = typeof(Loader).Assembly.GetManifestResourceStream("loader/" + Path.GetFileName(src));
         if (s == null) return null;
         using var ms = new MemoryStream();
@@ -143,23 +161,10 @@ public static partial class Loader
     /// <summary>Why the loader cannot work on this game, in plain words; null = it can.</summary>
     public static string? Problem(string gameRoot)
     {
-        if (LoaderInstall.OtherLoaderIn(gameRoot)) return LoaderInstall.OtherLoaderText;   // another loader: warn only (2.0.13), never used
-        if (OtherLoaderActive(gameRoot))   // its receipt, but GoWR MIO's winmm.dll is the loader: read only, none of its files is changed
-        {
-            if (OtherLoaderReceipt.Read(gameRoot) is { OwnsColor: true } owner) return owner.Text(false);
-            return ColorProblem(gameRoot);
-        }
-        // our version.dll is the effective loader (SbgLoader.cs): it dumps to GoWR MIO's paths with the same bytes,
-        // so only its own Lua switches differ; GOWR_MIO.ini is not read then
-        if (SbgLoader.Effective(gameRoot) == SbgLoader.Sbg)
-            return SbgLoader.ScriptsProblem(gameRoot) ?? (StubWanted(gameRoot) ? DumpProblem(gameRoot) : ColorProblem(gameRoot));
-        var ini = Path.Combine(gameRoot, Ini);
-        if (!File.Exists(ini))
-            return LoaderInstall.State(gameRoot) is { Kind: not LoaderKind.None } st ? "No mod loader runs. " + st.Status
-                : "No mod loader is installed: open the guide (Settings) and press Install the SBG loader. GoWR MIO works too.";
-        var text = File.ReadAllText(ini);
-        if (!IniOn(text, "dump", "lua")) return @"In mod\GOWR_MIO.ini set lua=1 under [dump], then start the game once.";
-        if (!IniOn(text, "replace", "lua")) return @"In mod\GOWR_MIO.ini set lua=1 under [replace].";
+        // only our own loader runs the chain: every other state says what to do first (the same words as its card)
+        var st = LoaderInstall.State(gameRoot, askGame: false);
+        if (st.Blocks) return LoaderCards.All[st.Card].Why + ".";
+        if (SbgLoader.ScriptsProblem(gameRoot) is { } off) return off;
         return StubWanted(gameRoot) ? DumpProblem(gameRoot) : ColorProblem(gameRoot);
     }
 
@@ -233,12 +238,13 @@ public static partial class Loader
             var recs = Records();
             foreach (var f in FilesFor(gameRoot).Where(f => hookOk || f != Hook))
             {
-                var src = Path.Combine(dataRoot, f.Src); var dst = Path.Combine(gameRoot, f.Game);
-                if (!File.Exists(src) || !File.Exists(dst)) return false;
+                var dst = Path.Combine(gameRoot, f.Game);
+                if (SourceBytes(dataRoot, f.Src) is not { } want || !File.Exists(dst)) return false;
                 var have = File.ReadAllBytes(dst);
-                if (File.ReadAllBytes(src).AsSpan().SequenceEqual(have)) continue;
+                if (want.AsSpan().SequenceEqual(have)) continue;
                 // a developer's own copy (not our earlier version) is kept by Install: nothing to write either
                 bool appWrote = recs.Any(r => r.Root == root && r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase) && r.Matches(Sha(have)));
+                if (appWrote && Newer(f, have, want)) continue;   // Install keeps the newer one
                 if (appWrote || !Encoding.UTF8.GetString(have).Contains(f.Ours, StringComparison.Ordinal)) return false;
             }
             return true;
@@ -247,7 +253,8 @@ public static partial class Loader
     }
 
     /// <summary>Puts the missing loader files in (see the class rules). Returns log lines; throws with the plain reason when it cannot.</summary>
-    public static List<string> Install(string gameRoot, string dataRoot)
+    /// <param name="useOurs">the player said yes to ours in the place of another mod's script; else that case stops here, before any write</param>
+    public static List<string> Install(string gameRoot, string dataRoot, bool useOurs = false)
     {
         var log = new List<string>();
         // a running game blocks only a real change: with the whole chain already in, the loadout can still be written live (review 2026-11-19)
@@ -257,6 +264,7 @@ public static partial class Loader
             throw new InvalidOperationException("The game is running: close it, then Apply again (nothing was changed).");
         }
         if (Problem(gameRoot) is { } why) throw new InvalidOperationException(why);
+        if (!useOurs) LoaderBoth.AskFirst(gameRoot);
         bool stub = StubWanted(gameRoot);
         // a first install beside another loader's version we did not test asks once (the first Apply says so and stops, the next goes on)
         if (!stub && OtherLoaderActive(gameRoot) && OtherLoaderReceipt.Read(gameRoot) is { Tested: false } unk && !File.Exists(Path.Combine(gameRoot, Hook.Game))
@@ -304,6 +312,11 @@ public static partial class Loader
                 log.Add($"{f.Game}: your own copy is kept");                              // a developer's probe / live.lua
                 continue;
             }
+            if (appWrote && Newer(f, have!, want))                                         // another pack put a newer one of ours in
+            {
+                log.Add($"{f.Game}: a newer version of ours is in the game, kept");
+                continue;
+            }
             // an update keeps the first backup; so does a retired stub whose place is empty now (the file before ours stays known)
             string? backup = appWrote || (have == null && old is { Retired: true }) ? old!.Backup : null;
             if (have != null && !appWrote)                                                  // another mod's file: keep it safe
@@ -323,7 +336,7 @@ public static partial class Loader
             recs.RemoveAll(r => r.Root == root && r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase));
             recs.Add(rec);
             SaveRecords(recs);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            Wrote.MakeDir(gameRoot, Path.GetDirectoryName(dest)!);
             var tmp = dest + ".sbgtmp";
             try
             {

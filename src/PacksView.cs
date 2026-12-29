@@ -4,14 +4,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
-using Path = System.Windows.Shapes.Path;
 
 namespace ModSwitcher2;
 
 /// <summary>
-/// Mod packs on the Overview page (Packs.cs does the file work): the installed packs, the "Install mod" drop zone, the
+/// Mod packs on the page Add mods (Packs.cs does the file work): the installed packs, the "Install mod" drop zone, the
 /// install / remove overlay with its steps, progress bar and ETA, and the glow while a zip is dragged over the window.
 /// Pack mode = no mods.json of the app's own (the release app) or env SBG_PACKS_ONLY=1 (development tests).
 /// Speed: a click only shows the overlay; checking and unpacking run on the thread pool; an install adds only the new
@@ -22,9 +20,7 @@ public partial class MainWindow
     bool _packMode;
     List<InstalledPack> _packs = new();
     bool _packBusy, _loadoutBuilt;
-    StackPanel? _packRows;
-    TextBlock? _packHeader;
-    readonly Dictionary<string, Border> _packRowById = new();
+    readonly SortedSet<string> _packLeftTo = new(StringComparer.Ordinal);   // remove: mods of other packs that kept a shared file
     Border? _loadoutRoot, _itemsCard;   // built once; hidden while no installed pack has a loadout
 
     /// <summary>The Kratos loadout card and the item list card shown or hidden (never rebuilt).</summary>
@@ -50,7 +46,7 @@ public partial class MainWindow
     /// <summary>All packs as one edition: their groups and tabs, the first community links. No pack = Overview only.</summary>
     Edition MergedPacksEdition()
     {
-        var ed = new Edition { Id = "packs", Title = "SBG Mod Switcher" };
+        var ed = new Edition { Id = "packs", Title = Brand.Title };
         foreach (var p in _packs) MergeIntoEdition(ed, p.Info);
         return ed;
     }
@@ -110,98 +106,28 @@ public partial class MainWindow
 
     void BuildPacksSection()
     {
-        _packHeader = new TextBlock { FontSize = 12, Foreground = Brush("Dim"), Margin = new Thickness(0, 22, 0, 10), Typography = { Capitals = FontCapitals.AllSmallCaps } };
-        PacksSection.Children.Add(_packHeader);
-        _packRows = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        PacksSection.Children.Add(_packRows);
-        foreach (var p in _packs) _packRows.Children.Add(MakePackRow(p));
-        PacksSection.Children.Add(MakeDropZone());
+        BuildBatchPage();   // PackBatchView.cs: the folder list, adding
         UpdatePackHeader();
     }
 
     void UpdatePackHeader()
     {
-        if (_packHeader != null) _packHeader.Text = _packs.Count == 0 ? "Mod packs" : $"Mod packs · {_packs.Count}";
-        if (_packs.Count == 0 && _catalog?.Groups.Count == 0)
-        {
-            ActiveEmpty.Content = "No mods yet: drop a mod zip below, or press Install mod";
-            ActiveEmpty.Visibility = Visibility.Visible;
-        }
-    }
-
-    Border MakePackRow(InstalledPack p)
-    {
-        var row = new Border
-        {
-            Background = Brush("Card"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 0, 0, 8), Width = 560,
-        };
-        var dock = new DockPanel();
-        row.Child = dock;
-        var remove = new Button { Style = (Style)FindResource("Btn"), Padding = new Thickness(10, 6, 10, 6), Foreground = Brush("Bad"), ToolTip = "Turn its mods off, then delete it" };
-        var rsp = new StackPanel { Orientation = Orientation.Horizontal };
-        rsp.Children.Add(new Path { Style = (Style)FindResource("IconFg"), Data = (Geometry)FindResource("IcTrash"), Margin = new Thickness(0, -4, 6, -4), LayoutTransform = new ScaleTransform(0.75, 0.75) });
-        rsp.Children.Add(new TextBlock { Text = "Remove" });
-        remove.Content = rsp;
-        remove.Click += (_, _) => _ = RemovePackAsync(p.Info.Id);
-        DockPanel.SetDock(remove, Dock.Right);
-        dock.Children.Add(remove);
-        dock.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath("IcShield", "Acc", 1) });
-        var text = new StackPanel { Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = p.Info.Title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        int n = p.Info.Groups.Count;
-        text.Children.Add(new TextBlock { Text = $"v{p.Info.Version} · {n} mod{(n == 1 ? "" : "s")}", FontSize = 12, Foreground = Brush("Dim") });
-        dock.Children.Add(text);
-        _packRowById[p.Info.Id] = row;
-        return row;
-    }
-
-    Border MakeDropZone()
-    {
-        var zone = new Border
-        {
-            Width = 560, Height = 88, CornerRadius = new CornerRadius(14), Background = Brush("Well"), Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left,
-            BorderBrush = Brush("LineHi"), BorderThickness = new Thickness(0), ToolTip = "Install a mod pack (.zip from Nexus)",
-        };
-        // dashed outline: a Rectangle, because a Border cannot draw dashes
-        var grid = new Grid();
-        grid.Children.Add(new Rectangle { RadiusX = 14, RadiusY = 14, Stroke = Brush("LineHi"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } });
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        sp.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Background = Brush("AccBg"), Child = IconPath("IcPlus", "Acc", 1) });
-        var t = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        t.Children.Add(new TextBlock { Text = "Install mod", FontWeight = FontWeights.SemiBold, Foreground = Brush("Acc") });
-        t.Children.Add(new TextBlock { Text = "Drop a mod zip here, or click to choose one", FontSize = 12, Foreground = Brush("Dim") });
-        sp.Children.Add(t);
-        grid.Children.Add(sp);
-        zone.Child = grid;
-        zone.MouseEnter += (_, _) => zone.Background = Brush("Card");
-        zone.MouseLeave += (_, _) => zone.Background = Brush("Well");
-        zone.MouseLeftButtonUp += (_, _) => PickZip();
-        return zone;
-    }
-
-    void PickZip()
-    {
-        if (_packBusy) return;
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Mod pack (*.zip)|*.zip", Title = "Install a mod pack" };
-        if (dlg.ShowDialog(this) == true) _ = InstallPackAsync(dlg.FileName);
+        HomeEmpty();
+        NavPaint();
+        BatchPacksChanged();
     }
 
     // ---------- drag and drop ----------
 
-    static string? DroppedZip(DragEventArgs e) =>
-        e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } f
-        && f[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? f[0] : null;
-
     void Pack_DragEnter(object sender, DragEventArgs e)
     {
         Pack_DragOver(sender, e);
-        if (DroppedZip(e) != null && _packMode && !_packBusy) ShowDropGlow(true);
+        if (DroppedMods(e) != null && _packMode && !_packBusy) ShowDropGlow(true);
     }
 
     void Pack_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = DroppedZip(e) != null && _packMode && !_packBusy ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = DroppedMods(e) != null && _packMode && !_packBusy ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -215,8 +141,8 @@ public partial class MainWindow
     void Pack_Drop(object sender, DragEventArgs e)
     {
         ShowDropGlow(false);
-        var zip = DroppedZip(e);
-        if (zip != null && _packMode && GuideAllowsDrop()) _ = InstallPackAsync(zip);
+        var mods = DroppedMods(e);
+        if (mods != null && _packMode && GuideAllowsDrop()) BatchDropped(mods);
     }
 
     void ShowDropGlow(bool on)
@@ -227,8 +153,7 @@ public partial class MainWindow
             var glow = new Border
             {
                 Margin = new Thickness(14), CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(2),
-                BorderBrush = Brush("Acc"), Background = new SolidColorBrush(Color.FromArgb(0x38, 0x0D, 0x22, 0x38)),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x5F, 0xB4, 0xFF), BlurRadius = 40, ShadowDepth = 0, Opacity = 0.9 },
+                BorderBrush = Brush("Acc"), Background = Brush("Veil"),
             };
             var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             sp.Children.Add(new Border { Style = (Style)FindResource("IcoBox"), Width = 72, Height = 72, CornerRadius = new CornerRadius(20), Background = Brush("AccBg"), Child = IconPath("IcPlus", "Acc", 1.6) });
@@ -236,13 +161,9 @@ public partial class MainWindow
             sp.Children.Add(new TextBlock { Text = "The zip is checked before anything is written", Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center });
             glow.Child = sp;
             DropGlow.Children.Add(glow);
-            // a slow breathing glow while the zip is held over the window
-            var pulse = new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
-            glow.Effect.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, pulse);
         }
         DropGlow.Visibility = Visibility.Visible;
-        DropGlow.Opacity = 0;
-        DropGlow.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
+        Motion.Fade(DropGlow, 0, 1, 160);
     }
 
     // ---------- install ----------
@@ -291,6 +212,7 @@ public partial class MainWindow
                 shownId = pack.Info.Id;
                 AddInstalledPack(pack, cat, old != null);
                 UpdatePendingUi();
+                RebuildSearch();   // Ctrl+K finds the new mods at once (before: only after a new start)
                 PackPerf("install: new cards + row added", sw);
             },
         };
@@ -317,20 +239,17 @@ public partial class MainWindow
                 // the new cards were (partly) added before the failure: the files are undone, so they go too
                 RemovePackCards(shownId, animate: false);
                 _packs.RemoveAll(x => x.Info.Id == shownId);
-                if (_packRowById.Remove(shownId, out var r0)) _packRows?.Children.Remove(r0);
             }
             if (inst.UndoFailed && old != null)
             {
                 // neither version shows until the next start finishes the undo: the old row goes too
                 _packs.RemoveAll(x => x.Info.Id == old.Info.Id);
-                if (_packRowById.Remove(old.Info.Id, out var r1)) _packRows?.Children.Remove(r1);
                 UpdatePackHeader();
             }
             if (oldOff != null && !inst.UndoFailed && Directory.Exists(oldOff.Root))   // undo failed = neither version shows until the next start
             {
                 // the update failed after the old version was turned off: it is back in its folder, show its cards again
                 if (!_packs.Any(x => x.Info.Id == oldOff.Info.Id)) _packs.Add(oldOff);
-                if (_packRows != null && !_packRowById.ContainsKey(oldOff.Info.Id)) _packRows.Children.Add(MakePackRow(oldOff));
                 var cat = await Task.Run(() => LoadPackCatalog(oldOff));
                 if (cat != null) AddGroupCards(AddPackGroups(oldOff, cat));
                 msg += $" The old version ({oldOff.Info.Version}) is still installed, but its mods were turned off.";
@@ -371,13 +290,6 @@ public partial class MainWindow
                     PackPerf("install: Kratos loadout card (once, deferred)", sw);
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }
-        }
-        if (_packRows != null)
-        {
-            if (_packRowById.TryGetValue(pack.Info.Id, out var oldRow)) _packRows.Children.Remove(oldRow);
-            var row = MakePackRow(pack);
-            _packRows.Children.Add(row);
-            FadeSlideIn(row, 0);
         }
         UpdatePackHeader();
         UpdateActiveChips();
@@ -443,7 +355,8 @@ public partial class MainWindow
         {
             PackStep(p, 0, 0.05);
             bool forced = false;
-            bool turnedOff = await TurnPackOffAsync(pack);
+            _packLeftTo.Clear();
+            bool turnedOff = await TurnPackOffAsync(pack) && await LoadoutOffIfLastAsync(pack);
             if (!turnedOff)
             {
                 forced = true;
@@ -459,14 +372,13 @@ public partial class MainWindow
                 p.Sub.Foreground = Brush("Dim");
                 p.Sub.Text = "Removing it anyway";
             }
-            await RemoveLoaderIfLastAsync(pack);   // also on "Remove anyway": no pack left could remove it later
             PackStep(p, 1, 0.7);
             await Task.Run(() => Packs.Delete(id));
             var sw = Stopwatch.StartNew();
             _packs.Remove(pack);
+            await AddedForgetAsync(id);
             RemovePackCards(id, animate: true);
-            if (_packRows != null && _packRowById.Remove(id, out var row)) FadeOutRemove(row, _packRows);
-            if (_edition != null)
+                if (_edition != null)
             {
                 // the merged edition again from the packs left: tabs no pack uses go, the links follow
                 var merged = MergedPacksEdition();
@@ -485,9 +397,12 @@ public partial class MainWindow
             UpdatePackHeader();
             UpdateActiveChips();
             UpdatePendingUi();
+            RebuildSearch();   // its mods are gone from Ctrl+K too
             PackPerf("remove: cards + row taken away", sw);
             Log($"removed {pack.Info.Title} {pack.Info.Version}" + (forced ? " (a mod was left as it was)" : ""), forced ? "Warn" : "Ok");
-            var sub = forced ? "The mod that could not be turned off kept its files (see Activity)." : "Its game files are vanilla again.";
+            var sub = forced ? "The mod that could not be turned off kept its files (see Activity)."
+                : _packLeftTo.Count > 0 ? $"Its game files are vanilla again. The files that \"{string.Join("\" and \"", _packLeftTo)}\" uses now were left alone."
+                : "Its game files are vanilla again.";
             PackFinish(p, true, pack.Info.Title + " is removed", sub, ("Done", true, ClosePackPanel));
         }
         catch (Exception ex)   // every failure ends in the panel, never a stuck overlay
@@ -502,6 +417,7 @@ public partial class MainWindow
     /// <summary>
     /// Every group of the pack back to its vanilla preset (the normal apply, with its backups); with "loadout", the loader
     /// chain too when no other pack needs it. False when one failed (the pack is then kept). Pending edits of it are dropped.
+    /// A file a mod of another pack uses now stays (PackClash.cs); those mods' names go into _packLeftTo.
     /// </summary>
     async Task<bool> TurnPackOffAsync(InstalledPack pack)
     {
@@ -514,28 +430,36 @@ public partial class MainWindow
         }
         foreach (var g in groups) _pending.Remove(g.Id);
         bool ok = true;
+        var clash = Clash();
         foreach (var g in groups)
         {
-            int idx;
+            PackClash.State st;
             await _io.WaitAsync();   // never check while a preset is being written (same as RefreshModsAsync)
-            try { idx = await Task.Run(() => Matcher(g.Root).Check(g)); }
+            try { st = await Task.Run(() => clash.Read(g)); }
             finally { _io.Release(); }
-            if (idx == g.Vanilla) continue;
-            var r = await ApplyAsync(g, g.Presets[g.Vanilla]);
+            _packLeftTo.UnionWith(st.Others);
+            if (st.Index == g.Vanilla) continue;   // also: all of its files are off or another mod's
+            var r = await ApplyAsync(g, g.Presets[g.Vanilla], packGoes: true);
             ok &= r != null;
         }
         return ok;
     }
 
-    /// <summary>Remove: the loader chain of the Kratos loadout goes too when no other pack has a loadout.</summary>
-    async Task RemoveLoaderIfLastAsync(InstalledPack pack)
+    /// <summary>The last mod with the Kratos loadout goes: the loadout is switched Off, else it would run on without its card. The mod
+    /// loader stays in the game (Settings and Help take it out).</summary>
+    /// <returns>False when it could not be done (the log says why): the mod then stays.</returns>
+    async Task<bool> LoadoutOffIfLastAsync(InstalledPack pack)
     {
-        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return;
+        if (!pack.Info.Loadout || _packs.Any(x => x.Info.Id != pack.Info.Id && x.Info.Loadout) || !GameLocator.IsGameDir(_settings.GamePath)) return true;
         var game = _settings.GamePath!;
+        bool done = true;
         await _io.WaitAsync();
-        try { foreach (var line in await Task.Run(() => Loader.Remove(game))) Log("  " + line); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("  loader: " + ex.Message, "Bad"); }
+        try { foreach (var line in await Task.Run(() => Loadout.SwitchOff(game, pack.Root))) Log("  " + line); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+        { done = false; Log("  Kratos loadout: could not be switched off: " + ex.Message, "Bad"); }
         finally { _io.Release(); }
+        LoadLoadoutFromDisk();   // the hidden card must not think it is still on
+        return done;
     }
 
     /// <summary>After a turn-off that stopped half-way: cards, chips and the Apply bar show what is on the disk now.</summary>
@@ -559,6 +483,9 @@ public partial class MainWindow
             }
             _active.Remove(g.Id);
             _pending.Remove(g.Id);
+            _lostTo.Remove(g.Id);
+            _newMods.Remove(g.Id);
+            ClearProblem(g.Name);   // a failed change of a mod that is gone
         }
         var ids = gone.Select(g => g.Id).ToHashSet();
         _catalog.Groups.RemoveAll(g => ids.Contains(g.Id));

@@ -13,7 +13,6 @@ public partial class MainWindow
 {
     string? _otherLoaderScanned;   // the game folder already scanned (case-insensitive); null = none yet
     bool _otherLoaderBusy;
-    string? _otherLoaderLine;      // the note's text for the diagnostic info; null = no other loader
 
     async Task RefreshOtherLoaderAsync()
     {
@@ -50,7 +49,6 @@ public partial class MainWindow
     void ShowOtherLoader(string? text, bool canTurnOff)
     {
         _otherLoaderTxt = text; _kratosHookOffOk = canTurnOff;
-        _otherLoaderLine = text;
         // the other loader's backup folder left without its receipt: one short line (from the clean-state report, no second scan)
         bool leftovers = text == null && _clean?.OtherLoader.Leftovers == true;
         text ??= leftovers ? "Backup files of another mod loader are still in the mod folder, but it is not installed. They were not changed." : null;

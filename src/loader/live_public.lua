@@ -6,7 +6,7 @@
 -- The loadout block below is the same as switcher\loadout_stub.lua; the PLUGINS block is the same code with its own
 -- state (SBG.PX[file]) and its own phase, so two files are never compiled in the same tick.
 local L = {}
-L.version = "public 3"
+L.version = "public 5"
 
 -- SBG-LOADOUT-STUB begin (added by the Mod Switcher, tab "Valhalla loadout": loads mod\sbg_loadout.lua every 2 game seconds; state in SBG.PL and SBG.LO; logs only)
 local function sbgLoadoutTick(C, SBG)
@@ -49,7 +49,34 @@ local PLUGINS = {
   {file = "sbg_backblades.lua", phase = 0.5},   -- v3: Back Blades pack (cosmetic, stowed Blades of Chaos)
   {file = "sbg_axehide.lua", phase = 1.5},      -- v4: Hide the Leviathan Axe pack (cosmetic)
   {file = "sbg_sigrun.lua", phase = 0.75},      -- v5: Gna + Sigrun pack (boss fight)
+  {file = "sbg_th4.lua", phase = 1.25},         -- v6: a boss fight pack (asks our loader if an attack still runs)
 }
+
+-- public 5: mod\sbg_plugins.lua names the script files of the mods that are on (the app writes it), so a new mod needs no new
+-- live.lua. Read once per game load, in a tick that compiled nothing else (never two in one tick); kept in SBG.PN, so a reload of this
+-- file does not read it again. Only names like sbg_name.lua, each once; the phases never meet.
+local function sbgReadPlugins(C, SBG)
+  local dt = 0
+  pcall(function() dt = C:GetUnitTime() or 0 end)
+  if dt <= 0 then return end   -- paused
+  local path = string.gsub(SBG.live or "mod\\live.lua", "live%.lua$", "sbg_plugins.lua")
+  local fn = type(loadfile) == "function" and loadfile(path) or nil
+  local ok, list = false, nil
+  if fn then ok, list = pcall(fn) end
+  SBG.PN = ok and type(list) == "table" and list or {}
+  if type(collectgarbage) == "function" then pcall(collectgarbage) end
+end
+local function sbgAddPlugins(list)
+  local have = {["sbg_loadout.lua"] = true}
+  for i = 1, #PLUGINS do have[PLUGINS[i].file] = true end
+  for i = 1, #list do
+    local f = list[i]
+    if type(f) == "string" and string.match(f, "^sbg_[%w_]+%.lua$") and not have[f] then
+      have[f] = true
+      PLUGINS[#PLUGINS + 1] = {file = f, phase = 0.1 + (i * 0.27) % 1.8}
+    end
+  end
+end
 
 -- the loadout block's code for one file of PLUGINS; state in SBG.PX[file] (clock, mod, ver, err, tickErr)
 local function sbgPluginTick(C, SBG, p)
@@ -90,21 +117,25 @@ local function gcAfterReload(st, before)
   -- the file was just compiled again (its clock was set back to exactly 0): free that garbage now, not frames
   -- later. Lua memory in Kratos' state is small; the v0.5j crash (10-21) was out of memory inside a reload.
   -- "== 0 and before ~= 0": a reload only (never every frame, also not on a negative time step or while paused).
-  if st and st.clock == 0 and before ~= 0 and type(collectgarbage) == "function" then pcall(collectgarbage) end
+  if not (st and st.clock == 0 and before ~= 0) then return false end
+  if type(collectgarbage) == "function" then pcall(collectgarbage) end
+  return true
 end
 
 L.tick = function(C, SBG)
   SBG.msgsOff = true -- the probe's own on-screen messages stay hidden (the log still gets them)
+  if SBG.PN and not L.listed then L.listed = true; pcall(sbgAddPlugins, SBG.PN) end
   local before = SBG.PL and SBG.PL.clock or 99
   sbgLoadoutTick(C, SBG)
-  gcAfterReload(SBG.PL, before)
+  local busy = gcAfterReload(SBG.PL, before)
   for i = 1, #PLUGINS do
     local p = PLUGINS[i]
     local st = SBG.PX and SBG.PX[p.file]
     before = st and st.clock or 99
     sbgPluginTick(C, SBG, p)
-    gcAfterReload(SBG.PX[p.file], before)
+    busy = gcAfterReload(SBG.PX[p.file], before) or busy
   end
+  if not SBG.PN and not busy then sbgReadPlugins(C, SBG) end
 end
 
 return L

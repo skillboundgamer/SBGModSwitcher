@@ -21,6 +21,9 @@ public partial class App : Application
         if (a.Length > 3 && a[0] == "--pack-demo") { StartPackDemo(a[1], a[2], a[3]); return; }   // hidden demo mode (PacksDemo.cs)
 #if SBG_DEV
         if (a.Length > 3 && a[0] == "--player-check") { StartPlayerCheck(a[1], a[2], a[3]); return; }   // hidden player-app test mode (PlayerCheck.cs)
+        if (a.Length > 3 && a[0] == "--ui-walk") { StartUiWalk(a[1], a[2], a[3]); return; }   // hidden click-everything walk (UiWalk.cs)
+        if (a.Length > 3 && a[0] == "--ui-shots") { StartUiShots(a[1], a[2], a[3]); return; }   // hidden page screenshots (UiShots.cs)
+        if (a.Length > 3 && a[0] == "--batch-walk" || a.Length > 2 && a[0] is "--perf-batch" or "--batch-shots") { StartBatchDev(a); return; }   // the Add mods page (PackBatchDev.cs)
 #endif
         if (a.Length > 0 && a[0].StartsWith("--"))
         {
@@ -51,7 +54,7 @@ public partial class App : Application
             }
             catch (Exception) { }
             MessageBox.Show(ev.Exception.Message + "\n\nNothing more was written. Details are in activity.log (Settings → Settings folder).",
-                            "Mod Switcher: unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            Brand.Name + ": unexpected error", MessageBoxButton.OK, MessageBoxImage.Warning);
             ev.Handled = true;
         };
         new MainWindow().Show();
@@ -71,6 +74,11 @@ public partial class App : Application
             case "--repair":   // --repair --game D [--data D] [--appdata D] [--yes-foreign] : exit 3 = the game runs (nothing written)
                 return CleanState.CliRepair(Opt("--game") ?? throw new ArgumentException("--repair needs --game <folder>"), Opt("--data") ?? DataRoot.Find(),
                                             a.Contains("--yes-foreign"), o);
+            case "--play":   // --play --game D : what the Play button would do; a command line never starts the game (HomeView.cs GameStart; tests)
+                o.WriteLine(GameStart.Run(Opt("--game") ?? throw new ArgumentException("--play needs --game <folder>")));
+                return 0;
+            case "--palette":   // every colour of the three themes (Palette.cs; the theme test)
+                return Palette.Cli(o);
             case "--search":   // --search QUERY [--data D] [--game D] : the top search box's hits (SearchIndex.cs; tests), UTF-8
             {
                 using var u8 = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false));
@@ -86,9 +94,14 @@ public partial class App : Application
                 var data = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("mods.json not found");
                 var cat = ModCatalog.Load(DataRoot.CatalogPath(data), Edition.Load(data));
                 var m = new ModMatcher(game, data);
+                // --data = an installed pack: read and turned off as in the window, beside the other packs (PackClash.cs)
+                var full = Path.GetFullPath(data).TrimEnd('\\', '/');
+                bool installed = string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(Packs.Dir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                var clash = installed ? PackClash.Installed(game) : null;
+                if (installed) foreach (var g in cat.Groups) { g.Root = full; g.PackId = Path.GetFileName(full); }
                 if (a[0] == "--status")
                 {
-                    foreach (var g in cat.Groups) o.WriteLine($"{g.Id}\t{m.Check(g)}\t{g.Presets.Count}");
+                    foreach (var g in cat.Groups) o.WriteLine($"{g.Id}\t{clash?.Read(g).Index ?? m.Check(g)}\t{g.Presets.Count}");
                     return 0;
                 }
                 // --apply <group id> <preset index> --game D [--data D] [--recycle D]
@@ -96,7 +109,15 @@ public partial class App : Application
                 // through tools/install.py; this mode is for sandbox tests).
                 if (Opt("--game") == null) throw new ArgumentException("--apply needs --game <folder>");
                 var grp = cat.Groups.FirstOrDefault(g => g.Id == a[1]) ?? throw new ArgumentException("no group " + a[1]);
-                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader") }.Apply(grp.Presets[int.Parse(a[2])]);
+                var preset = grp.Presets[int.Parse(a[2])];
+                bool goesOff = preset == grp.Presets[grp.Vanilla];
+                if (clash != null && preset == grp.Presets[grp.Vanilla])
+                {
+                    (preset, var left, var stays) = clash.ForOff(grp, packGoes: false);
+                    foreach (var line in left) o.WriteLine(line);
+                    foreach (var line in stays) o.WriteLine("note: " + line);
+                }
+                var r = new ModApplier(game, data, Opt("--recycle") ?? ModApplier.DefaultRecycle, m) { AllowOtherLoaderClash = a.Contains("--force-other-loader"), Group = grp, TurningOff = goesOff, Clash = clash, UseOurScripts = a.Contains("--use-ours") }.Apply(preset);
                 foreach (var line in r.Log) o.WriteLine(line);
                 foreach (var note in r.Notes) o.WriteLine("note: " + note);
                 o.WriteLine(r.NoChange ? "no change" : r.FullRestart ? "restart: full" : "restart: " + grp.Reload);
@@ -175,6 +196,10 @@ public partial class App : Application
                 o.WriteLine($"button\t{st.Button ?? "-"}");
                 o.WriteLine($"enabled\t{(st.Enabled ? "true" : "false")}");
                 o.WriteLine($"managed\t{(st.Managed ? "true" : "false")}");
+                o.WriteLine($"card\t{st.Card}");
+                o.WriteLine($"second\t{st.Second}");
+                o.WriteLine($"extra\t{st.Extra ?? "-"}");
+                o.WriteLine($"blocks\t{(st.Blocks ? "true" : "false")}");
                 return 0;
             }
             case "--loader-dll":
@@ -185,10 +210,38 @@ public partial class App : Application
                 try
                 {
                     if (a.Length > 1 && a[1] == "install") lines = LoaderInstall.Install(g);
+                    else if (a.Length > 1 && a[1] == "both")   // what the one button does (LoaderBoth.cs)
+                    {
+                        var both = LoaderBoth.Put(g, Opt("--data"), a.Contains("--use-ours"));
+                        lines = both.Lines;
+                        if (both.Asks) lines.Add("asks\tscripts");
+                        if (both.Failed != null) lines.Add("failed\t" + both.Failed);
+                    }
+                    else if (a.Length > 1 && a[1] == "reset")   // the full reset without the mods (GameReset.cs)
+                    {
+                        var did = GameReset.Run(g, a.Contains("--anyway"));
+                        lines = did.Lines;
+                        lines.AddRange(did.Left.Select(x => "left\t" + x));
+                    }
+                    else if (a.Length > 1 && a[1] == "reset-look") lines = GameReset.Look(g) is var seen ? seen.Names.Select(x => "goes\t" + x).Concat(seen.Changed.Select(x => "changed\t" + x)).ToList() : lines;
                     else if (a.Length > 1 && a[1] == "remove") LoaderInstall.RemoveAll(g, lines);
                     else throw new ArgumentException("--loader-dll install|remove");
                 }
+                catch (LoaderCardException ex) { lines.Add("card\t" + ex.Card); throw; }
                 finally { foreach (var line in lines) o.WriteLine(line); }
+                return 0;
+            }
+            case "--loader-switch":   // --loader-switch back --game D [--appdata D] : Put GoWR MIO back (LoaderSwitch.cs; sandbox tests only)
+                if (a.Length < 2 || a[1] != "back") throw new ArgumentException("--loader-switch back");
+                foreach (var line in LoaderSwitch.Back(Opt("--game") ?? throw new ArgumentException("--loader-switch needs --game <folder>"))) o.WriteLine(line);
+                return 0;
+            case "--loader-proof":   // --loader-proof --game D [--data D] [--now T] [--changed T] [--played T] : did the loader run? (LoaderProof.cs; tests)
+            {
+                DateTime? At(string name) => Opt(name) is { } s ? DateTime.Parse(s, System.Globalization.CultureInfo.InvariantCulture) : null;
+                var pr = LoaderProof.Read(Opt("--game") ?? throw new ArgumentException("--loader-proof needs --game <folder>"), Opt("--data"), At("--now"), At("--changed"), At("--played"));
+                o.WriteLine($"state\t{pr.Card}");
+                o.WriteLine($"line\t{pr.Line}");
+                o.WriteLine($"button\t{pr.Button}");
                 return 0;
             }
             case "--firstopen-text":
@@ -265,7 +318,7 @@ public partial class App : Application
                     }
                     case "install":
                         var d = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("data root not found");
-                        foreach (var line in Loader.Install(g, d)) o.WriteLine(line);
+                        foreach (var line in Loader.Install(g, d, a.Contains("--use-ours"))) o.WriteLine(line);
                         return 0;
                     case "fix":
                         o.WriteLine(Loader.IniFix(g));
@@ -299,12 +352,21 @@ public partial class App : Application
             }
             case "--report-v2":
             {
-                // --report-v2 --game DIR [--data DIR] [--activity FILE] [--user DIR] [--name N] : the v2 report text (ReportV2.cs; tests only)
+                // --report-v2 --game DIR [--data DIR] [--activity FILE] [--user DIR] [--name N] [--pc N] [--note FILE] [--problem FILE] :
+                // the v2 report text (ReportV2.cs; tests only)
                 var act = Opt("--activity") is { } af ? File.ReadAllText(af) : "";
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var text = ReportV2.Build(new ReportV2.Input("9.9.9", act, Opt("--game"), Opt("--data"), Opt("--user"), Opt("--name"), AppSettings.Load()));
+                var text = ReportV2.Build(new ReportV2.Input("9.9.9", act, Opt("--game"), Opt("--data"), Opt("--user"), Opt("--name"), AppSettings.Load(),
+                    Opt("--pc"), Opt("--note") is { } nf ? File.ReadAllText(nf) : null, Opt("--problem") is { } pf ? File.ReadAllLines(pf) : null));
                 o.Write(text);
                 Console.Error.WriteLine($"report-v2: {text.Length} chars in {sw.ElapsedMilliseconds} ms");
+                return 0;
+            }
+            case "--history":
+            {
+                // --history FILE : the plain words of an activity.log, newest first (HistoryView.cs; tests only). "Off" = a mod's off option.
+                foreach (var h in History.Read(File.ReadAllLines(Opt("--history") ?? throw new ArgumentException("--history FILE")), (_, option) => option == "Off"))
+                    o.WriteLine($"{h.When:yyyy-MM-dd HH:mm}\t{(h.Bad ? "bad" : "ok")}\t{h.Icon}\t{h.Text}\t{h.Raw.Count}");
                 return 0;
             }
             case "--crash-dmp":
@@ -336,6 +398,15 @@ public partial class App : Application
                 o.WriteLine($"loadout\t{(ed.Loadout ? "true" : "false")}");
                 o.WriteLine($"comingSoon\t{ed.ComingSoon.Count}");
                 return 0;
+            }
+            case "--packs-scan":
+            case "--packs-install":
+            case "--packs-undo":
+            {
+                // --packs-scan DIR [--drop a.zip;b.zip] --appdata D [--app-version X] ; --packs-install DIR --appdata D [--game G] [--recycle R] [--ids a,b] ;
+                // --packs-undo --appdata D --game G [--recycle R] : the Add mods page without the window (PackCli.Batch; tests only)
+                using var u8b = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+                return PackCli.Batch(a, u8b);
             }
             case "--pack-check":
             case "--pack-install":
@@ -390,14 +461,20 @@ public partial class App : Application
             case "--rules":
             {
                 // --rules FILE [--data D] [--pack ZIP]... : FILE = a RuleState as JSON; prints "key<TAB>warning" lines
-                // (tests only). Each --pack zip adds its rules the way PacksView.AddPackGroups does.
+                // (tests only). Each --pack zip adds its rules and its groups the way PacksView.AddPackGroups does.
                 var d = Opt("--data") ?? DataRoot.Find() ?? throw new DirectoryNotFoundException("data root not found");
                 var rcat = ModCatalog.Load(DataRoot.CatalogPath(d), Edition.Load(d));
                 for (int i = 2; i + 1 < a.Length; i++)
-                    if (a[i] == "--pack") rcat.Rules.AddRange(PackManifest.FromZip(a[i + 1], PackManifest.AppVersion).Catalog.Rules);
+                    if (a[i] == "--pack")
+                    {
+                        var man = PackManifest.FromZip(a[i + 1], PackManifest.AppVersion);
+                        foreach (var g in man.Catalog.Groups) g.PackId = man.Info.Id;
+                        rcat.Rules.AddRange(man.Catalog.Rules);
+                        rcat.Groups.AddRange(man.Catalog.Groups);
+                    }
                 var st = System.Text.Json.JsonSerializer.Deserialize<RuleState>(File.ReadAllText(a[1]),
                     new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new RuleState();
-                foreach (var kv in Rules.Check(rcat.Rules, st).OrderBy(k => k.Key, StringComparer.Ordinal))
+                foreach (var kv in Rules.Check(rcat.Rules, st, rcat.Groups).OrderBy(k => k.Key, StringComparer.Ordinal))
                     foreach (var w in kv.Value) o.WriteLine($"{kv.Key}\t{w}");
                 return 0;
             }

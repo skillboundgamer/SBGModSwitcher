@@ -94,6 +94,7 @@ public sealed partial class ModMatcher
     readonly ConcurrentDictionary<string, (long Len, long Ticks, object Value)> _cache = new();
 
     public ModMatcher(string gameRoot, string dataRoot) { _game = gameRoot; _data = dataRoot; }
+    internal string GameRoot => _game;
 
     /// <summary>Index of the first preset that holds, or -1 (custom: the files match none of them).</summary>
     public int Check(ModGroup g) => Check(g, false);
@@ -117,24 +118,22 @@ public sealed partial class ModMatcher
     {
         if (p.Disabled) return false;
         if (p.UsesLoader && !ignoreLoader && !Loader.Present(_game)) return false;   // three File.Exists: the plug-in would not run
-        foreach (var s in p.Steps)
-        {
-            bool ok = s[0] switch
-            {
-                "put" or "putrestart" => SameFile(Path.Combine(_data, s[1]), Path.Combine(_game, s[2])),
-                "rm" => !File.Exists(Path.Combine(_game, s[1])),
-                "recipe" or "reciperestart" => RecipeMatches(s[1], s[2]),
-                "recipe2018" => !Pending2018(s[1], s[2]),   // optional: without 2018 the mod counts as on
-                "restore" or "restorerestart" => RestoreMatches(s[1]),
-                "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
-                "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
-                "waistpatch" => WaistMatches(s[1], s[2]),
-                _ => throw new InvalidDataException("unknown step kind " + s[0]),
-            };
-            if (!ok) return false;
-        }
-        return true;
+        return p.Steps.All(Holds);
     }
+
+    /// <summary>The game is already as this one step wants it.</summary>
+    internal bool Holds(string[] s) => s[0] switch
+    {
+        "put" or "putrestart" => SameFile(Path.Combine(_data, s[1]), Path.Combine(_game, s[2])),
+        "rm" => !File.Exists(Path.Combine(_game, s[1])),
+        "recipe" or "reciperestart" => RecipeMatches(s[1], s[2]),
+        "recipe2018" => !Pending2018(s[1], s[2]),   // optional: without 2018 the mod counts as on
+        "restore" or "restorerestart" => RestoreMatches(s[1]),
+        "slot" => SlotNow(s[1]) == SlotWant(s[1], s[3]),
+        "kingvo" => (s[2] == "on") == (VoiceCount(Path.Combine(_game, s[1]))[1] > 0),
+        "waistpatch" => WaistMatches(s[1], s[2]),
+        _ => throw new InvalidDataException("unknown step kind " + s[0]),
+    };
 
     // ---------- recipes (phase 8a): no game files shipped ----------
 
@@ -177,7 +176,8 @@ public sealed partial class ModMatcher
     internal bool RestoreMatches(string dest)
     {
         var backup = Path.Combine(DataRoot.BackupDir(_data), dest);
-        if (!File.Exists(backup)) return !DataRoot.IsRelease(_data) || IsGameOriginal(dest) != false;
+        // without a copy: what we wrote ourselves is not the game's own, also when the list does not know the file
+        if (!File.Exists(backup)) return !DataRoot.IsRelease(_data) || IsGameOriginal(dest) != false && !Wrote.Is(_game, dest);
         return SameFile(backup, Path.Combine(_game, dest));
     }
 
@@ -186,11 +186,14 @@ public sealed partial class ModMatcher
     Dictionary<string, string>? _vanilla;
 
     /// <summary>Is the game file still the game's own? null = no hash known for it.</summary>
-    internal bool? IsGameOriginal(string rel)
+    internal bool? IsGameOriginal(string rel) => IsGameOriginal(rel, Path.Combine(_game, rel));
+
+    /// <summary>The same for a copy of it (the saved original).</summary>
+    internal bool? IsGameOriginal(string rel, string path)
     {
         var map = _vanilla ??= LoadVanilla();     // a race only builds the same map twice
         if (!map.TryGetValue(rel, out var want)) return null;
-        var f = new FileInfo(Path.Combine(_game, rel));
+        var f = new FileInfo(path);
         return f.Exists && UnpackedSha(f) == want;
     }
 
@@ -239,6 +242,9 @@ public sealed partial class ModMatcher
 
     uint WadSize(string table, string wadName) =>
         GowrTools.GetWadSize(Cached(new FileInfo(table), () => GowrTools.Lz4Read(table)), wadName);
+
+    /// <summary>The same for a path relative to the game.</summary>
+    internal void Forget(string rel) => Invalidate(Path.Combine(_game, rel));
 
     /// <summary>Forget what is cached for a file we just wrote (a copy keeps the source's write time).</summary>
     internal void Invalidate(string path)

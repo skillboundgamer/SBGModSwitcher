@@ -1,14 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace ModSwitcher2;
 
 /// <summary>The mod cards of the Boss Fights / Companions / Valhalla / Game Tweaks tabs and the Overview chips.
-/// A click only marks an edit (see Pending.cs); nothing is written before Apply.</summary>
+/// A click only marks an edit (see Pending.cs); nothing is written before Apply. What a card shows: ModCard.cs.</summary>
 public partial class MainWindow
 {
     sealed class Card
@@ -18,10 +18,24 @@ public partial class MainWindow
         public required FrameworkElement Spinner;
         public required Border CustomPill;
         public required Border EditedTag;
-        public required TextBlock WarnLine;                       // rule warnings (phase 7), amber, under the presets
-        public readonly List<(Border Box, TextBlock Text)> Presets = new();
+        public required TextBlock WarnLine;                       // rule warnings (phase 7), amber, under the choices
+        public readonly List<(Border Box, TextBlock Text)> Presets = new();   // one per preset, in order; Box sits in a button
         public readonly Dictionary<int, string> Missing = new();  // preset index -> source file not found
+
+        public string? Under;                                     // a second switch: the group whose card it stands under
+        public TextBlock? UnderLabel;
+        public TextBlock? State;
+        public Button? Art, More, TurnOn, Drop;
+        public UniformGrid? Segments;
+        public TextBlock? DropText;
+        public Grid? Shadow, Layout;
+        public Medals? Medals;
+        public bool IsWide;
     }
+
+    const string CustomTip = "The files match none of these presets (changed by hand or by another tool)";
+    /// <summary>Group id -> the names of the mods that have some of its files now, while it is only half in (PackClash.cs).</summary>
+    readonly Dictionary<string, string> _lostTo = new();
 
     ModCatalog? _catalog;
     string? _dataRoot;
@@ -48,9 +62,9 @@ public partial class MainWindow
         else
         {
             _dataRoot = DataRoot.Find();
-            if (_dataRoot == null) { ActiveEmpty.Content = "Mod list (mods.json) not found"; return; }
+            if (_dataRoot == null) { _modsError = "Mod list (mods.json) not found"; HomeEmpty(); return; }
             try { _catalog = ModCatalog.Load(DataRoot.CatalogPath(_dataRoot), _edition); }
-            catch (Exception ex) { ActiveEmpty.Content = "Mod list could not be read: " + ex.Message; return; }
+            catch (Exception ex) { _modsError = "Mod list could not be read: " + ex.Message; HomeEmpty(); return; }
             foreach (var g in _catalog.Groups) g.Root = _dataRoot;
         }
 
@@ -64,15 +78,17 @@ public partial class MainWindow
         {
             foreach (var cs in _edition.ComingSoon) TabPanel(cs.Tab).Children.Add(MakeComingSoonCard(cs));
             if (_edition.Loadout && _dataRoot != null) BuildLoadoutOnce();
+            UpdateModTabs();
             return;
         }
         BuildLoadoutCard();
         BuildTweakCards();
         BuildLabCards();
         BuildItemsSettingsCard();
+        UpdateModTabs();
     }
 
-    WrapPanel TabPanel(string tab) => tab switch
+    Panel TabPanel(string tab) => tab switch
     {
         "companions" => ViewCompanions,
         "valhalla" => ViewValhalla,
@@ -82,44 +98,21 @@ public partial class MainWindow
 
     Card MakeCard(ModGroup g)
     {
-        bool tiles = g.Tab == "companions";
-        var root = new Border { Style = (Style)FindResource("CardBox"), Width = tiles ? 720 : g.Presets.Count > 5 ? 640 : 380 };
-        var body = new StackPanel();
-        root.Child = body;
-
-        // header: icon (note on hover), name, spinner, reload badge
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var (badgeIcon, badgeTone, badgeTip) = ReloadBadge(g.Reload);
-        var badge = new Border
-        {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(8), ToolTip = badgeTip,
-            Background = Brush(badgeTone + "Bg"),
-            Child = IconPath(badgeIcon, badgeTone, 0.65),
-        };
-        DockPanel.SetDock(badge, Dock.Right);
-        head.Children.Add(badge);
         var spinner = Spinner();
-        DockPanel.SetDock(spinner, Dock.Right);
-        head.Children.Add(spinner);
-        var edited = EditedPill();
-        DockPanel.SetDock(edited, Dock.Right);
-        head.Children.Add(edited);
-        var ico = new Border { Style = (Style)FindResource("IcoBox"), Child = IconPath(g.Icon, "Acc", 1), ToolTip = g.Note };
-        head.Children.Add(ico);
-        head.Children.Add(new TextBlock
-        {
-            Text = g.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = g.Note,
-        });
-        body.Children.Add(head);
-
+        spinner.LayoutTransform = new ScaleTransform(0.75, 0.75);
+        spinner.VerticalAlignment = VerticalAlignment.Center;
         var custom = new Border
         {
-            Style = (Style)FindResource("Pill"), Background = Brush("WarnBg"), Visibility = Visibility.Collapsed,
-            ToolTip = "The files match none of these presets (changed by hand or by another tool)",
-            Child = new TextBlock { Text = "Custom", Foreground = Brush("Warn") },
+            Visibility = Visibility.Collapsed, ToolTip = CustomTip, Background = Brushes.Transparent,
+            Child = new TextBlock { Text = "Custom", Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap },
         };
-        var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        var edited = new Border
+        {
+            Visibility = Visibility.Collapsed, ToolTip = "Edited, not applied yet: press Apply (or undo it on the card)", Background = Brushes.Transparent,
+            Child = new TextBlock { Text = "Waits for Apply", Foreground = Brush("Warn"), TextWrapping = TextWrapping.Wrap },
+        };
+        var warn = new TextBlock { Foreground = Brush("Warn"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        var root = new Border { BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(10) };
         var card = new Card { Group = g, Root = root, Spinner = spinner, CustomPill = custom, EditedTag = edited, WarnLine = warn };
         // a preset whose source file is missing cannot be applied: greyed, the reason on hover (phase 7)
         if (g.Root.Length > 0)
@@ -127,75 +120,123 @@ public partial class MainWindow
                 foreach (var st in g.Presets[i].Steps)
                     if (st.Length > 1 && st[0] is "put" or "putrestart" or "recipe" or "reciperestart" or "recipe2018" &&!System.IO.File.Exists(System.IO.Path.Combine(g.Root, st[1])))
                     { card.Missing[i] = st[1]; break; }
-
-        var row = new WrapPanel();
-        for (int pi = 0; pi < g.Presets.Count; pi++)
-        {
-            var p = g.Presets[pi];
-            int index = pi;
-            var label = new TextBlock { Text = p.Label, Foreground = Brush("Dim"), HorizontalAlignment = HorizontalAlignment.Center };
-            var tip = p.Disabled ? $"{p.Name}\n{p.DisabledWhy ?? "Coming soon"}" : p.Warn == null ? p.Name : $"{p.Name}\n⚠ {p.Warn}";
-            var box = new Border
-            {
-                Style = (Style)FindResource("Pill"), Opacity = p.Disabled ? 0.35 : 1,
-                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
-            };
-            if (tiles)
-            {
-                var st = new StackPanel { Width = 72 };
-                st.Children.Add(Avatar(p.Label));
-                st.Children.Add(label);
-                label.Margin = new Thickness(0, 6, 0, 0);
-                TileLabel(label, p.Label);
-                box.Child = st;
-                box.Padding = new Thickness(8, 12, 8, 10);
-                box.Margin = new Thickness(0, 0, 8, 8);
-                box.CornerRadius = new CornerRadius(14);
-            }
-            else if (p.Warn != null)
-            {
-                var sp = new StackPanel { Orientation = Orientation.Horizontal };
-                sp.Children.Add(IconPath("IcWarn", "Warn", 0.55));
-                sp.Children.Add(label);
-                box.Child = sp;
-            }
-            else box.Child = label;
-            if (card.Missing.TryGetValue(pi, out var miss))
-            {
-                // the release leaves out what cannot ship (the probe's main.lua is a game script: notes/16 3.3)
-                tip = DataRoot.IsRelease(g.Root) ? $"{p.Name}\nNot in this version" : $"{p.Name}\n⚠ file missing: {miss}";
-                box.Opacity = 0.35;
-            }
-            var btn = new Button { Style = (Style)FindResource("Bare"), Content = box, ToolTip = tip, IsEnabled = !p.Disabled && !card.Missing.ContainsKey(pi) };
-            ToolTipService.SetShowOnDisabled(btn, true);
-            btn.MouseEnter += (_, _) => box.BorderBrush = Brush("LineHi");
-            btn.MouseLeave += (_, _) => box.BorderBrush = box.Tag as Brush ?? Brushes.Transparent;
-            btn.Click += (_, _) => StageEdit(card, index);
-            row.Children.Add(btn);
-            card.Presets.Add((box, label));
-        }
-        row.Children.Add(custom);
-        body.Children.Add(row);
-        body.Children.Add(warn);
+        for (int i = 0; i < g.Presets.Count; i++) PresetButton(card, i);
+        card.Under = ParentOf(g);
+        ModGrid.SetKey(root, g.Id);
+        if (card.Under != null) SecondLine(card);
+        else StoneLayout(card);
+        PaintCard(card);
         return card;
     }
 
-    /// <summary>A tile is 72 px wide: "Freya&lt;-Thrud" in one centered line was cut on both sides (2.0.2). "A&lt;-B" becomes
-    /// "A" over a smaller "← B"; any label that is still too wide ends in "…" (the full name is the tooltip).
-    /// Runs keep no colour or weight of their own, so RenderCard's Foreground / FontWeight on the TextBlock still apply.</summary>
-    static void TileLabel(TextBlock label, string text)
+    /// <summary>A second switch of a mod: its label and a small switch, under the card of the first one.</summary>
+    void SecondLine(Card card)
     {
-        label.HorizontalAlignment = HorizontalAlignment.Stretch;
-        label.TextAlignment = TextAlignment.Center;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        int cut = text.IndexOf("<-", StringComparison.Ordinal);
-        if (cut <= 0) return;
-        string head = text[..cut].Trim(), rest = text[(cut + 2)..].Trim();
-        if (head.Length == 0 || rest.Length == 0) return;     // "Freya<- " stays one line, never an empty "← "
-        label.Text = null;
-        label.Inlines.Add(new Run(head));
-        label.Inlines.Add(new LineBreak());
-        label.Inlines.Add(new Run("← " + rest) { FontSize = 11.5 });
+        var g = card.Group;
+        var row = new DockPanel { MinHeight = 34 };
+        var sw = BuildSwitch(card, true);
+        DockPanel.SetDock(sw, Dock.Right);
+        row.Children.Add(sw);
+        DockPanel.SetDock(card.Spinner, Dock.Right);
+        row.Children.Add(card.Spinner);
+        card.CustomPill.VerticalAlignment = VerticalAlignment.Center;
+        card.CustomPill.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(card.CustomPill, Dock.Right);
+        row.Children.Add(card.CustomPill);
+        card.UnderLabel = new TextBlock
+        {
+            Text = Seconds[g.Id].Label, FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = g.Note, Margin = new Thickness(0, 0, 8, 0), Background = Brushes.Transparent,
+        };
+        row.Children.Add(card.UnderLabel);
+        var body = new StackPanel { Margin = new Thickness(8, 2, 8, 0) };
+        body.Children.Add(row);
+        body.Children.Add(card.WarnLine);
+        card.Root.Child = body;
+        card.Root.VerticalAlignment = VerticalAlignment.Top;
+        ModGrid.SetUnder(card.Root, card.Under!);
+    }
+
+    /// <summary>The stone picture (a click opens "More"), then the state word, "More" and the switch, the other choices
+    /// and the warning line.</summary>
+    void StoneLayout(Card card)
+    {
+        var g = card.Group;
+        var title = TitleOf(g);
+        var art = new Button { Style = (Style)FindResource("Bare"), Content = StoneOf(g), ToolTip = title, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(art, $"mod.{g.Id}.art");
+        System.Windows.Automation.AutomationProperties.SetName(art, "More about " + title);
+        art.Click += (_, _) => OpenSheet(card);
+        art.MouseEnter += (_, _) => PaintState(card);
+        art.MouseLeave += (_, _) => PaintState(card);
+        art.GotKeyboardFocus += (_, _) => PaintState(card);
+        art.LostKeyboardFocus += (_, _) => PaintState(card);
+        card.Art = art;
+
+        var dots = new Path
+        {
+            Data = Geometry.Parse("M5 12h.1M12 12h.1M19 12h.1"), Stroke = Brush("Dim"), StrokeThickness = 2.6, Width = 24, Height = 24,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        };
+        var more = new Button { Style = (Style)FindResource("Bare"), Content = new Border { Background = Brushes.Transparent, Child = dots }, ToolTip = "More", Margin = new Thickness(0, 0, 6, 0) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(more, $"mod.{g.Id}.more");
+        System.Windows.Automation.AutomationProperties.SetName(more, "More about " + title);
+        more.Click += (_, _) => OpenSheet(card);
+        card.More = more;
+
+        var main = new DockPanel { MinHeight = 34 };
+        var sw = BuildSwitch(card, false);
+        DockPanel.SetDock(sw, Dock.Right);
+        main.Children.Add(sw);
+        DockPanel.SetDock(more, Dock.Right);
+        main.Children.Add(more);
+        DockPanel.SetDock(card.Spinner, Dock.Right);
+        main.Children.Add(card.Spinner);
+        card.State = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(card.State);
+        words.Children.Add(card.CustomPill);
+        words.Children.Add(card.EditedTag);
+        main.Children.Add(words);
+
+        var foot = new StackPanel { Margin = new Thickness(8, 10, 8, 0) };
+        foot.Children.Add(main);
+        int choices = Choices(g).Count;
+        if (choices > 1)
+        {
+            var other = ShortChoices(g) ? BuildSegments(card) : BuildDrop(card);
+            other.Margin = new Thickness(0, 2, 0, 0);
+            foot.Children.Add(other);
+        }
+        foot.Children.Add(card.WarnLine);
+
+        var column = new StackPanel();
+        column.Children.Add(art);
+        column.Children.Add(foot);
+        // how many lines of 36 px the foot can have: the picture's size is set by this, not by what stands there now
+        int seconds = _catalog!.Groups.Count(o => ParentOf(o) == g.Id);
+        ModGrid.SetLines(card.Root, 1 + (choices > 1 ? 1 : 0) + seconds + 1);
+        card.Root.VerticalAlignment = VerticalAlignment.Top;
+        if (!HasPeople(g) || card.Drop == null) { card.Root.Child = column; return; }
+
+        card.Medals = BuildMedals(card);
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        layout.Children.Add(column);
+        Grid.SetColumn(card.Medals.Root, 2);
+        layout.Children.Add(card.Medals.Root);
+        card.Layout = layout;
+        card.Root.Child = layout;
+        ModGrid.SetWide(card.Root, new WideCard(card));
+    }
+
+    /// <summary>The mod's carved stone card; without a picture of its own the empty frame with the mod's sign in it.</summary>
+    StoneCard StoneOf(ModGroup g)
+    {
+        var art = Pics.Card(g.PackId, g.Id, g.Tab, out var own);
+        return new StoneCard(art, PlateOf(g), own ? null : TryFindResource(g.Icon) as Geometry);
     }
 
     /// <summary>A grey card for something that is not ready (edition file "comingSoon"). Not a mod group: it is not in
@@ -203,15 +244,12 @@ public partial class MainWindow
     Border MakeComingSoonCard(ComingSoon cs)
     {
         var body = new StackPanel();
-        body.Children.Add(new TextBlock
-        {
-            Text = cs.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        body.Children.Add(new TextBlock { Text = cs.Text, Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new StoneCard(Pics.Card("", "", cs.Tab, out _), cs.Title, null));
+        body.Children.Add(new TextBlock { Text = cs.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 10, 8, 4) });
+        body.Children.Add(new TextBlock { Text = cs.Text, Foreground = Brush("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 8, 0) });
         return new Border
         {
-            Style = (Style)FindResource("CardBox"), Width = 380, Opacity = 0.45, Child = body,
+            Opacity = 0.45, Child = body, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false, Focusable = false, IsEnabled = false,   // no hover, no click, no keyboard focus
         };
     }
@@ -221,7 +259,7 @@ public partial class MainWindow
     {
         Style = (Style)FindResource("Pill"), Background = Brush("WarnBg"), Visibility = Visibility.Collapsed,
         Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center,
-        ToolTip = "Edited, not applied yet: press Apply changes (or undo it on the card)",
+        ToolTip = "Edited, not applied yet: press Apply (or undo it on the card)",
         Child = new TextBlock { Text = "Edited", Foreground = Brush("Warn"), FontSize = 12 },
     };
 
@@ -240,18 +278,6 @@ public partial class MainWindow
         LayoutTransform = new ScaleTransform(scale, scale),
     };
 
-    FrameworkElement Avatar(string name)
-    {
-        var g = new Grid { Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Center };
-        g.Children.Add(new Ellipse { Fill = Brush("IcoBg") });
-        g.Children.Add(new TextBlock
-        {
-            Text = name[..1], FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Brush("Acc"),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        });
-        return g;
-    }
-
     FrameworkElement Spinner()
     {
         var arc = new Path
@@ -259,12 +285,17 @@ public partial class MainWindow
             Data = Geometry.Parse("M12 3a9 9 0 0 1 9 9"), Stroke = Brush("Acc"), StrokeThickness = 2.4,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Width = 24, Height = 24, RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform(), Margin = new Thickness(0, 0, 8, 0),
+            Margin = new Thickness(0, 0, 8, 0),
             Visibility = Visibility.Collapsed, ToolTip = "Checking the files…",
         };
-        arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
         return arc;
+    }
+
+    /// <summary>A spinner turns only while it is shown: hidden ones cost nothing (they used 1.6 % of a core before).</summary>
+    static void ShowSpinner(FrameworkElement s, bool on)
+    {
+        s.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Motion.Spin(s, on);
     }
 
     // ---------- status ----------
@@ -272,7 +303,7 @@ public partial class MainWindow
     async Task RefreshModsAsync()
     {
         if (_catalog == null) return;
-        if (!GameLocator.IsGameDir(_settings.GamePath)) { ActiveEmpty.Content = "Set the game folder first"; _ = RefreshSetupAsync(); return; }
+        if (!GameLocator.IsGameDir(_settings.GamePath)) { HomeEmpty(); _ = RefreshSetupAsync(); return; }
         if (_modChecking) { _modCheckAgain = true; return; }
         _modChecking = true;
         try
@@ -280,13 +311,15 @@ public partial class MainWindow
             do
             {
                 _modCheckAgain = false;
-                foreach (var c in _cards.Values) c.Spinner.Visibility = Visibility.Visible;
+                foreach (var c in _cards.Values) ShowSpinner(c.Spinner, true);
                 await _io.WaitAsync(); // never check while a preset is being written
                 try
                 {
                     // Each group is checked on the thread pool; each card updates as soon as its own answer is in.
                     string gameNow = _settings.GamePath!;
                     _loaderWait.Clear();   // a removed pack's group never answers again: start empty, each group sets its own
+                    var clash = Clash();
+                    var custom = new List<ModGroup>();   // asked again below, when every other answer is in
                     await Task.WhenAll(_catalog.Groups.ToList().Select(async g =>
                     {
                         var m = Matcher(g.Root);
@@ -303,12 +336,17 @@ public partial class MainWindow
                         });
                         if (!_cards.TryGetValue(g.Id, out var card)) return;   // its pack was removed meanwhile
                         if (wait >= 0) _loaderWait[g.Id] = wait; else _loaderWait.Remove(g.Id);
-                        _active[g.Id] = idx;
-                        ShowActive(card, idx);
+                        if (idx < 0 && wait < 0) { custom.Add(g); return; }
+                        ShowState(g, new(idx, new()));
                     }));
+                    // no preset fits: another mod may have its files (the hashes are cached now, so this is quick)
+                    foreach (var (g, st) in await Task.Run(() => custom.Select(g => (g, clash.Read(g))).ToList())) ShowState(g, st);
                 }
                 finally { _io.Release(); }
                 _lastModCheck = DateTime.UtcNow;
+                _modsRead = true;
+                _modsError = null;
+                _loaderState = await Task.Run(() => LoaderInstall.State(_settings.GamePath!));   // file checks: off the UI thread
                 UpdateActiveChips();
                 if (_loList != null && !LoDirty) LoadLoadoutFromDisk(); // never throw away unsaved picks
                 if (_extra.Count == 0) LoadTweaksFromDisk(); else TweakChanged(); // the probe note follows the probe card
@@ -320,9 +358,9 @@ public partial class MainWindow
         catch (Exception ex)
         {
             // Fire-and-forget callers never see an exception: show it instead of a card stuck on "checking".
-            ActiveEmpty.Content = "Could not check the mods: " + ex.Message;
-            ActiveEmpty.Visibility = Visibility.Visible;
-            foreach (var c in _cards.Values) c.Spinner.Visibility = Visibility.Collapsed;
+            _modsError = "Could not check the mods: " + ex.Message;
+            HomeEmpty();
+            foreach (var c in _cards.Values) ShowSpinner(c.Spinner, false);
         }
         finally { _modChecking = false; ReleaseMemory(); }
     }
@@ -336,55 +374,63 @@ public partial class MainWindow
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);    }
 
+    /// <summary>The installed mods for one piece of file work. Made on the UI thread (a copy of the list), used off it.</summary>
+    PackClash Clash()
+    {
+        var groups = _catalog!.Groups.ToList();
+        var matchers = groups.Select(g => g.Root).Distinct().ToDictionary(r => r, r => Matcher(r));
+        return new PackClash(groups, r => matchers[r]);
+    }
+
+    /// <summary>What the disk says about one mod, into its card (a mod whose pack was removed meanwhile is skipped).</summary>
+    void ShowState(ModGroup g, PackClash.State st)
+    {
+        if (!_cards.TryGetValue(g.Id, out var card)) return;
+        _active[g.Id] = st.Index;
+        if (st.Index < 0 && st.Others.Count > 0) _lostTo[g.Id] = string.Join(" and ", st.Others.Select(n => $"\"{n}\"")); else _lostTo.Remove(g.Id);
+        ShowActive(card, st.Index);
+    }
+
     void ShowActive(Card c, int idx)
     {
-        c.Spinner.Visibility = Visibility.Collapsed;
+        ShowSpinner(c.Spinner, false);
         // an edit that is already on the disk (applied elsewhere, or by the old app) is no longer an edit
         if (_pending.TryGetValue(c.Group.Id, out var p) && p == idx) _pending.Remove(c.Group.Id);
         RenderCard(c);
         UpdatePendingUi();
-        if (_reviewOpen && Confirm.IsVisible) // keep an open review list true to what Apply will write
-        {
-            if (PendingCount == 0) CloseReview(); else FillReview();
-        }
     }
 
     void UpdateActiveChips()
     {
         if (_catalog == null) return;
-        ActiveChips.Children.Clear();
         // no loader runs our mods here (LoaderInstall.State): nothing in mod\ counts as loaded, so those mods do not run
-        var gameNow = _settings.GamePath;
-        bool noLoader = LoaderUse.NoLoader(gameNow);
-        int notRunning = 0;
+        bool noLoader = _loaderState is { Ok: false };
+        var on = new List<HomeMod>();
         foreach (var g in _catalog.Groups)
         {
             if (!_active.TryGetValue(g.Id, out var idx) || idx == g.Vanilla) continue;
             bool waits = idx < 0 && _loaderWait.TryGetValue(g.Id, out var w) && (idx = w) >= 0;   // files in, loader out
-            var what = idx < 0 ? "Custom" : g.Presets[idx].Label;
             bool usesLoader = idx >= 0 && g.Presets[idx].UsesLoader;
             bool dead = LoaderUse.NotRunning(noLoader, g, idx);
-            if (dead) notRunning++;
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = g.Name, VerticalAlignment = VerticalAlignment.Center });
-            sp.Children.Add(new TextBlock { Text = what, Foreground = Brush("ThMuted"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            if (dead || usesLoader)
-                sp.Children.Add(new TextBlock { Text = dead ? "not running" : waits ? "needs loader" : "uses loader", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
-                                                Foreground = Brush(dead || waits ? "ThWarn" : "ThFaint"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            var chip = new Button { Style = (Style)FindResource("Chip"), Content = sp,
-                                    ToolTip = dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
-                                            : waits ? "Its files are in, but the script loader is off: it does not run. Turn the loader on (Overview)."
-                                            : usesLoader ? "Runs through the script loader. Show this mod" : "Show this mod" };
-            if (dead || waits) { chip.Background = Brush("ThWarnBg"); chip.BorderBrush = Brush("ThNeedLine"); }
-            chip.Click += (_, _) => GoToCard(g);
-            ActiveChips.Children.Add(chip);
+            on.Add(new HomeMod(g, dead ? "Not running" : waits ? "Needs the loader" : idx < 0 ? "Custom" : g.Presets[idx].Label, dead || waits,
+                dead ? "No mod loader runs our mods here: this mod does not run. The guide's step 2 (Settings) says what to do."
+                : waits ? "Its files are in, but it does not run yet: a part of the mod loader is missing. Press Turn it on (above)."
+                : usesLoader ? "Runs through the mod loader. Show this mod" : "Show this mod"));
         }
-        int n = ActiveChips.Children.Count;
-        ActiveHeader.Text = n == 0 ? "Active mods" : $"Active mods · {n}" + (notRunning > 0 ? " (not running)" : "");
-        ActiveEmpty.Content = "No mods active: the game is vanilla";
-        ActiveEmpty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdateNeedBanner();   // OverviewView.cs
-        UpdateHero(TopProblem());
+        ShowHomeChips(on);   // HomeView.cs
+        if (_loaderWait.Count > 0 || _loaderWaited) UpdateBanner();   // "1 mod does not run yet" comes and goes (LoaderNow)
+        _loaderWaited = _loaderWait.Count > 0;
+        UpdateBanner();
+        UpdateModTabs();     // ModCard.cs
+    }
+
+    /// <summary>A short accent line around a card, then back to the style's own.</summary>
+    static void FlashBorder(Border b)
+    {
+        b.BorderBrush = (Brush)b.FindResource("Acc");
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        t.Tick += (_, _) => { t.Stop(); b.ClearValue(Border.BorderBrushProperty); };
+        t.Start();
     }
 
     void GoToCard(ModGroup g)
@@ -394,10 +440,7 @@ public partial class MainWindow
         tab.IsChecked = true;
         var root = _cards[g.Id].Root;
         root.BringIntoView();
-        root.BorderBrush = Brush("Acc"); // a short highlight, then back to the style's border
-        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
-        t.Tick += (_, _) => { t.Stop(); root.ClearValue(Border.BorderBrushProperty); };
-        t.Start();
+        FlashBorder(root);
     }
 
     // ---------- search ----------
@@ -405,23 +448,34 @@ public partial class MainWindow
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
         var q = SearchText.Text.Trim();
+        bool Hit(Card c) => q.Length == 0
+                            || c.Group.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                            || TitleOf(c.Group).Contains(q, StringComparison.OrdinalIgnoreCase)
+                            || (c.Group.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                            || c.Group.Presets.Any(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
         foreach (var c in _cards.Values)
         {
-            bool hit = q.Length == 0
-                       || c.Group.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                       || (c.Group.Note?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-                       || c.Group.Presets.Any(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
-            c.Root.Visibility = hit ? Visibility.Visible : Visibility.Collapsed;
+            // a card and the second-switch lines under it show and hide together
+            var head = c.Under != null && _cards.TryGetValue(c.Under, out var parent) ? parent : c;
+            c.Root.Visibility = Show(SecondsOf(head).Prepend(head).Any(Hit));
         }
+        ShowModEmpty();
     }
 
-    /// <summary>Overview "Refresh": mods, the script loader card and the other-loader note again (2.0.5 test: another loader installed while the app was
-    /// open showed only after a restart). All three read files off the UI thread.</summary>
-    void Refresh_Click(object sender, RoutedEventArgs e)
+    /// <summary>Help, "Check the files": mods, both loader cards and the clean check again, with one answer at the end.</summary>
+    async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        _ = RefreshModsAsync();
-        _ = RefreshScriptLoaderAsync();
-        _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
-        _ = RunCleanCheckAsync(false);   // OverviewView.cs: the clean-state row shows again if old or foreign files are there
+        if (!GameLocator.IsGameDir(_settings.GamePath)) { SayChecked("Set the game folder first."); return; }
+        CheckFiles.IsEnabled = false;
+        SayChecked("Checking…");
+        try
+        {
+            _ = RefreshModsAsync();
+            _ = RefreshScriptLoaderAsync();
+            _otherLoaderScanned = null; _ = RefreshOtherLoaderAsync();
+            bool runs = _cleanBusy;                                   // one that runs already says its result here itself
+            if (!await RunCleanCheckAsync(false) && !runs) SayChecked("The check did not work this time. The list below says why.");
+        }
+        finally { CheckFiles.IsEnabled = true; }
     }
 }

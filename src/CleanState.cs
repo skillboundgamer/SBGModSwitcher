@@ -88,7 +88,7 @@ public static partial class CleanState
 
         // hints: plain words, nothing to repair by itself
         if (receipt && winmm == SbgLoader.Mio)
-            hints.Add("Files of another mod loader are in the game folder, but winmm.dll is GoWR MIO's. The Switcher changes neither.");
+            hints.Add("Files of another mod loader are in the game folder, but winmm.dll is GoWR MIO's. This app changes neither.");
         if (receipt && winmm == SbgLoader.None)
             hints.Add("Files of another mod loader are in the game folder, but its winmm.dll is missing. Our mods need the SBG loader: remove the other one first.");
         // only GoWR MIO needs its dump folder; the SBG loader's dumps are off by default (the app reads the player's own wads)
@@ -136,7 +136,8 @@ public static partial class CleanState
             var rec = recs.FirstOrDefault(r => r.Game.Equals(f.Game, StringComparison.OrdinalIgnoreCase) && r.Matches(sha));
             if (rec == null && !Loader.Shipped(f, have)) continue;
             var want = Loader.SourceBytes(SourceRoot(data), f.Src);
-            bool current = want != null && Loader.LfSha(want) == Loader.LfSha(have);
+            // a newer one (a newer pack put it in) is not old: Repair would put the older one back
+            bool current = want != null && (Loader.LfSha(want) == Loader.LfSha(have) || Loader.Newer(f, have, want));
             bool starter = f.Game == Loader.KratosMain || f.Ours == "SBG hook";
             var rel = Norm(f.Game);
             CleanItem Item(string why, string fix) => new(rel, why, fix) { Kind = "chain", Record = rec };

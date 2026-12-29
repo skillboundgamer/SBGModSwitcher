@@ -1,9 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace ModSwitcher2;
 
-/// <summary>The "Burden glyphs" block of the Kratos loadout card: 3 pickers (the plug-in puts them in Kratos' Talisman GlyphSlot1-3).</summary>
+/// <summary>The burden glyphs of the loadout editor: 3 sockets (the plug-in puts them in Kratos' Talisman GlyphSlot1-3).</summary>
 public partial class MainWindow
 {
     readonly string[] _loBurdenBox = new string[Loadout.MaxBurdens];   // what each burden box holds ("" = None)
@@ -12,38 +13,31 @@ public partial class MainWindow
     List<string> _loBurdens => _loBurdenBox.Where(n => !string.IsNullOrEmpty(n)).ToList();
     static readonly string[] BurdenKinds = Loadout.GlyphKinds.Where(k => k != "Stat" && k != "Technique").ToArray();   // no Stat or "+" glyphs in the burden slots (the plug-in turns "+" skills on only in the glyph list)
 
-    /// <summary>Under both columns of the card: the burden glyphs (3 pickers).</summary>
-    void BuildBurdenBox(StackPanel body)
+    /// <summary>Under the weapon rows: the burden glyphs (3 sockets).</summary>
+    void BuildBurdenBox(Panel body)
     {
-        var burden = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        burden.Children.Add(new TextBlock { Text = "Burden glyphs", Style = (Style)FindResource("Section") });
-        burden.Children.Add(new TextBlock { Text = "3 extra glyphs in the game's burden slots", Foreground = Brush("Dim"), FontSize = 12,
-                                            Margin = new Thickness(0, 0, 0, 8) });
-        var bgrid = new Grid();
-        for (int i = 0; i < Loadout.MaxBurdens; i++)
-        {
-            if (i > 0) bgrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            bgrid.ColumnDefinitions.Add(new ColumnDefinition());
-        }
+        const string what = "A burden: an extra glyph in one of the game's 3 burden slots";
+        var line = SocketRow(Loadout.MaxBurdens, null);
         for (int i = 0; i < Loadout.MaxBurdens; i++)
         {
             int idx = i;
-            var cb = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+            var cb = new ComboBox { Style = (Style)LoLook()["LoSocket"], Tag = $"Burden {i + 1}" };
+            cb.SetBinding(ToolTipProperty, new Binding("SelectedItem.ToolTip") { Source = cb, TargetNullValue = what, FallbackValue = what });
+            System.Windows.Automation.AutomationProperties.SetName(cb, $"Burden glyph {i + 1}");
             cb.SelectionChanged += (_, _) =>
             {
                 if (_loFilling || cb.SelectedItem is not ComboBoxItem sel) return;
                 var old = _loBurdenBox[idx];
                 _loBurdenBox[idx] = (string)sel.Tag;
                 FillBurdenCombos(idx);   // the other two boxes drop this glyph from their lists
-                LoUpdateRows(old, _loBurdenBox[idx]);   // the glyph list marks a burden pick: only those two rows (tooltips)
+                LoUpdateRows(old, _loBurdenBox[idx]);   // the glyph list marks a burden pick: only those two rows
                 LoChanged();
             };
-            Grid.SetColumn(cb, i * 2);
-            bgrid.Children.Add(cb);
+            Grid.SetColumn(cb, 2 + i * 2);
+            line.Children.Add(cb);
             _loBurdenCombos[i] = cb;
         }
-        burden.Children.Add(bgrid);
-        body.Children.Add(burden);
+        body.Children.Add(line);
         FillBurdenCombos();
     }
 
@@ -83,9 +77,9 @@ public partial class MainWindow
     }
 
     static ComboBoxItem BurdenItem(string tag, LoadoutItem? it) =>
-        tag.Length == 0 ? new ComboBoxItem { Content = "None", Tag = "" }
-        : it == null ? new ComboBoxItem { Content = tag, Tag = tag }
-        : new ComboBoxItem { Content = $"{it.Label}  ({it.Kind})", Tag = it.Name, ToolTip = it.Desc.Length > 0 ? it.Desc : null };
+        tag.Length == 0 ? new ComboBoxItem { Content = "None", Tag = "", DataContext = new LoShown("Empty", "") }
+        : it == null ? new ComboBoxItem { Content = tag, Tag = tag, DataContext = new LoShown(tag, "") }
+        : new ComboBoxItem { Content = $"{it.Label}  ({it.Kind})", Tag = it.Name, ToolTip = it.Desc.Length > 0 ? it.Desc : null, DataContext = new LoShown(it.Label, "") };
 
     void LoBurdenSelect(int i)
     {

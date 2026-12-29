@@ -40,7 +40,7 @@ public partial class MainWindow
 
         bool hasTweaks = TabTweaks.Visibility == Visibility.Visible;
         string text = FirstOpenText(speedWas.Value, hasTweaks);
-        MessageBox.Show(this, text, "Kratos speed set to default", MessageBoxButton.OK, MessageBoxImage.Information);
+        Tell("Kratos speed set to default", text);
         if (hasTweaks) TabTweaks.IsChecked = true;
     }
 

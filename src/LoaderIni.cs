@@ -94,6 +94,15 @@ public static partial class Loader
     /// <summary>True when the app changed the ini and the player's first version is still saved.</summary>
     public static bool IniBackupExists(string gameRoot) => File.Exists(IniBeside(gameRoot)) || File.Exists(IniCopy(gameRoot));
 
+    /// <summary>The ini is the player's own now: our copies of his first one go to the settings folder, out of the game.</summary>
+    internal static void IniForget(string gameRoot)
+    {
+        Directory.CreateDirectory(Dir);
+        foreach (var f in new[] { IniBeside(gameRoot), IniCopy(gameRoot), IniPath(gameRoot) + ".sbg_original" })
+            if (File.Exists(f)) File.Move(f, Path.Combine(Dir, $"old-{Sha(Encoding.UTF8.GetBytes(RootKey(gameRoot)))[..10]}-{Path.GetFileName(f)}"), overwrite: true);
+        if (File.Exists(IniWritten(gameRoot))) File.Delete(IniWritten(gameRoot));
+    }
+
     /// <summary>Puts the player's first ini back (the backup beside it, else the app's copy) and removes the backups. Null = no backup.</summary>
     public static string? IniRestore(string gameRoot)
     {

@@ -11,8 +11,8 @@ namespace ModSwitcher2;
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>The parts of one glyph row that a click changes: the row button (tooltip), its mark icon, its label.</summary>
-    sealed record LoRow(LoadoutItem Item, Button Button, System.Windows.Shapes.Path Mark, TextBlock Label);
+    /// <summary>The parts of one glyph row that a click changes: the row button (tooltip), its mark icon, its words.</summary>
+    sealed record LoRow(LoadoutItem Item, Button Button, System.Windows.Shapes.Path Mark, TextBlock Label, TextBlock Desc, TextBlock Kind);
 
     /// <summary>
     /// The glyph list: an ItemsControl over the row elements with a VirtualizingStackPanel in a ScrollViewer (pixel scrolling,
@@ -38,6 +38,23 @@ public partial class MainWindow
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Standard);   // the items are the row elements: nothing to recycle
         VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
         return list;
+    }
+
+    double _loRowWidth = double.NaN;   // the width that can be seen in the list
+
+    /// <summary>A row is as wide as what can be seen. The virtualizing panel keeps the widest row it ever had, so rows laid
+    /// out in a wider window would stay wider than the list and lose their right end.</summary>
+    void LoFitRow(FrameworkElement row)
+    {
+        row.HorizontalAlignment = HorizontalAlignment.Left;
+        row.Width = _loRowWidth;
+    }
+
+    void LoFitRows(double width)
+    {
+        if (width <= 0 || width == _loRowWidth) return;
+        _loRowWidth = width;
+        foreach (FrameworkElement row in _loList.Items) LoFitRow(row);
     }
 
     /// <summary>Glyph name -> its row(s) in the list (filled by FillLoList).</summary>
@@ -82,6 +99,8 @@ public partial class MainWindow
         if (!ReferenceEquals(_loEmpty.Foreground, fg)) _loEmpty.Foreground = fg;
         var ev = any ? Visibility.Collapsed : Visibility.Visible;
         if (_loEmpty.Visibility != ev) _loEmpty.Visibility = ev;
+        var clear = any || _loItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_loClear.Visibility != clear) _loClear.Visibility = clear;
     }
 
     void LoAddRow(LoRow r)
@@ -91,19 +110,28 @@ public partial class MainWindow
         LoSetRow(r);
     }
 
-    /// <summary>Mark, label colour and tooltip of one row, from the chosen lists and the burden boxes.</summary>
+    /// <summary>Mark, weight, dimming, kind word and tooltip of one row, from the chosen lists and the burden boxes. A row
+    /// that cannot be added now (no room, or the glyph is a burden) is dimmed and has no plus.</summary>
     void LoSetRow(LoRow r)
     {
         var it = r.Item;
         bool chosen = _loGlyphs.Contains(it.Name) || _loStats.Contains(it.Name);
+        bool burden = _loBurdenBox.Contains(it.Name);
+        bool no = !chosen && (burden || (it.Kind == "Stat" ? _loFullS : _loFullG));
         var data = (Geometry)FindResource(chosen ? "IcCheck" : "IcPlus");
         if (!ReferenceEquals(r.Mark.Data, data)) r.Mark.Data = data;
-        var stroke = Brush(chosen ? "Ok" : "Dim");
+        var stroke = Brush(chosen ? "Acc" : "Dim");
         if (!ReferenceEquals(r.Mark.Stroke, stroke)) r.Mark.Stroke = stroke;
-        var fg = chosen ? Brush("Acc") : Brush("Txt");
-        if (!ReferenceEquals(r.Label.Foreground, fg)) r.Label.Foreground = fg;
+        var mark = no ? Visibility.Hidden : Visibility.Visible;   // Hidden: the words stay where they are
+        if (r.Mark.Visibility != mark) r.Mark.Visibility = mark;
+        var weight = chosen ? FontWeights.SemiBold : FontWeights.Normal;
+        if (r.Label.FontWeight != weight) r.Label.FontWeight = weight;
+        double see = no ? .55 : 1;
+        if (r.Label.Opacity != see) { r.Label.Opacity = see; r.Desc.Opacity = see; }
+        var kind = burden ? "Burden" : it.Kind;
+        if (r.Kind.Text != kind) r.Kind.Text = kind;
         var tip = (it.Desc.Length > 0 ? it.Desc + "\n" : "")
-                  + (chosen ? "Click to take it out" : _loBurdenBox.Contains(it.Name) ? "In the burden glyphs: take it out there first" : "Click to add");
+                  + (chosen ? "Click to take it out" : burden ? "In the burden glyphs: take it out there first" : "Click to add");
         if (!Equals(r.Button.ToolTip, tip)) r.Button.ToolTip = tip;
     }
 

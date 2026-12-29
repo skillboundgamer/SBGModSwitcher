@@ -123,7 +123,7 @@ public static class Loadout
     /// <summary>Writes the choice (and the code / loader when missing). Returns log lines. No restart needed.</summary>
     public static List<string> Write(string gameRoot, string dataRoot, bool on,
                                      IList<string> glyphs, IList<string> stats, IDictionary<string, string> slots,
-                                     IList<string>? burdens = null, bool breaching = false)
+                                     IList<string>? burdens = null, bool breaching = false, bool useOurs = false)
     {
         var log = new List<string>();
         glyphs = glyphs.Where(n => n.Length > 0).ToList();
@@ -150,7 +150,7 @@ public static class Loadout
             throw new InvalidDataException(NoAnchor);
         foreach (var need in new[] { CodeSrc, StubSrc })                                                      // before any write
             if (!File.Exists(Path.Combine(dataRoot, need))) throw new FileNotFoundException("missing " + need);
-        if (on) log.AddRange(Loader.Install(gameRoot, dataRoot));
+        if (on) log.AddRange(Loader.Install(gameRoot, dataRoot, useOurs));
         if ((on || File.Exists(Path.Combine(gameRoot, LiveGame))) && EnsureStub(gameRoot, dataRoot))
             log.Add(@"mod\live.lua: loadout loader added (the installed live.lua did not have it)");
 
@@ -162,6 +162,21 @@ public static class Loadout
             log.Add($"{CodeGame} <- {CodeSrc}");
         }
 
+        return WriteCfg(gameRoot, on, glyphs, stats, slots, burdens, breaching, log);
+    }
+
+    /// <summary>A choice that is on in the game while no mod with a loadout is installed (2.0.13 left it when its last mod was removed): off, before
+    /// our scripts go in, else it would run without a card. The plug-in gives the player's own items back.</summary>
+    public static List<string> OffWithoutCard(string gameRoot, string? dataRoot)
+    {
+        var s = Read(gameRoot);
+        if (!s.On || File.Exists(Path.Combine(dataRoot ?? AppContext.BaseDirectory, CodeSrc)) || FileOwners.PacksReadOnly().Any(p => p.Info.Loadout)) return new();
+        return WriteCfg(gameRoot, false, s.Glyphs, s.Stats, s.Slots, s.Burdens, s.Breaching, new());
+    }
+
+    static List<string> WriteCfg(string gameRoot, bool on, IList<string> glyphs, IList<string> stats, IDictionary<string, string> slots,
+                                 IList<string> burdens, bool breaching, List<string> log)
+    {
         var old = Read(gameRoot);
         int rev = old.Rev + 1;
         // drop = every name this tab placed before that is not wanted now; the game side takes exactly those out again
@@ -201,6 +216,14 @@ public static class Loadout
             foreach (var n in names) if (n.Length > 0) t.Append("    \"").Append(n).Append("\",").Append(nl);
             t.Append("  },").Append(nl);
         }
+    }
+
+    /// <summary>The loadout Off with the same picks (its pack is removed while the loader stays for other mods): the plug-in then
+    /// gives the player's own items back. Nothing is written when it is not on.</summary>
+    public static List<string> SwitchOff(string gameRoot, string dataRoot)
+    {
+        var s = Read(gameRoot);
+        return s.On ? Write(gameRoot, dataRoot, false, s.Glyphs, s.Stats, s.Slots, s.Burdens, s.Breaching) : new();
     }
 
     /// <summary>
